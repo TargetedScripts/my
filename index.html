@@ -1,0 +1,38 @@
+<!--
+Nama Script: index.html
+File Terkoneksi / Dipakai: Memuat ./js/main.js (ES module entry point) dan menyusun kontainer utama aplikasi MyIFGFPalmy.
+Tujuan Script: Menyediakan thin shell HTML yang ringan dengan seluruh teks UI berbahasa Inggris serta tanpa blok script, style, atau SVG berukuran besar.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MyIFGFPalmy — Church Portal</title>
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <header id="app-header">
+    <h1 id="app-title">MyIFGFPalmy</h1>
+    <p id="app-status-banner" role="status" aria-live="polite">Loading portal session...</p>
+  </header>
+
+  <nav id="app-nav" aria-label="Primary portal navigation">
+    <button type="button" data-tab="overview">Overview</button>
+    <button type="button" data-tab="roster">Roster</button>
+    <button type="button" data-tab="disciples">Disciples</button>
+    <button type="button" data-tab="content">Content</button>
+  </nav>
+
+  <main id="app-main">
+    <section id="app-auth-panel" aria-label="Authentication panel"></section>
+    <section id="app-view-container" aria-label="Active module view"></section>
+  </main>
+
+  <footer id="app-footer">
+    <small>IFGF Palmerston North • Timezone: Pacific/Auckland • Currency: NZD</small>
+  </footer>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
