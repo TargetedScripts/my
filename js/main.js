@@ -1,24 +1,49 @@
 // Nama Script: js/main.js
-// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/state/store.js, js/services/auth-service.js, js/ui/auth-panel.js, dan js/utils/format-utils.js; dimuat oleh index.html.
+// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/state/store.js, js/services/auth-service.js, js/services/disciples-service.js, js/ui/auth-panel.js, js/ui/disciples-view.js, dan js/utils/format-utils.js; dimuat oleh index.html.
 // Tujuan Script: Menjadi single entry point startup aplikasi dengan urutan Auth -> State -> Fetch Data -> Render UI secara idempoten tanpa circular dependency.
 
 import { getFirebaseStatus } from "./config/firebase-config.js";
 import { getState, subscribe, updateState } from "./state/store.js";
 import { initAuthListener } from "./services/auth-service.js";
+import {
+  fetchDisciplesList,
+  resolveDiscipleForCurrentUser,
+  saveDiscipleContactAndInterests
+} from "./services/disciples-service.js";
 import { renderAuthPanel } from "./ui/auth-panel.js";
+import { renderDisciplesView } from "./ui/disciples-view.js";
 import { getAucklandIsoDate } from "./utils/format-utils.js";
 
 const MODULE_TAG = "[main]";
 let bootstrapStarted = false;
 let unsubscribeStore = null;
 let navBound = false;
+let disciplesCache = { items: [], currentMember: null };
 
-// Tahap 3 (Fetch Data): Dipanggil setelah Auth & State siap agar kueri koleksi internal tidak mendahului status login.
+// Tahap 3 (Fetch Data): Menjalankan kueri koleksi internal hanya setelah Auth siap untuk menghindari error izin Firestore.
 async function fetchInitialData(user, profile) {
   updateState({ data: { ready: false, error: null } });
   try {
     const syncStamp = `${getAucklandIsoDate()}T00:00:00+13:00`;
-    // Modul layanan data spesifik (disciples, roster, content, dll.) akan disambungkan bertahap di sini.
+    if (user) {
+      const [listRes, memberRes] = await Promise.all([
+        fetchDisciplesList(),
+        resolveDiscipleForCurrentUser()
+      ]);
+      disciplesCache = {
+        items: listRes.ok ? listRes.items : [],
+        currentMember: memberRes.ok && memberRes.record
+          ? memberRes.record
+          : {
+              id: user.uid,
+              phone: profile?.phone || "",
+              interests: profile?.interests || ""
+            }
+      };
+    } else {
+      disciplesCache = { items: [], currentMember: null };
+    }
+
     updateState({
       data: {
         ready: true,
@@ -37,6 +62,28 @@ async function fetchInitialData(user, profile) {
     });
     return { ok: false, error };
   }
+}
+
+async function handleSaveContactAndInterests(docId, payload) {
+  const saveResult = await saveDiscipleContactAndInterests(docId, payload);
+  if (!saveResult.ok) {
+    return saveResult;
+  }
+
+  const currentState = getState();
+  if (currentState.auth?.user) {
+    const [listRes, memberRes] = await Promise.all([
+      fetchDisciplesList(),
+      resolveDiscipleForCurrentUser()
+    ]);
+    disciplesCache = {
+      items: listRes.ok ? listRes.items : disciplesCache.items,
+      currentMember: memberRes.ok && memberRes.record
+        ? memberRes.record
+        : { ...(disciplesCache.currentMember || {}), id: docId, ...payload }
+    };
+  }
+  return { ok: true, error: null };
 }
 
 function bindTabNavigation() {
@@ -66,11 +113,18 @@ function syncNavActiveState(activeTab) {
   });
 }
 
-function renderViewPlaceholder(stateSnapshot) {
+function renderActiveView(stateSnapshot) {
   const viewEl = document.getElementById("app-view-container");
   if (!viewEl) return;
 
   const activeTab = stateSnapshot.ui?.activeTab || "overview";
+  if (activeTab === "disciples") {
+    renderDisciplesView(stateSnapshot, disciplesCache, {
+      onSaveContactAndInterests: handleSaveContactAndInterests
+    });
+    return;
+  }
+
   const isSignedIn = Boolean(stateSnapshot.auth?.user);
   const roleLabel = stateSnapshot.auth?.role || "guest";
   const syncedDate = getAucklandIsoDate();
@@ -107,7 +161,7 @@ function renderAppShell(stateSnapshot) {
 
   syncNavActiveState(stateSnapshot.ui?.activeTab || "overview");
   renderAuthPanel(stateSnapshot);
-  renderViewPlaceholder(stateSnapshot);
+  renderActiveView(stateSnapshot);
 }
 
 // Tahap 1 & 2 (Auth -> State): Menginisialisasi listener autentikasi dan sinkronisasi state sekali secara idempoten.
