@@ -1,0 +1,129 @@
+/*
+Nama Script: css/app.css
+File Terkoneksi / Dipakai: Dimuat oleh index.html untuk menata shell aplikasi, navigasi tab, panel autentikasi, dan status pesan MyIFGFPalmy.
+Tujuan Script: Menyediakan gaya tampilan dasar yang bersih, responsif, dan konsisten untuk UI berbahasa Inggris tanpa blok style raksasa di HTML.
+*/
+
+:root {
+  --bg-page: #f4f6f9;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eef2f6;
+  --text-primary: #16202a;
+  --text-muted: #52606d;
+  --border-color: #d9e2ec;
+  --accent-primary: #1b4965;
+  --accent-hover: #12354b;
+  --danger-bg: #fff1f2;
+  --danger-text: #9f1239;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  line-height: 1.5;
+}
+
+#app-header {
+  background-color: var(--accent-primary);
+  color: #ffffff;
+  padding: 1rem 1.25rem;
+}
+
+#app-title {
+  margin: 0 0 0.25rem;
+  font-size: 1.35rem;
+}
+
+#app-status-banner {
+  margin: 0;
+  font-size: 0.9rem;
+  opacity: 0.95;
+}
+
+#app-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-color);
+}
+
+#app-nav button {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+#app-nav button:hover,
+#app-nav button[aria-current="page"] {
+  background-color: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #ffffff;
+}
+
+#app-main {
+  max-width: 1040px;
+  margin: 1.25rem auto;
+  padding: 0 1.25rem;
+  display: grid;
+  gap: 1rem;
+}
+
+#app-auth-panel,
+#app-view-container {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+}
+
+.ui-error-banner {
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+  border: 1px solid #fecdd3;
+  border-radius: 6px;
+  padding: 0.65rem 0.85rem;
+  margin-bottom: 0.75rem;
+}
+
+.ui-btn-primary {
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 6px;
+  background-color: var(--accent-primary);
+  color: #ffffff;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.ui-btn-primary:hover {
+  background-color: var(--accent-hover);
+}
+
+.ui-btn-secondary {
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+#app-footer {
+  max-width: 1040px;
+  margin: 1.5rem auto 2rem;
+  padding: 0 1.25rem;
+  color: var(--text-muted);
+}
