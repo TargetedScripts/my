@@ -1,193 +1,200 @@
-// js/auth.js
-import { auth, db } from "./firebase-config.js";
+/**
+ * Nama Script: js/auth.js
+ * File Terkoneksi / Dipakai: Diimpor oleh js/main.js dan js/state/store.js
+ * Tujuan Script: Mengelola autentikasi Firebase (Google & Magic Link) serta pemetaan profil/peran pengguna MyIFGFPalmy.
+ */
+
+import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
+  getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithEmailLink,
   sendSignInLinkToEmail,
   isSignInWithEmailLink,
-  signInWithEmailLink,
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
+  getFirestore,
   collection,
   query,
   where,
-  getDocs
+  getDocs,
+  doc,
+  getDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { normalizeRoleKey } from "./state/store.js";
 
-const googleProvider = new GoogleAuthProvider();
+const FIREBASE_CONFIG = {
+  apiKey: "REPLACE_WITH_MYIFGFPALMY_API_KEY",
+  authDomain: "myifgfpalmy.firebaseapp.com",
+  projectId: "myifgfpalmy",
+  storageBucket: "myifgfpalmy.appspot.com",
+  messagingSenderId: "REPLACE_WITH_SENDER_ID",
+  appId: "REPLACE_WITH_APP_ID"
+};
 
-// Whitelist email Super Admin awal sebelum database disciples terisi
-const BOOTSTRAP_ADMINS = [
-  "admin@ifgfpalmy.org",
-  "tedysutedja@gmail.com"
-];
+const MAGIC_EMAIL_STORAGE_KEY = "myifgfpalmy_magic_email";
 
-function withTimeout(promise, ms = 8000, fallbackValue = null) {
-  return Promise.race([
-    promise,
-    new Promise(resolve => setTimeout(() => resolve(fallbackValue), ms))
-  ]);
+export const isFirebaseConfigured = Boolean(
+  FIREBASE_CONFIG.apiKey &&
+  !FIREBASE_CONFIG.apiKey.startsWith("REPLACE_WITH_") &&
+  FIREBASE_CONFIG.projectId === "myifgfpalmy"
+);
+
+const app = getApps().length ? getApps()[0] : initializeApp(FIREBASE_CONFIG);
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+
+let isHandlingProfile = false;
+
+async function resolveUserProfile(firebaseUser) {
+  const emailLower = String(firebaseUser.email || "").trim().toLowerCase();
+  const baseProfile = {
+    uid: firebaseUser.uid,
+    email: firebaseUser.email || "",
+    displayName: firebaseUser.displayName || emailLower || "Member",
+    accessLevel: "member",
+    role: "member",
+    assignedRoles: [],
+    departmentAssignments: [],
+    ledDepartments: [],
+    isLinkedDisciple: false
+  };
+
+  if (!isFirebaseConfigured) {
+    console.warn("[auth] Firebase configuration placeholder detected; using fallback profile.");
+    return baseProfile;
+  }
+
+  try {
+    // Cari profil disciple berdasarkan email terlebih dahulu
+    if (emailLower) {
+      const qByEmail = query(collection(db, "disciples"), where("emailLower", "==", emailLower));
+      const snapByEmail = await getDocs(qByEmail);
+      if (!snapByEmail.empty) {
+        const docSnap = snapByEmail.docs[0];
+        const data = docSnap.data() || {};
+        const roleKey = normalizeRoleKey(data.accessLevel || data.role || "member");
+        return {
+          ...baseProfile,
+          ...data,
+          discipleId: docSnap.id,
+          displayName: data.name || data.displayName || baseProfile.displayName,
+          accessLevel: roleKey,
+          role: roleKey,
+          isLinkedDisciple: true
+        };
+      }
+    }
+
+    // Fallback cek dokumen dengan ID sesuai UID pengguna
+    const directSnap = await getDoc(doc(db, "disciples", firebaseUser.uid));
+    if (directSnap.exists()) {
+      const data = directSnap.data() || {};
+      const roleKey = normalizeRoleKey(data.accessLevel || data.role || "member");
+      return {
+        ...baseProfile,
+        ...data,
+        discipleId: directSnap.id,
+        displayName: data.name || data.displayName || baseProfile.displayName,
+        accessLevel: roleKey,
+        role: roleKey,
+        isLinkedDisciple: true
+      };
+    }
+  } catch (err) {
+    console.error("[auth] Failed to fetch user profile from Firestore:", err);
+  }
+
+  return baseProfile;
 }
 
 export async function loginWithGoogle() {
   try {
-    await signInWithPopup(auth, googleProvider);
-  } catch (error) {
-    console.error("Google Sign-In Error:", error);
-    alert("Sign-in failed: " + error.message);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    const credential = await signInWithPopup(auth, provider);
+    return { success: true, user: credential.user };
+  } catch (err) {
+    console.error("[auth] Google sign-in error:", err);
+    return { success: false, message: err?.message || "Google sign-in failed." };
   }
 }
 
 export async function sendMagicLink(email) {
-  const actionCodeSettings = {
-    url: window.location.origin + window.location.pathname,
-    handleCodeInApp: true
-  };
+  const cleanEmail = String(email || "").trim();
+  if (!cleanEmail) {
+    return { success: false, message: "Please enter a valid email address." };
+  }
+
   try {
-    await sendSignInLinkToEmail(auth, email, actionCodeSettings);
-    window.localStorage.setItem("ifgf_email_for_signin", email);
+    const actionCodeSettings = {
+      url: `${window.location.origin}${window.location.pathname}`,
+      handleCodeInApp: true
+    };
+    await sendSignInLinkToEmail(auth, cleanEmail, actionCodeSettings);
+    window.localStorage.setItem(MAGIC_EMAIL_STORAGE_KEY, cleanEmail);
     return { success: true };
-  } catch (error) {
-    console.error("Magic Link Error:", error);
-    return { success: false, message: error.message };
+  } catch (err) {
+    console.error("[auth] Failed to send magic sign-in link:", err);
+    return { success: false, message: err?.message || "Unable to send sign-in link." };
   }
 }
 
-// Cek apakah halaman dibuka dari klik Email Magic Link
-export async function completeMagicLinkIfPresent() {
+async function completeMagicLinkIfPresent() {
+  if (!isSignInWithEmailLink(auth, window.location.href)) return;
+
   try {
-    if (isSignInWithEmailLink(auth, window.location.href)) {
-      let email = window.localStorage.getItem("ifgf_email_for_signin");
-      if (!email) {
-        email = window.prompt("Please confirm your email address to complete sign-in:");
-      }
-      if (email) {
-        try {
-          await signInWithEmailLink(auth, email, window.location.href);
-          window.localStorage.removeItem("ifgf_email_for_signin");
-          window.history.replaceState({}, document.title, window.location.pathname);
-        } catch (error) {
-          alert("Magic link expired or invalid: " + error.message);
-        }
-      }
+    let email = window.localStorage.getItem(MAGIC_EMAIL_STORAGE_KEY) || "";
+    if (!email) {
+      email = window.prompt("Please confirm your email address to complete sign-in:") || "";
     }
+    if (!email.trim()) return;
+
+    await signInWithEmailLink(auth, email.trim(), window.location.href);
+    window.localStorage.removeItem(MAGIC_EMAIL_STORAGE_KEY);
+    window.history.replaceState({}, document.title, window.location.pathname);
   } catch (err) {
-    console.warn("Magic link check skipped:", err);
+    console.error("[auth] Magic link completion error:", err);
   }
 }
 
 export async function logoutUser() {
-  await signOut(auth);
-}
-
-function extractLeadEmails(deptData) {
-  const raw = deptData?.lead_emails || deptData?.lead_email || deptData?.head_email || [];
-  if (Array.isArray(raw)) {
-    return raw.map(e => (e || "").toString().trim().toLowerCase()).filter(Boolean);
-  }
-  return raw
-    .toString()
-    .split(/[,;\n]+/)
-    .map(e => e.trim().toLowerCase())
-    .filter(Boolean);
-}
-
-async function findDepartmentsLedByEmail(email) {
   try {
-    const snap = await withTimeout(getDocs(collection(db, "departments")), 7000, null);
-    if (!snap) return [];
-    return snap.docs
-      .map(d => ({ id: d.id, ...d.data() }))
-      .filter(d => d.active !== false && d.is_active !== false)
-      .filter(d => extractLeadEmails(d).includes(email));
+    await signOut(auth);
+    return { success: true };
   } catch (err) {
-    console.warn("findDepartmentsLedByEmail fallback:", err);
-    return [];
+    console.error("[auth] Sign-out error:", err);
+    return { success: false, message: err?.message || "Failed to sign out." };
   }
 }
 
-// Resolusi RBAC & Profil Disciple + Department Lead
-export async function resolveUserProfile(user) {
-  const email = (user?.email || "").trim().toLowerCase();
-  const isBootstrapAdmin = BOOTSTRAP_ADMINS.includes(email);
+export function observeAuthState(onSignedIn, onSignedOut) {
+  completeMagicLinkIfPresent().catch((err) => {
+    console.warn("[auth] Magic link check skipped:", err);
+  });
 
-  const fallbackProfile = {
-    uid: user.uid,
-    email,
-    displayName: user.displayName || email.split("@")[0] || "User",
-    discipleDoc: null,
-    ledDepartments: [],
-    accessLevel: isBootstrapAdmin ? "super_admin" : "member",
-    isAdmin: isBootstrapAdmin
-  };
-
-  try {
-    const [discipleSnap, ledDepartments] = await Promise.all([
-      withTimeout(
-        getDocs(query(collection(db, "disciples"), where("email", "==", email))),
-        7000,
-        null
-      ),
-      findDepartmentsLedByEmail(email)
-    ]);
-
-    const data = discipleSnap && !discipleSnap.empty
-      ? { id: discipleSnap.docs[0].id, ...discipleSnap.docs[0].data() }
-      : null;
-
-    const coordDepts = Array.isArray(data?.coordinator_departments)
-      ? data.coordinator_departments
-      : [];
-
-    let accessLevel = data ? "member" : "unregistered";
-    if (isBootstrapAdmin || data?.system_role === "super_admin") {
-      accessLevel = "super_admin";
-    } else if (ledDepartments.length > 0) {
-      accessLevel = "department_lead";
-    } else if (coordDepts.length > 0) {
-      accessLevel = "coordinator";
-    } else if (data?.has_active_roles === true) {
-      accessLevel = "volunteer";
+  return onAuthStateChanged(auth, async (user) => {
+    if (!user) {
+      isHandlingProfile = false;
+      onSignedOut?.();
+      return;
     }
 
-    return {
-      uid: user.uid,
-      email,
-      displayName: data?.full_name || user.displayName || email.split("@")[0],
-      discipleDoc: data,
-      ledDepartments,
-      accessLevel,
-      isAdmin: accessLevel === "super_admin"
-    };
-  } catch (err) {
-    console.warn("resolveUserProfile fallback used:", err);
-    return fallbackProfile;
-  }
+    if (isHandlingProfile) return;
+    isHandlingProfile = true;
+
+    try {
+      const profile = await resolveUserProfile(user);
+      await onSignedIn?.(profile, user);
+    } catch (err) {
+      console.error("[auth] Auth state callback error:", err);
+    } finally {
+      isHandlingProfile = false;
+    }
+  });
 }
 
-export function initAuthObserver(onUserReady, onUserSignedOut) {
-  let settled = false;
-
-  const startObserver = () => {
-    onAuthStateChanged(auth, async (user) => {
-      if (user) {
-        const profile = await resolveUserProfile(user);
-        settled = true;
-        onUserReady(profile);
-      } else {
-        settled = true;
-        onUserSignedOut();
-      }
-    }, (err) => {
-      console.error("Auth observer error:", err);
-      if (!settled) {
-        settled = true;
-        onUserSignedOut();
-      }
-    });
-  };
-
-  completeMagicLinkIfPresent().finally(startObserver);
-}
+export const initAuthObserver = observeAuthState;
