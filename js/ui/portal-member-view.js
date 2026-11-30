@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/portal-member-view.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ../utils/format-helpers.js, ../db-portal.js, ../db-roster.js, dan ../db-dj-class.js
- * Tujuan Script: Merender dan menangani aksi Member Self-Service (tugas pelayanan, tanggal halangan, profil, progres DJ, dan kontrol admin/dept) dengan format dd/mm/yyyy.
+ * Tujuan Script: Merender dan menangani aksi Member Self-Service (tugas pelayanan, tanggal halangan, profil, progres DJ, dan subtab Church Info) dengan format dd/mm/yyyy.
  */
 
 import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
@@ -232,7 +232,86 @@ export function renderMyDjClassesSection({ discipleDoc, djOfferings, allDjEnroll
   });
 }
 
-export function bindMemberSelfServiceForms({ getProfile, onReload }) {
+export function renderMyPortalSubtabs({ churchProfile, isManager, activeSubtab = "profile" }) {
+  const panel = document.getElementById("panel-myportal");
+  if (!panel) return;
+  const selfBody = document.getElementById("member-selfservice-body");
+  if (!selfBody) return;
+
+  let bar = document.getElementById("my-portal-subtabs-bar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "my-portal-subtabs-bar";
+    bar.className = "flex flex-wrap items-center gap-2 bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm mb-4";
+    selfBody.parentNode.insertBefore(bar, selfBody);
+  }
+
+  let subPanel = document.getElementById("my-subpanel-church-info");
+  if (!subPanel) {
+    subPanel = document.createElement("div");
+    subPanel.id = "my-subpanel-church-info";
+    subPanel.className = "hidden bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4";
+    selfBody.parentNode.insertBefore(subPanel, selfBody.nextSibling);
+  }
+
+  const showChurchTab = isManager && activeSubtab === "church-info";
+  const profileCls = !showChurchTab ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200";
+  const churchCls = showChurchTab ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200";
+
+  bar.innerHTML = `
+    <button type="button" data-my-subtab="profile" class="px-3.5 py-2 rounded-lg text-xs font-bold transition ${profileCls}">My Profile &amp; Duties</button>
+    ${isManager ? `<button type="button" data-my-subtab="church-info" class="px-3.5 py-2 rounded-lg text-xs font-bold transition ${churchCls}">Church Info</button>` : ""}
+  `;
+
+  selfBody.classList.toggle("hidden", showChurchTab);
+  subPanel.classList.toggle("hidden", !showChurchTab);
+
+  if (!isManager) {
+    subPanel.innerHTML = "";
+    return;
+  }
+
+  const cp = churchProfile || {};
+  subPanel.innerHTML = `
+    <div class="space-y-1">
+      <h3 class="font-bold text-sm text-slate-900">Church Info Settings</h3>
+      <p class="text-xs text-slate-500">Update church details shown on the Church Portal header and schedule.</p>
+    </div>
+    <form id="form-my-church-info" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+      <div><label class="font-semibold text-slate-700">Church Name</label><input type="text" id="my-cp-name" value="${escapeHtml(cp.name || "")}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 mt-1" /></div>
+      <div><label class="font-semibold text-slate-700">Service Day</label><input type="text" id="my-cp-day" value="${escapeHtml(cp.service_day || "")}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 mt-1" /></div>
+      <div><label class="font-semibold text-slate-700">Service Time</label><input type="text" id="my-cp-time" value="${escapeHtml(cp.service_time || "")}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 mt-1" /></div>
+      <div><label class="font-semibold text-slate-700">Website URL</label><input type="url" id="my-cp-website" value="${escapeHtml(cp.website_url || "")}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 mt-1" /></div>
+      <div class="sm:col-span-2"><label class="font-semibold text-slate-700">Address</label><input type="text" id="my-cp-address" value="${escapeHtml(cp.address || "")}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 mt-1" /></div>
+      <div class="sm:col-span-2 flex items-center gap-3 pt-1">
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl">Save Church Info</button>
+        <span id="my-cp-status" class="text-xs text-slate-500"></span>
+      </div>
+    </form>
+  `;
+}
+
+export function bindMemberSelfServiceForms({ getProfile, onReload, onSelectSubtab, onSaveChurchInfo }) {
+  const panel = document.getElementById("panel-myportal");
+  if (panel && panel.dataset.subtabBound !== "1") {
+    panel.dataset.subtabBound = "1";
+    panel.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-my-subtab]");
+      if (btn && typeof onSelectSubtab === "function") onSelectSubtab(btn.dataset.mySubtab);
+    });
+    panel.addEventListener("submit", async (e) => {
+      if (e.target.id !== "form-my-church-info" || typeof onSaveChurchInfo !== "function") return;
+      e.preventDefault();
+      await onSaveChurchInfo({
+        name: document.getElementById("my-cp-name")?.value.trim() || "",
+        service_day: document.getElementById("my-cp-day")?.value.trim() || "",
+        service_time: document.getElementById("my-cp-time")?.value.trim() || "",
+        address: document.getElementById("my-cp-address")?.value.trim() || "",
+        website_url: document.getElementById("my-cp-website")?.value.trim() || ""
+      });
+    });
+  }
+
   const blockoutForm = document.getElementById("form-my-blockout");
   if (blockoutForm && blockoutForm.dataset.bound !== "1") {
     blockoutForm.dataset.bound = "1";
