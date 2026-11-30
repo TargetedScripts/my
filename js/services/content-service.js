@@ -1,16 +1,14 @@
-/*
-Nama Script: js/services/content-service.js
-File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js dan js/utils/format-utils.js; dipanggil oleh js/main.js.
-Tujuan Script: Mengambil dan menormalkan data konten portal, kelas DJ, serta angka ringkasan hub dari Firestore tanpa manipulasi DOM, dengan format tanggal dd/mm/yyyy dan mata uang NZD.
-*/
+// Nama Script: js/services/content-service.js
+// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js dan js/utils/format-utils.js; dipanggil oleh js/main.js.
+// Tujuan Script: Mengambil dan menormalkan data konten portal, kelas DJ, serta angka ringkasan hub dari Firestore tanpa manipulasi DOM, dengan format tanggal dd/mm/yyyy dan mata uang NZD.
 
 import { collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db } from "../config/firebase-config.js";
 import {
+  cleanText,
   formatCurrencyNZD,
   formatDateAuckland,
-  getAucklandIsoDate,
-  sanitizeText
+  getAucklandIsoDate
 } from "../utils/format-utils.js";
 
 const MODULE_TAG = "[content-service]";
@@ -32,26 +30,42 @@ function resolveRawDate(raw = {}) {
 
 function normalizeContentItem(colName, docId, raw = {}) {
   const rawDate = resolveRawDate(raw);
-  const isoDate = sanitizeText(getAucklandIsoDate(rawDate) || raw.service_date || raw.date || "");
+  const isoDate = cleanText(getAucklandIsoDate(rawDate) || raw.service_date || raw.date || "");
   const feeNum = typeof raw.fee === "number" ? raw.fee : typeof raw.cost === "number" ? raw.cost : 0;
-  const facilitatorText = sanitizeText(raw.facilitator_name || raw.facilitator_email || "");
-  const rawSummary = raw.reflection || raw.narrative || raw.summary || raw.excerpt || raw.description || raw.body || "";
-  const summaryText = sanitizeText(rawSummary || (facilitatorText ? `Facilitator: ${facilitatorText}` : ""));
+  const facilitatorText = cleanText(raw.facilitator_name || raw.facilitator_email || "");
+  const rawSummary =
+    raw.reflection || raw.narrative || raw.summary || raw.excerpt || raw.description || raw.body || "";
+  const summaryText = cleanText(rawSummary || (facilitatorText ? `Facilitator: ${facilitatorText}` : ""));
+  const enrolledCount = Number.isFinite(Number(raw.enrolled_count)) ? Number(raw.enrolled_count) : 0;
+  const chaptersTotal = Number.isFinite(Number(raw.chapters_total)) ? Number(raw.chapters_total) : 0;
+  const chaptersCompleted = Number.isFinite(Number(raw.chapters_completed)) ? Number(raw.chapters_completed) : 0;
 
   return {
     id: docId,
     sourceCollection: colName,
-    title: sanitizeText(raw.title || raw.class_title || raw.class_name || raw.theme || raw.name || "Untitled Item"),
+    title: cleanText(raw.title || raw.class_title || raw.class_name || raw.theme || raw.name || "Untitled Item"),
     summary: summaryText,
-    scripture: sanitizeText(raw.scripture || raw.verse || raw.key_verse || ""),
-    speaker: sanitizeText(raw.speaker || raw.preacher || raw.facilitator_name || ""),
+    scripture: cleanText(raw.scripture || raw.verse || raw.key_verse || ""),
+    speaker: cleanText(raw.speaker || raw.preacher || raw.facilitator_name || ""),
+    authorName: cleanText(raw.posted_by || raw.author_name || raw.created_by || ""),
+    category: cleanText(raw.category || raw.type || "General"),
+    stage: cleanText(raw.stage || raw.track || ""),
+    prerequisite: cleanText(raw.prerequisite || raw.prereq || "None"),
+    seriesTitle: cleanText(raw.series_title || raw.series || ""),
+    serviceTime: cleanText(raw.service_time || raw.time || ""),
+    enrolledCount,
+    chaptersCompleted,
+    chaptersTotal,
+    regStartDisplay: formatDateAuckland(raw.registration_open_date || raw.reg_start || ""),
+    regEndDisplay: formatDateAuckland(raw.registration_close_date || raw.reg_end || ""),
     dateIso: isoDate,
     dateDisplay: formatDateAuckland(isoDate),
     feeAmount: feeNum,
     feeDisplay: formatCurrencyNZD(feeNum),
-    mediaUrl: sanitizeText(raw.youtube_url || raw.post_url || raw.poster_url || raw.mediaUrl || raw.url || ""),
-    posterUrl: sanitizeText(raw.poster_url || raw.posterUrl || ""),
-    status: sanitizeText(raw.status || "Published"),
+    mediaUrl: cleanText(raw.youtube_url || raw.post_url || raw.poster_url || raw.mediaUrl || raw.url || ""),
+    posterUrl: cleanText(raw.poster_url || raw.posterUrl || ""),
+    status: cleanText(raw.status || "Published"),
+    pinned: raw.pinned === true || raw.is_pinned === true,
     hidden: raw.is_hidden === true,
     disabled: raw.is_disabled === true || raw.disabled === true
   };
