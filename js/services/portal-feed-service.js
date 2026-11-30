@@ -1,20 +1,20 @@
 /**
  * Nama Script: js/services/portal-feed-service.js
- * File Terkoneksi / Dipakai: Diimpor oleh modul UI portal; memakai ./firebase-config.js, ./db-portal.js, ./db-content.js, ./db-dj-class.js, dan ./db-master.js
+ * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ../firebase-config.js, ../db-portal.js, ../db-content.js, ../db-dj-class.js, dan ../db-master.js
  * Tujuan Script: Mengambil data profil gereja, pengumuman, ringkasan hub, tema, jadwal ibadah, refleksi harian, dan kelas DJ dari Firestore tanpa manipulasi DOM.
  */
 
-import { db } from "./firebase-config.js";
+import { db } from "../firebase-config.js";
 import {
   collection,
   doc,
   getDoc,
   getDocs
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { getPublicMonthlyThemes, getPublicWeeklyInsights } from "./db-portal.js";
-import { getDailyReflections, seedNov20toDec31Reflections } from "./db-content.js";
-import { getAllDjOfferings, getAllDjEnrollments } from "./db-dj-class.js";
-import { getDepartments, getRolesReference } from "./db-master.js";
+import { getPublicMonthlyThemes, getPublicWeeklyInsights } from "../db-portal.js";
+import { getDailyReflections, seedNov20toDec31Reflections } from "../db-content.js";
+import { getAllDjOfferings, getAllDjEnrollments } from "../db-dj-class.js";
+import { getDepartments, getRolesReference } from "../db-master.js";
 
 export const DEFAULT_CHURCH_PROFILE = {
   church_id: "ifgf_palmy",
