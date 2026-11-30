@@ -13,14 +13,24 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { auth, db } from "../config/firebase-config.js";
 import {
+  cleanText,
   formatCurrencyNZD,
   formatDateAuckland,
-  getAucklandIsoDate,
-  parseDisplayDateToIso,
-  sanitizeText
+  getAucklandIsoDate
 } from "../utils/format-utils.js";
 
 const MODULE_TAG = "[roster-service]";
+
+function toIsoDateFromAny(value) {
+  if (!value) return "";
+  const str = String(value).trim();
+  const nzMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (nzMatch) {
+    const [, day, month, year] = nzMatch;
+    return `${year}-${month}-${day}`;
+  }
+  return getAucklandIsoDate(value);
+}
 
 function ensureAuthenticated() {
   if (!db) {
@@ -34,32 +44,35 @@ function ensureAuthenticated() {
   return { ok: true };
 }
 
-function normalizeAssignment(docId, raw = {}) {
-  const isoDate = sanitizeText(raw.serviceDate || raw.date || getAucklandIsoDate(raw.createdAt || new Date()));
-  const allowanceNum = typeof raw.allowance === "number" ? raw.allowance : 0;
+function normalizeAssignment(docId, raw = {}, sourceCollection = "roster_assignments") {
+  const rawDate = raw.serviceDate || raw.date || raw.createdAt || new Date();
+  const isoDate = cleanText(toIsoDateFromAny(rawDate) || getAucklandIsoDate(new Date()));
+  const allowanceNum = typeof raw.allowance === "number" && Number.isFinite(raw.allowance) ? raw.allowance : 0;
+
   return {
     id: docId,
+    sourceCollection,
     serviceDateIso: isoDate,
     serviceDateDisplay: formatDateAuckland(isoDate),
-    serviceName: sanitizeText(raw.serviceName || raw.service || "Sunday Service"),
-    department: sanitizeText(raw.department || raw.deptName || "General"),
-    roleName: sanitizeText(raw.roleName || raw.role || "Volunteer"),
-    memberUid: sanitizeText(raw.memberUid || raw.uid || ""),
-    memberName: sanitizeText(raw.memberName || raw.volunteerName || "Unassigned"),
-    status: sanitizeText(raw.status || "Scheduled"),
+    serviceName: cleanText(raw.serviceName || raw.service || "Sunday Service"),
+    department: cleanText(raw.department || raw.deptName || "General"),
+    roleName: cleanText(raw.roleName || raw.role || "Volunteer"),
+    memberUid: cleanText(raw.memberUid || raw.uid || ""),
+    memberName: cleanText(raw.memberName || raw.volunteerName || "Unassigned"),
+    status: cleanText(raw.status || "Scheduled"),
     allowance: allowanceNum,
     allowanceDisplay: formatCurrencyNZD(allowanceNum)
   };
 }
 
 function normalizeUnavailability(docId, raw = {}) {
-  const isoDate = sanitizeText(raw.date || raw.unavailableDate || getAucklandIsoDate());
+  const isoDate = cleanText(toIsoDateFromAny(raw.date || raw.unavailableDate) || getAucklandIsoDate(new Date()));
   return {
     id: docId,
-    uid: sanitizeText(raw.uid || raw.memberUid || ""),
+    uid: cleanText(raw.uid || raw.memberUid || ""),
     dateIso: isoDate,
     dateDisplay: formatDateAuckland(isoDate),
-    reason: sanitizeText(raw.reason || "Unavailable")
+    reason: cleanText(raw.reason || "Unavailable")
   };
 }
 
@@ -86,9 +99,10 @@ export async function fetchRosterBundle() {
     safeReadCollection("departments")
   ]);
 
+  // Gabungkan dua koleksi penugasan tanpa menimpa dokumen yang kebetulan memiliki ID sama antar koleksi
   const rawAssignments = [
-    ...assignPrimary.docs.map((d) => normalizeAssignment(d.id, d.data())),
-    ...assignAlt.docs.map((d) => normalizeAssignment(d.id, d.data()))
+    ...assignPrimary.docs.map((d) => normalizeAssignment(d.id, d.data(), "roster_assignments")),
+    ...assignAlt.docs.map((d) => normalizeAssignment(d.id, d.data(), "assignments"))
   ].sort((a, b) => a.serviceDateIso.localeCompare(b.serviceDateIso));
 
   const unavailability = unavailRes.docs
@@ -97,11 +111,11 @@ export async function fetchRosterBundle() {
 
   const departments = deptRes.docs.map((d) => {
     const data = d.data() || {};
-    const budgetNum = typeof data.budget === "number" ? data.budget : 0;
+    const budgetNum = typeof data.budget === "number" && Number.isFinite(data.budget) ? data.budget : 0;
     return {
       id: d.id,
-      name: sanitizeText(data.name || data.title || d.id),
-      leadUid: sanitizeText(data.leadUid || data.headUid || ""),
+      name: cleanText(data.name || data.title || d.id),
+      leadUid: cleanText(data.leadUid || data.headUid || ""),
       budget: budgetNum,
       budgetDisplay: formatCurrencyNZD(budgetNum)
     };
@@ -120,7 +134,7 @@ export async function addUnavailableDate(dateInput, reason = "Unavailable") {
   const guard = ensureAuthenticated();
   if (!guard.ok) return { ok: false, error: guard.error };
 
-  const normalizedIso = parseDisplayDateToIso(dateInput) || sanitizeText(dateInput);
+  const normalizedIso = toIsoDateFromAny(dateInput);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(normalizedIso)) {
     console.warn(`${MODULE_TAG} Invalid date supplied for unavailability:`, dateInput);
     return { ok: false, error: "Please enter a valid date (dd/mm/yyyy)." };
@@ -130,7 +144,7 @@ export async function addUnavailableDate(dateInput, reason = "Unavailable") {
     await addDoc(collection(db, "volunteer_unavailability"), {
       uid: auth.currentUser.uid,
       date: normalizedIso,
-      reason: sanitizeText(reason || "Unavailable"),
+      reason: cleanText(reason || "Unavailable"),
       createdAt: serverTimestamp()
     });
     return { ok: true, error: null };
@@ -143,13 +157,14 @@ export async function addUnavailableDate(dateInput, reason = "Unavailable") {
 export async function removeUnavailableDate(docId) {
   const guard = ensureAuthenticated();
   if (!guard.ok) return { ok: false, error: guard.error };
-  if (!sanitizeText(docId)) return { ok: false, error: "Invalid unavailability record ID." };
+  const cleanId = cleanText(docId);
+  if (!cleanId) return { ok: false, error: "Invalid unavailability record ID." };
 
   try {
-    await deleteDoc(doc(db, "volunteer_unavailability", docId));
+    await deleteDoc(doc(db, "volunteer_unavailability", cleanId));
     return { ok: true, error: null };
   } catch (error) {
-    console.error(`${MODULE_TAG} Failed to remove unavailable date "${docId}":`, error);
+    console.error(`${MODULE_TAG} Failed to remove unavailable date "${cleanId}":`, error);
     return { ok: false, error: error.message || "Failed to remove unavailable date." };
   }
 }
@@ -157,18 +172,19 @@ export async function removeUnavailableDate(docId) {
 export async function updateAssignmentStatus(docId, nextStatus, collectionName = "roster_assignments") {
   const guard = ensureAuthenticated();
   if (!guard.ok) return { ok: false, error: guard.error };
-  if (!sanitizeText(docId)) return { ok: false, error: "Invalid assignment ID." };
+  const cleanId = cleanText(docId);
+  if (!cleanId) return { ok: false, error: "Invalid assignment ID." };
 
   const targetCol = collectionName === "assignments" ? "assignments" : "roster_assignments";
   try {
-    await updateDoc(doc(db, targetCol, docId), {
-      status: sanitizeText(nextStatus || "Confirmed"),
+    await updateDoc(doc(db, targetCol, cleanId), {
+      status: cleanText(nextStatus || "Confirmed"),
       updatedAt: serverTimestamp(),
       updatedBy: auth.currentUser.uid
     });
     return { ok: true, error: null };
   } catch (error) {
-    console.error(`${MODULE_TAG} Failed to update assignment "${docId}":`, error);
+    console.error(`${MODULE_TAG} Failed to update assignment "${cleanId}":`, error);
     return { ok: false, error: error.message || "Failed to update assignment status." };
   }
 }
