@@ -1,12 +1,10 @@
 /**
  * Nama Script: js/auth.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/main.js dan js/state/store.js
- * Tujuan Script: Mengelola autentikasi Firebase (Google & Magic Link) serta pemetaan profil/peran pengguna MyIFGFPalmy.
+ * File Terkoneksi / Dipakai: Diimpor oleh js/main.js; memakai ./firebase-config.js dan ./state/store.js
+ * Tujuan Script: Mengelola autentikasi Firebase (Google & Magic Link) serta pemetaan peran pengguna tanpa memanggil initializeApp ulang.
  */
 
-import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getAuth,
   GoogleAuthProvider,
   signInWithPopup,
   signInWithEmailLink,
@@ -16,7 +14,6 @@ import {
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore,
   collection,
   query,
   where,
@@ -24,29 +21,10 @@ import {
   doc,
   getDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { auth, db, isFirebaseConfigured } from "./firebase-config.js";
 import { normalizeRoleKey } from "./state/store.js";
 
-const FIREBASE_CONFIG = {
-  apiKey: "REPLACE_WITH_MYIFGFPALMY_API_KEY",
-  authDomain: "myifgfpalmy.firebaseapp.com",
-  projectId: "myifgfpalmy",
-  storageBucket: "myifgfpalmy.appspot.com",
-  messagingSenderId: "REPLACE_WITH_SENDER_ID",
-  appId: "REPLACE_WITH_APP_ID"
-};
-
 const MAGIC_EMAIL_STORAGE_KEY = "myifgfpalmy_magic_email";
-
-export const isFirebaseConfigured = Boolean(
-  FIREBASE_CONFIG.apiKey &&
-  !FIREBASE_CONFIG.apiKey.startsWith("REPLACE_WITH_") &&
-  FIREBASE_CONFIG.projectId === "myifgfpalmy"
-);
-
-const app = getApps().length ? getApps()[0] : initializeApp(FIREBASE_CONFIG);
-export const auth = getAuth(app);
-export const db = getFirestore(app);
-
 let isHandlingProfile = false;
 
 async function resolveUserProfile(firebaseUser) {
@@ -64,12 +42,11 @@ async function resolveUserProfile(firebaseUser) {
   };
 
   if (!isFirebaseConfigured) {
-    console.warn("[auth] Firebase configuration placeholder detected; using fallback profile.");
+    console.warn("[auth] Firebase config placeholder active; using fallback profile.");
     return baseProfile;
   }
 
   try {
-    // Cari profil disciple berdasarkan email terlebih dahulu
     if (emailLower) {
       const qByEmail = query(collection(db, "disciples"), where("emailLower", "==", emailLower));
       const snapByEmail = await getDocs(qByEmail);
@@ -89,7 +66,6 @@ async function resolveUserProfile(firebaseUser) {
       }
     }
 
-    // Fallback cek dokumen dengan ID sesuai UID pengguna
     const directSnap = await getDoc(doc(db, "disciples", firebaseUser.uid));
     if (directSnap.exists()) {
       const data = directSnap.data() || {};
@@ -105,7 +81,7 @@ async function resolveUserProfile(firebaseUser) {
       };
     }
   } catch (err) {
-    console.error("[auth] Failed to fetch user profile from Firestore:", err);
+    console.error("[auth] Failed to resolve disciple profile:", err);
   }
 
   return baseProfile;
@@ -138,7 +114,7 @@ export async function sendMagicLink(email) {
     window.localStorage.setItem(MAGIC_EMAIL_STORAGE_KEY, cleanEmail);
     return { success: true };
   } catch (err) {
-    console.error("[auth] Failed to send magic sign-in link:", err);
+    console.error("[auth] Magic link send failed:", err);
     return { success: false, message: err?.message || "Unable to send sign-in link." };
   }
 }
@@ -157,7 +133,7 @@ async function completeMagicLinkIfPresent() {
     window.localStorage.removeItem(MAGIC_EMAIL_STORAGE_KEY);
     window.history.replaceState({}, document.title, window.location.pathname);
   } catch (err) {
-    console.error("[auth] Magic link completion error:", err);
+    console.error("[auth] Magic link verification error:", err);
   }
 }
 
@@ -173,7 +149,7 @@ export async function logoutUser() {
 
 export function observeAuthState(onSignedIn, onSignedOut) {
   completeMagicLinkIfPresent().catch((err) => {
-    console.warn("[auth] Magic link check skipped:", err);
+    console.warn("[auth] Magic link check warning:", err);
   });
 
   return onAuthStateChanged(auth, async (user) => {
@@ -190,7 +166,7 @@ export function observeAuthState(onSignedIn, onSignedOut) {
       const profile = await resolveUserProfile(user);
       await onSignedIn?.(profile, user);
     } catch (err) {
-      console.error("[auth] Auth state callback error:", err);
+      console.error("[auth] Auth state handler error:", err);
     } finally {
       isHandlingProfile = false;
     }
@@ -198,3 +174,4 @@ export function observeAuthState(onSignedIn, onSignedOut) {
 }
 
 export const initAuthObserver = observeAuthState;
+export { isFirebaseConfigured };
