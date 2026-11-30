@@ -1,6 +1,8 @@
-// Nama Script: js/main.js
-// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/state/store.js, js/services/auth-service.js, js/services/disciples-service.js, js/services/roster-service.js, js/services/content-service.js, js/ui/auth-panel.js, js/ui/disciples-view.js, js/ui/roster-view.js, js/ui/content-view.js, js/ui/portal-shell.js, dan js/utils/format-utils.js.
-// Tujuan Script: Menjadi single entry point startup aplikasi dengan urutan Auth -> State -> Fetch Data -> Render UI secara idempoten dan di bawah 200 baris aktif.
+/*
+Nama Script: js/main.js
+File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/state/store.js, js/services/auth-service.js, js/services/disciples-service.js, js/services/roster-service.js, js/services/content-service.js, js/ui/auth-panel.js, js/ui/disciples-view.js, js/ui/roster-view.js, js/ui/content-view.js, js/ui/portal-shell.js, dan js/utils/format-utils.js.
+Tujuan Script: Menjadi single entry point startup aplikasi dengan urutan Auth -> State -> Fetch Data -> Render UI secara idempoten dan di bawah 200 baris aktif.
+*/
 
 import { getFirebaseStatus } from "./config/firebase-config.js";
 import { getState, subscribe, updateState } from "./state/store.js";
@@ -40,11 +42,20 @@ async function refreshDataCache(user, profile, fallbackPayload = null) {
     items: listRes.ok ? listRes.items : disciplesCache.items,
     currentMember: memberRes.ok && memberRes.record
       ? memberRes.record
-      : { ...(disciplesCache.currentMember || {}), id: user.uid, phone: fallbackPayload?.phone ?? profile?.phone ?? "", interests: fallbackPayload?.interests ?? profile?.interests ?? "" }
+      : {
+          ...(disciplesCache.currentMember || {}),
+          id: user.uid,
+          phone: fallbackPayload?.phone ?? profile?.phone ?? "",
+          interests: fallbackPayload?.interests ?? profile?.interests ?? ""
+        }
   };
 
   if (rosterRes.ok) {
-    rosterCache = { assignments: rosterRes.assignments || [], unavailability: rosterRes.unavailability || [], departments: rosterRes.departments || [] };
+    rosterCache = {
+      assignments: rosterRes.assignments || [],
+      unavailability: rosterRes.unavailability || [],
+      departments: rosterRes.departments || []
+    };
   }
 }
 
@@ -53,7 +64,14 @@ async function fetchInitialData(user, profile) {
   updateState({ data: { ready: false, error: null } });
   try {
     await refreshDataCache(user, profile);
-    updateState({ data: { ready: true, lastSyncedAt: `${getAucklandIsoDate()}T00:00:00+13:00`, error: null } });
+    const syncIsoDate = getAucklandIsoDate();
+    updateState({
+      data: {
+        ready: true,
+        lastSyncedAt: syncIsoDate ? `${syncIsoDate}T00:00:00.000Z` : new Date().toISOString(),
+        error: null
+      }
+    });
     return { ok: true };
   } catch (error) {
     console.error(`${MODULE_TAG} Failed during initial data fetch:`, error);
@@ -131,6 +149,7 @@ export function bootstrapApp() {
   updateState({ ui: { loading: true } });
 
   if (!unsubscribeStore) {
+    // Render ulang otomatis saat tab aktif atau status auth/data berubah di store.
     unsubscribeStore = subscribe((nextState) => renderAppShell(nextState));
   }
 
