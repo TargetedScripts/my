@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/portal-public-sections.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ../utils/format-helpers.js dan ../db-dj-class.js
- * Tujuan Script: Merender bagian publik Church Portal secara display-only (banner, pengumuman, kelas DJ, jadwal ibadah, refleksi, dan snapshot hub) dengan format dd/mm/yyyy.
+ * Tujuan Script: Merender bagian publik Church Portal (banner, pengumuman, kelas DJ, jadwal ibadah, refleksi, dan snapshot hub) dengan format dd/mm/yyyy dan pesan error jujur.
  */
 
 import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
@@ -104,12 +104,18 @@ export function renderPublicDjClasses({ djOfferings = [], allDjEnrollments = [],
 
         const openLabel = o.registration_open_date ? formatDateAuckland(o.registration_open_date, "-") : "-";
         const closeLabel = o.registration_close_date ? formatDateAuckland(o.registration_close_date, "-") : "-";
+        const statusCls = isDone
+          ? "bg-slate-200 text-slate-700"
+          : isOpen
+          ? "bg-emerald-100 text-emerald-800"
+          : "bg-red-100 text-red-800";
+        const statusTxt = isDone ? "COMPLETED" : isOpen ? "OPEN" : "CLOSED";
 
         return `
           <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <span class="px-2 py-0.5 rounded-full border font-bold text-[10px] ${getDjLevelBadgeClass(levelKey)}">DJ: ${escapeHtml(levelLabel)}</span>
-              <span class="px-2 py-0.5 rounded-full font-extrabold text-[10px] ${isDone ? "bg-slate-200 text-slate-700" : isOpen ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}">${isDone ? "COMPLETED" : isOpen ? "OPEN" : "CLOSED"}</span>
+              <span class="px-2 py-0.5 rounded-full font-extrabold text-[10px] ${statusCls}">${statusTxt}</span>
             </div>
             <h4 class="font-bold text-sm text-slate-900">${escapeHtml(o.class_title || `${levelLabel} Class`)}</h4>
             <p class="text-[11px] text-slate-700">Facilitator: <strong>${escapeHtml(getFacilitatorName(o, allDisciples))}</strong></p>
@@ -135,7 +141,7 @@ export function renderPublicDjClasses({ djOfferings = [], allDjEnrollments = [],
   `;
 }
 
-export function renderPublicFeedSections({ state, isManager }) {
+export function renderPublicFeedSections({ state, isManager, isEditorOpen }) {
   const panel = document.getElementById("panel-public");
   if (!panel) return;
   const todayISO = getAucklandTodayISO();
@@ -147,6 +153,9 @@ export function renderPublicFeedSections({ state, isManager }) {
   const normalizedRef = state.reflections.map(d => ({ ...d, _date: d.reflection_date || d.devotion_date || d.id || "" })).sort((a, b) => a._date.localeCompare(b._date));
   const todayRef = normalizedRef.find(d => d._date === todayISO) || normalizedRef.find(d => d._date >= todayISO) || normalizedRef[normalizedRef.length - 1] || null;
   const snap = state.snapshot;
+  const editorCls = isEditorOpen ? "" : "hidden";
+  const nextServiceDate = formatDateAuckland(nextService?.service_date, "-");
+  const todayRefDate = formatDateAuckland(todayRef?._date || todayISO, "-");
 
   panel.innerHTML = `
     <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white p-5 rounded-2xl shadow-md space-y-4">
@@ -161,8 +170,20 @@ export function renderPublicFeedSections({ state, isManager }) {
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
           <a href="${escapeHtml(cp.website_url || "https://ifgfpalmy.org")}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white border border-white/15 rounded-xl text-xs font-semibold transition">Public Website (ifgfpalmy.org) ↗</a>
+          ${isManager ? `<button type="button" id="btn-toggle-church-profile" class="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-bold transition">Church Info</button>` : ""}
         </div>
       </div>
+      ${isManager ? `
+        <div id="church-profile-editor" class="${editorCls} bg-slate-950/70 border border-white/15 rounded-xl p-4 text-xs">
+          <form id="form-church-profile" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-end">
+            <div><label class="text-slate-300 font-semibold">Church Name</label><input type="text" id="cp-name" value="${escapeHtml(cp.name)}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white mt-1" /></div>
+            <div><label class="text-slate-300 font-semibold">Service Day</label><input type="text" id="cp-day" value="${escapeHtml(cp.service_day)}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white mt-1" /></div>
+            <div><label class="text-slate-300 font-semibold">Service Time</label><input type="text" id="cp-time" value="${escapeHtml(cp.service_time)}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white mt-1" /></div>
+            <div><label class="text-slate-300 font-semibold">Address</label><input type="text" id="cp-address" value="${escapeHtml(cp.address)}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white mt-1" /></div>
+            <div class="flex gap-2"><div class="flex-1"><label class="text-slate-300 font-semibold">Website URL</label><input type="url" id="cp-website" value="${escapeHtml(cp.website_url)}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white mt-1" /></div><button type="submit" class="self-end px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg">Save</button></div>
+          </form>
+        </div>
+      ` : ""}
     </div>
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <div class="lg:col-span-2 space-y-4">
@@ -172,19 +193,19 @@ export function renderPublicFeedSections({ state, isManager }) {
         </div>
         <div id="public-dj-classes-section"></div>
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-bold text-sm text-slate-900">Next Sunday Service</h3>${activeMonth ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">${escapeHtml(activeMonth.month_key)} •${escapeHtml(activeMonth.title)}</span>` : ""}</div>
+          <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-bold text-sm text-slate-900">Next Sunday Service</h3>${activeMonth ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">${escapeHtml(activeMonth.month_key)} • ${escapeHtml(activeMonth.title)}</span>` : ""}</div>
           ${nextService ? `
             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
-              <div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded">${escapeHtml(formatDateAuckland(nextService.service_date, "-"))}</span><span class="font-semibold text-slate-700">${escapeHtml(cp.service_time)}</span></div>${nextService.speaker ? `<span class="font-bold px-2.5 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded-full">${escapeHtml(nextService.speaker)}</span>` : ""}</div>
+              <div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded">${escapeHtml(nextServiceDate)}</span><span class="font-semibold text-slate-700">${escapeHtml(cp.service_time)}</span></div>${nextService.speaker ? `<span class="font-bold px-2.5 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded-full">${escapeHtml(nextService.speaker)}</span>` : ""}</div>
               <h4 class="font-bold text-base text-slate-900">${escapeHtml(nextService.title)}</h4>
-              ${nextService.scripture_reading \vert{}\vert{} nextService.key_verse ? `<p class="text-slate-600">${escapeHtml(nextService.scripture_reading \vert{}\vert{} "")}${nextService.key_verse ? ` • ${escapeHtml(nextService.key_verse)}` : ""}</p>` : ""}
+              ${nextService.scripture_reading || nextService.key_verse ? `<p class="text-slate-600">${escapeHtml(nextService.scripture_reading || "")}${nextService.key_verse ? ` • ${escapeHtml(nextService.key_verse)}` : ""}</p>` : ""}
             </div>
           ` : `<p class="text-xs text-slate-500">No upcoming Sunday service scheduled yet.</p>`}
         </div>
       </div>
       <div class="space-y-4">
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
-          <div class="flex items-center justify-between gap-2"><h3 class="font-bold text-sm text-slate-900">Today's Reflection</h3><span class="text-[10px] font-extrabold px-2 py-0.5 bg-amber-400 text-slate-950 rounded-full">${escapeHtml(formatDateAuckland(todayRef?._date || todayISO, "-"))}</span></div>
+          <div class="flex items-center justify-between gap-2"><h3 class="font-bold text-sm text-slate-900">Today's Reflection</h3><span class="text-[10px] font-extrabold px-2 py-0.5 bg-amber-400 text-slate-950 rounded-full">${escapeHtml(todayRefDate)}</span></div>
           ${todayRef ? `
             <div class="space-y-1.5 text-xs">
               ${todayRef.scripture ? `<p class="font-bold text-amber-800">${escapeHtml(todayRef.scripture)}</p>` : ""}
