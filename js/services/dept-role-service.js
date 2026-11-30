@@ -1,6 +1,6 @@
 // Nama Script: js/services/dept-role-service.js
 // File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/services/dept-role-access.js, dan js/utils/format-utils.js; dipakai oleh My Portal dan js/main.js.
-// Tujuan Script: Mengelola kueri, pembuatan, pembaruan, dan pengarsipan data departemen (departments) dan peran layanan (roles_reference) untuk My Portal dengan format dd/mm/yyyy dan NZD.
+// Tujuan Script: Mengelola kueri, pembuatan, pembaruan, dan pengarsipan data departemen (departments) dan peran layanan (roles_reference) untuk My Portal dengan format dd/mm/yyyy.
 
 import {
   addDoc,
@@ -12,7 +12,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db } from "../config/firebase-config.js";
 import { canManageDeptOrRole, ensureDeptRoleSession, toStringList } from "./dept-role-access.js";
-import { cleanText, formatCurrencyNZD, formatDateAuckland, getAucklandIsoDate } from "../utils/format-utils.js";
+import { cleanText, formatDateAuckland, getAucklandIsoDate } from "../utils/format-utils.js";
 
 const MODULE_TAG = "[dept-role-service]";
 const DEPTS_COLLECTION = "departments";
@@ -21,21 +21,17 @@ const ROLES_COLLECTION = "roles_reference";
 export { canManageDeptOrRole };
 
 function normalizeDepartment(docId, raw = {}, currentUid = "") {
-  const budgetAmount = typeof raw.budget === "number" && Number.isFinite(raw.budget) ? raw.budget : 0;
   const leadUid = cleanText(raw.leadUid || raw.headUid || "");
   const assignedManagerUids = toStringList(raw.assignedManagerUids || raw.managerUids);
   const createdIso = getAucklandIsoDate(raw.createdAt || new Date());
 
   return {
     id: docId,
-    name: cleanText(raw.name || raw.title || docId),
+    name: cleanText(raw.name || raw.title || raw.dept_name || raw.departmentName || docId),
     description: cleanText(raw.description || ""),
     leadUid,
-    leadName: cleanText(raw.leadName || raw.headName || ""),
     assignedManagerUids,
     isAssignedToUser: Boolean(currentUid && (leadUid === currentUid || assignedManagerUids.includes(currentUid))),
-    budgetAmount,
-    budgetDisplay: formatCurrencyNZD(budgetAmount),
     active: raw.active !== false && raw.is_active !== false,
     createdIso,
     createdDisplay: formatDateAuckland(createdIso)
@@ -43,19 +39,34 @@ function normalizeDepartment(docId, raw = {}, currentUid = "") {
 }
 
 function normalizeServiceRole(docId, raw = {}) {
-  const stipendAmount = typeof raw.stipend === "number" && Number.isFinite(raw.stipend) ? raw.stipend : 0;
-  const slotsRequired = Number.isFinite(Number(raw.slotsRequired)) ? Number(raw.slotsRequired) : 1;
+  const slotsRequired = Number.isFinite(Number(raw.slotsRequired ?? raw.slots))
+    ? Number(raw.slotsRequired ?? raw.slots)
+    : 1;
+  // Dukung berbagai nama field skema lama agar tidak jatuh ke random Firestore doc ID
+  const resolvedRoleName =
+    raw.name ||
+    raw.roleName ||
+    raw.title ||
+    raw.role_title ||
+    raw.label ||
+    raw.role_key ||
+    docId;
+  const resolvedDeptName =
+    raw.departmentName ||
+    raw.department ||
+    raw.dept_name ||
+    raw.department_name ||
+    raw.dept ||
+    "General";
 
   return {
     id: docId,
-    name: cleanText(raw.name || raw.roleName || raw.title || docId),
-    departmentId: cleanText(raw.departmentId || raw.deptId || ""),
-    departmentName: cleanText(raw.departmentName || raw.department || "General"),
+    name: cleanText(resolvedRoleName),
+    departmentId: cleanText(raw.departmentId || raw.deptId || raw.dept_id || ""),
+    departmentName: cleanText(resolvedDeptName),
     description: cleanText(raw.description || ""),
     slotsRequired: Math.max(1, slotsRequired),
-    minDjLevel: cleanText(raw.minDjLevel || raw.requiredDjStage || "COME").toUpperCase(),
-    stipendAmount,
-    stipendDisplay: formatCurrencyNZD(stipendAmount),
+    minDjLevel: cleanText(raw.minDjLevel || raw.requiredDjStage || raw.min_dj_level || "COME").toUpperCase(),
     active: raw.active !== false && raw.is_active !== false
   };
 }
@@ -95,8 +106,6 @@ export async function createDepartmentRecord(authState, payload = {}) {
     return { ok: false, error: "You do not have permission to create departments." };
   }
 
-  const budgetNum = Number(payload.budgetAmount ?? payload.budget ?? 0);
-  const safeBudget = Number.isFinite(budgetNum) && budgetNum >= 0 ? budgetNum : 0;
   const assignedManagerUids = toStringList(payload.assignedManagerUids);
 
   try {
@@ -104,9 +113,7 @@ export async function createDepartmentRecord(authState, payload = {}) {
       name: deptName,
       description: cleanText(payload.description || ""),
       leadUid: cleanText(payload.leadUid || session.uid),
-      leadName: cleanText(payload.leadName || authState?.user?.displayName || authState?.user?.email || ""),
       assignedManagerUids: assignedManagerUids.length ? assignedManagerUids : [session.uid],
-      budget: safeBudget,
       active: true,
       createdAt: serverTimestamp(),
       createdBy: session.uid
@@ -131,8 +138,6 @@ export async function createServiceRoleRecord(authState, payload = {}) {
     return { ok: false, error: "You are not assigned to manage service roles for this department." };
   }
 
-  const stipendNum = Number(payload.stipendAmount ?? payload.stipend ?? 0);
-  const safeStipend = Number.isFinite(stipendNum) && stipendNum >= 0 ? stipendNum : 0;
   const slotsNum = Number(payload.slotsRequired ?? 1);
 
   try {
@@ -143,7 +148,6 @@ export async function createServiceRoleRecord(authState, payload = {}) {
       description: cleanText(payload.description || ""),
       slotsRequired: Number.isFinite(slotsNum) && slotsNum > 0 ? Math.floor(slotsNum) : 1,
       minDjLevel: cleanText(payload.minDjLevel || "COME").toUpperCase(),
-      stipend: safeStipend,
       active: true,
       createdAt: serverTimestamp(),
       createdBy: session.uid
