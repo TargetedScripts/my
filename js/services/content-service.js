@@ -1,7 +1,7 @@
 /*
 Nama Script: js/services/content-service.js
 File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js dan js/utils/format-utils.js; dipanggil oleh js/main.js.
-Tujuan Script: Mengambil dan menormalkan data konten portal dari Firestore sesuai struktur koleksi myifgfpalmy tanpa manipulasi DOM, dengan format tanggal dd/mm/yyyy dan mata uang NZD.
+Tujuan Script: Mengambil dan menormalkan data konten portal, kelas DJ, serta angka ringkasan hub dari Firestore tanpa manipulasi DOM, dengan format tanggal dd/mm/yyyy dan mata uang NZD.
 */
 
 import { collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -21,6 +21,7 @@ function resolveRawDate(raw = {}) {
     raw.devotion_date ||
     raw.service_date ||
     raw.event_date ||
+    raw.registration_open_date ||
     raw.start_date ||
     raw.date ||
     raw.publishedDate ||
@@ -33,23 +34,26 @@ function normalizeContentItem(colName, docId, raw = {}) {
   const rawDate = resolveRawDate(raw);
   const isoDate = sanitizeText(getAucklandIsoDate(rawDate) || raw.service_date || raw.date || "");
   const feeNum = typeof raw.fee === "number" ? raw.fee : typeof raw.cost === "number" ? raw.cost : 0;
+  const facilitatorText = sanitizeText(raw.facilitator_name || raw.facilitator_email || "");
+  const rawSummary = raw.reflection || raw.narrative || raw.summary || raw.excerpt || raw.description || raw.body || "";
+  const summaryText = sanitizeText(rawSummary || (facilitatorText ? `Facilitator: ${facilitatorText}` : ""));
 
   return {
     id: docId,
     sourceCollection: colName,
-    title: sanitizeText(raw.title || raw.theme || raw.theme_title || raw.name || "Untitled Item"),
-    summary: sanitizeText(
-      raw.reflection || raw.narrative || raw.summary || raw.excerpt || raw.description || raw.body || ""
-    ),
+    title: sanitizeText(raw.title || raw.class_title || raw.class_name || raw.theme || raw.name || "Untitled Item"),
+    summary: summaryText,
     scripture: sanitizeText(raw.scripture || raw.verse || raw.key_verse || ""),
-    speaker: sanitizeText(raw.speaker || raw.preacher || ""),
+    speaker: sanitizeText(raw.speaker || raw.preacher || raw.facilitator_name || ""),
     dateIso: isoDate,
     dateDisplay: formatDateAuckland(isoDate),
     feeAmount: feeNum,
     feeDisplay: formatCurrencyNZD(feeNum),
     mediaUrl: sanitizeText(raw.youtube_url || raw.post_url || raw.poster_url || raw.mediaUrl || raw.url || ""),
     posterUrl: sanitizeText(raw.poster_url || raw.posterUrl || ""),
-    status: sanitizeText(raw.status || "Published")
+    status: sanitizeText(raw.status || "Published"),
+    hidden: raw.is_hidden === true,
+    disabled: raw.is_disabled === true || raw.disabled === true
   };
 }
 
@@ -70,7 +74,6 @@ async function fetchCollectionItems(colName, limitCount = 8) {
 }
 
 async function fetchMergedReflections() {
-  // Menggabungkan daily_reflections dan daily_devotions seperti pada db-content.js agar entri tidak terlewat.
   const [refItems, devItems] = await Promise.all([
     fetchCollectionItems("daily_reflections", 20),
     fetchCollectionItems("daily_devotions", 20)
@@ -90,7 +93,6 @@ async function fetchMergedReflections() {
 }
 
 async function fetchMergedArchives() {
-  // Menggabungkan sunday_services dan sermon_archives agar arsip ibadah/media terbaca konsisten.
   const [sundayItems, sermonItems] = await Promise.all([
     fetchCollectionItems("sunday_services", 12),
     fetchCollectionItems("sermon_archives", 12)
@@ -101,18 +103,55 @@ async function fetchMergedArchives() {
     .slice(0, 8);
 }
 
+async function fetchVisibleDjClasses() {
+  const offerings = await fetchCollectionItems("dj_offerings", 20);
+  return offerings.filter((item) => !item.hidden && !item.disabled).slice(0, 6);
+}
+
+async function fetchHubSnapshot() {
+  if (!db) {
+    return { activeDisciples: 0, departmentsCount: 0, rolesCount: 0 };
+  }
+  try {
+    const [discSnap, deptSnap, roleSnap] = await Promise.all([
+      getDocs(collection(db, "disciples")).catch(() => null),
+      getDocs(collection(db, "departments")).catch(() => null),
+      getDocs(collection(db, "roles_reference")).catch(() => null)
+    ]);
+
+    const activeDisciples = discSnap
+      ? discSnap.docs.filter((d) => (d.data().status || "Active") === "Active").length
+      : 0;
+    const departmentsCount = deptSnap
+      ? deptSnap.docs.filter((d) => d.data().active !== false && d.data().is_active !== false).length
+      : 0;
+    const rolesCount = roleSnap
+      ? roleSnap.docs.filter((d) => d.data().active !== false && d.data().is_active !== false).length
+      : 0;
+
+    return { activeDisciples, departmentsCount, rolesCount };
+  } catch (error) {
+    console.warn(`${MODULE_TAG} Failed to fetch hub snapshot:`, error);
+    return { activeDisciples: 0, departmentsCount: 0, rolesCount: 0 };
+  }
+}
+
 export async function fetchPortalContentBundle() {
-  const [announcements, profileItems, reflections, archives] = await Promise.all([
+  const [announcements, profileItems, reflections, archives, djClasses, snapshot] = await Promise.all([
     fetchCollectionItems("announcements", 6),
     fetchCollectionItems("church_profile", 3),
     fetchMergedReflections(),
-    fetchMergedArchives()
+    fetchMergedArchives(),
+    fetchVisibleDjClasses(),
+    fetchHubSnapshot()
   ]);
 
   return {
     announcements,
     churchProfile: profileItems,
     reflections,
-    archives
+    archives,
+    djClasses,
+    snapshot
   };
 }
