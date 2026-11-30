@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/public-portal-fallback.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/main.js dan js/ui/public-portal-view.js
- * Tujuan Script: Merender 5 bagian Church Portal termasuk Today's Reflection dengan tampilan lengkap di dalam popup window (format tanggal dd/mm/yyyy).
+ * Tujuan Script: Merender 5 bagian Church Portal termasuk Today's Reflection dengan isi refleksi lengkap di popup window (format tanggal dd/mm/yyyy).
  */
 
 const TODAY_REFLECTION = {
@@ -11,7 +11,7 @@ const TODAY_REFLECTION = {
   excerpt:
     'Kejadian 41:57 (TB) "Juga dari seluruh bumi datanglah orang ke Mesir untuk membeli gandum dari Yusuf, sebab kelaparan itu sangat hebat di seluruh bumi." Mazmur 97:10 (TB) "Hai orang-orang yang mengasihi TUHAN, bencilah kejahatan! Ia, yang memelihara jiwa orang-ora...',
   fullText:
-    'Kejadian 41:57 (TB) "Juga dari seluruh bumi datanglah orang ke Mesir untuk membeli gandum dari Yusuf, sebab kelaparan itu sangat hebat di seluruh bumi."\n\nMazmur 97:10 (TB) "Hai orang-orang yang mengasihi TUHAN, bencilah kejahatan! Ia, yang memelihara jiwa orang-orang yang dikasihi-Nya, melepaskan mereka dari tangan orang-orang fasik."\n\nKetika kelaparan melanda di sekitar, integritas, ketaatan, dan kesiapan rohani menjadikan umat Tuhan sebagai tempat pemulihan, perlindungan, dan berkat bagi banyak orang.\n\nReflection Question: How can our daily faithfulness and integrity become a source of hope and provision for those around us this week?'
+    'Kejadian 41:57 (TB)\n"Juga dari seluruh bumi datanglah orang ke Mesir untuk membeli gandum dari Yusuf, sebab kelaparan itu sangat hebat di seluruh bumi."\n\nMazmur 97:10 (TB)\n"Hai orang-orang yang mengasihi TUHAN, bencilah kejahatan! Ia, yang memelihara jiwa orang-orang yang dikasihi-Nya, melepaskan mereka dari tangan orang-orang fasik."\n\nYour story of endurance becomes a sanctuary of influence for the nations. Perjuangan dan ketaatanmu di perantauan tidak hanya berdampak bagi dirimu sendiri, melainkan menjadi saluran berkat bagi bangsa-bangsa.\n\nPertanyaan Refleksi:\nMenutup bulan November ini, bagaimana aku melihat penggenapan visi dan mimpi Tuhan dalam hidupku yang terus dipelihara oleh kasih-Nya?'
 };
 
 export function escapeHtml(value) {
@@ -60,7 +60,7 @@ function bindReflectionReadMore() {
   const btnRead = document.getElementById("btn-read-full-reflection");
   if (btnRead && btnRead.dataset.bound !== "1") {
     btnRead.dataset.bound = "1";
-    // Tampilkan teks lengkap langsung di popup window tanpa mengarahkan ke tautan lain
+    // Buka teks lengkap langsung di popup window agar bisa dibaca di tempat tanpa pindah halaman
     btnRead.addEventListener("click", () => {
       document.getElementById("modal-reflection-full")?.classList.remove("hidden");
     });
