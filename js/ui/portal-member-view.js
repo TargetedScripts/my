@@ -237,14 +237,22 @@ function hideDuplicateTopProfileButton(panel, bar) {
     if (bar.contains(el) || el.hasAttribute("data-my-subtab")) return;
     const label = String(el.textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
     if (label === "my profile & duties") {
-      const cardWrapper = el.closest("div.bg-white.p-3, div.bg-white.p-2\\.5, div.bg-white.p-4");
-      if (cardWrapper && !cardWrapper.contains(bar) && cardWrapper.querySelectorAll("button, a").length === 1) {
+      const cardWrapper = el.closest("div.rounded-xl, div.rounded-2xl, div.bg-white");
+      el.remove();
+      if (cardWrapper && !cardWrapper.contains(bar) && cardWrapper.textContent.trim() === "") {
         cardWrapper.remove();
-      } else {
-        el.remove();
       }
     }
   });
+
+  let prev = bar.previousElementSibling;
+  while (prev) {
+    const target = prev;
+    prev = prev.previousElementSibling;
+    if (target.id !== "member-unregistered-notice" && target.textContent.trim() === "" && target.querySelectorAll("input, select, textarea, button, a").length === 0) {
+      target.remove();
+    }
+  }
 }
 
 export function renderMyPortalSubtabs({ churchProfile, isManager, activeSubtab = "profile" }) {
