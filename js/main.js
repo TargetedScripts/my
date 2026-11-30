@@ -1,14 +1,14 @@
 // Nama Script: js/main.js
-// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/state/store.js, js/services/auth-service.js, js/services/content-service.js, js/services/roster-service.js, js/services/disciples-service.js, js/services/dept-role-service.js, js/ui/content-view.js, js/ui/roster-view.js, js/ui/disciples-view.js, js/ui/my-portal-view.js, js/ui/auth-panel.js, dan js/utils/format-utils.js.
+// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/state/store.js, js/app-data-sync.js, js/services/auth-service.js, js/services/roster-service.js, js/services/disciples-service.js, js/services/dept-role-service.js, js/ui/content-view.js, js/ui/roster-view.js, js/ui/disciples-view.js, js/ui/my-portal-view.js, js/ui/auth-panel.js, dan js/utils/format-utils.js.
 // Tujuan Script: Menjadi single entry point pengatur alur startup (Auth -> State -> Fetch Data -> Render UI), navigasi tab, dan aksi sesi pengguna MyIFGFPalmy.
 
 import { isFirebaseConfigured } from "./config/firebase-config.js";
 import { getState, subscribe, updateState } from "./state/store.js";
+import { portalDataStore, resetProtectedPortalData, syncPortalContent, syncProtectedTabData } from "./app-data-sync.js";
 import { loginWithGoogle, logoutUser, observeAuthState } from "./services/auth-service.js";
-import { fetchPortalContentBundle } from "./services/content-service.js";
-import { addUnavailableDate, fetchRosterBundle, removeUnavailableDate } from "./services/roster-service.js";
-import { fetchDisciplesList, resolveDiscipleForCurrentUser, saveDiscipleContactAndInterests } from "./services/disciples-service.js";
-import { createDepartmentRecord, createServiceRoleRecord, fetchDepartmentsAndRoles, toggleRecordActiveStatus } from "./services/dept-role-service.js";
+import { addUnavailableDate, removeUnavailableDate } from "./services/roster-service.js";
+import { saveDiscipleContactAndInterests } from "./services/disciples-service.js";
+import { createDepartmentRecord, createServiceRoleRecord, toggleRecordActiveStatus } from "./services/dept-role-service.js";
 import { renderContentView } from "./ui/content-view.js";
 import { renderRosterView } from "./ui/roster-view.js";
 import { renderDisciplesView } from "./ui/disciples-view.js";
@@ -23,63 +23,41 @@ let tabListenersBound = false;
 let authBusy = false;
 let lastAuthKey = "";
 let lastProtectedTabKey = "";
-let contentBundle = {
-  announcements: [], churchProfile: [], reflections: [], archives: [], djClasses: [],
-  snapshot: { activeDisciples: 0, departmentsCount: 0, rolesCount: 0 }
-};
-let rosterBundle = { assignments: [], unavailability: [], departments: [], roles: [], currentMember: null };
-let disciplesBundle = { items: [], currentMember: null };
 
-function renderPlaceholderView(container, activeTab) {
-  const tabTitle = activeTab === "roster" ? "Sunday Roster" : activeTab === "my-portal" ? "My Portal" : "Disciples (360°)";
-  container.innerHTML = `<div class="content-card"><h3>${sanitizeText(tabTitle)}</h3><p>Please sign in to access <strong>${sanitizeText(tabTitle)}</strong> in repository <code>my</code>.</p></div>`;
+async function triggerTabSync(tabName, force = false) {
+  const stateSnapshot = getState();
+  const uid = stateSnapshot.auth?.user?.uid || "";
+  if (!uid || !["roster", "disciples", "my-portal"].includes(tabName)) return;
+  const key = `${uid}:${tabName}`;
+  if (!force && key === lastProtectedTabKey) return;
+  lastProtectedTabKey = key;
+  await syncProtectedTabData(tabName, stateSnapshot);
 }
 
-async function refreshProtectedTabData(activeTab, stateSnapshot = getState()) {
-  const user = stateSnapshot.auth?.user || null;
-  if (!user || !["roster", "disciples", "my-portal"].includes(activeTab)) return;
-
-  const key = `${user.uid}:${activeTab}`;
-  if (key === lastProtectedTabKey) return;
-  lastProtectedTabKey = key;
-
-  updateState({ ui: { loading: true }, data: { error: null } });
-  try {
-    if (activeTab === "roster" || activeTab === "my-portal") {
-      const [rosterRes, deptRoleRes, memberRes] = await Promise.all([
-        fetchRosterBundle(),
-        fetchDepartmentsAndRoles(stateSnapshot.auth),
-        resolveDiscipleForCurrentUser()
-      ]);
-      rosterBundle = {
-        assignments: rosterRes.assignments || [],
-        unavailability: rosterRes.unavailability || [],
-        departments: deptRoleRes.departments?.length ? deptRoleRes.departments : (rosterRes.departments || []),
-        roles: deptRoleRes.roles || [],
-        currentMember: memberRes.record || { id: user.uid, ...(stateSnapshot.auth?.profile || {}) }
-      };
+function createRosterHandlers() {
+  const refreshRoster = () => triggerTabSync("roster", true);
+  return {
+    onAddUnavailable: async (isoDate, reason) => {
+      const res = await addUnavailableDate(isoDate, reason);
+      if (res?.ok) await refreshRoster();
+      return res;
+    },
+    onRemoveUnavailable: async (docId) => {
+      const res = await removeUnavailableDate(docId);
+      if (res?.ok) await refreshRoster();
+      return res;
+    },
+    onSaveContactAndInterests: async (docId, payload) => {
+      const res = await saveDiscipleContactAndInterests(docId, payload);
+      if (res?.ok) await refreshRoster();
+      return res;
     }
-    if (activeTab === "disciples") {
-      const [listRes, memberRes] = await Promise.all([fetchDisciplesList(), resolveDiscipleForCurrentUser()]);
-      disciplesBundle = {
-        items: listRes.items || [],
-        currentMember: memberRes.record || { id: user.uid, ...(stateSnapshot.auth?.profile || {}) }
-      };
-    }
-    updateState({ data: { ready: true, lastSyncedAt: new Date().toISOString(), error: null }, ui: { loading: false } });
-  } catch (error) {
-    console.error(`${MODULE_TAG} Failed to load ${activeTab} data:`, error);
-    updateState({ data: { error: error?.message || "Failed to load module data." }, ui: { loading: false } });
-  }
+  };
 }
 
 function createPortalHandlers() {
-  const reloadMyPortal = async () => {
-    lastProtectedTabKey = "";
-    await refreshProtectedTabData("my-portal", getState());
-  };
   return {
-    onRequestRefresh: reloadMyPortal,
+    onRequestRefresh: () => triggerTabSync("my-portal", true),
     onCreateDepartment: async (payload) => createDepartmentRecord(getState().auth, payload),
     onCreateServiceRole: async (payload) => createServiceRoleRecord(getState().auth, payload),
     onToggleDepartmentActive: async (deptId, nextActive) =>
@@ -100,45 +78,25 @@ function renderActiveView(stateSnapshot = getState()) {
   };
 
   if (activeTab === "overview" || activeTab === "content") {
-    renderContentView(viewModel, contentBundle, activeTab);
-    return;
-  }
-  if (activeTab === "my-portal") {
-    renderMyPortalView(stateSnapshot, rosterBundle, createPortalHandlers());
-    return;
-  }
-  if (activeTab === "roster") {
-    renderRosterView(stateSnapshot, rosterBundle, {
-      onAddUnavailable: async (isoDate, reason) => {
-        const res = await addUnavailableDate(isoDate, reason);
-        if (res?.ok) { lastProtectedTabKey = ""; await refreshProtectedTabData("roster", getState()); }
-        return res;
-      },
-      onRemoveUnavailable: async (docId) => {
-        const res = await removeUnavailableDate(docId);
-        if (res?.ok) { lastProtectedTabKey = ""; await refreshProtectedTabData("roster", getState()); }
-        return res;
-      },
+    renderContentView(viewModel, portalDataStore.content, activeTab);
+  } else if (activeTab === "my-portal") {
+    renderMyPortalView(stateSnapshot, portalDataStore.roster, createPortalHandlers());
+  } else if (activeTab === "roster") {
+    renderRosterView(stateSnapshot, portalDataStore.roster, createRosterHandlers());
+  } else if (activeTab === "disciples") {
+    renderDisciplesView(stateSnapshot, portalDataStore.disciples, {
       onSaveContactAndInterests: async (docId, payload) => {
         const res = await saveDiscipleContactAndInterests(docId, payload);
-        if (res?.ok) { lastProtectedTabKey = ""; await refreshProtectedTabData("roster", getState()); }
+        if (res?.ok) await triggerTabSync("disciples", true);
         return res;
       }
     });
-    return;
+  } else {
+    const container = document.getElementById("app-view-container");
+    if (container) {
+      container.innerHTML = `<div class="content-card"><h3>Portal</h3><p>Select a tab to view MyIFGFPalmy data.</p></div>`;
+    }
   }
-  if (activeTab === "disciples") {
-    renderDisciplesView(stateSnapshot, disciplesBundle, {
-      onSaveContactAndInterests: async (docId, payload) => {
-        const res = await saveDiscipleContactAndInterests(docId, payload);
-        if (res?.ok) { lastProtectedTabKey = ""; await refreshProtectedTabData("disciples", getState()); }
-        return res;
-      }
-    });
-    return;
-  }
-  const container = document.getElementById("app-view-container");
-  if (container) renderPlaceholderView(container, activeTab);
 }
 
 async function runSessionAction(actionFn, fallbackMessage) {
@@ -176,12 +134,6 @@ function renderSessionBar(stateSnapshot = getState()) {
   document.getElementById("btn-google-signin")?.addEventListener("click", () => runSessionAction(loginWithGoogle, "Unable to sign in with Google."), { once: true });
 }
 
-function syncActiveTabButtons(activeTab) {
-  document.querySelectorAll("[data-tab]").forEach((btn) => {
-    btn.classList.toggle("active", btn.getAttribute("data-tab") === activeTab);
-  });
-}
-
 function bindTabNavigation() {
   if (tabListenersBound) return;
   const buttons = document.querySelectorAll("[data-tab]");
@@ -192,21 +144,9 @@ function bindTabNavigation() {
       const nextTab = cleanText(btn.getAttribute("data-tab") || "");
       if (!nextTab) return;
       updateState({ ui: { activeTab: nextTab } });
-      refreshProtectedTabData(nextTab, getState());
+      triggerTabSync(nextTab, false);
     });
   });
-}
-
-async function fetchAndStorePortalContent() {
-  updateState({ ui: { loading: true }, data: { error: null } });
-  try {
-    const bundle = await fetchPortalContentBundle();
-    if (bundle && typeof bundle === "object") contentBundle = bundle;
-    updateState({ data: { ready: true, lastSyncedAt: new Date().toISOString(), error: null }, ui: { loading: false } });
-  } catch (error) {
-    console.error(`${MODULE_TAG} Failed to load portal content:`, error);
-    updateState({ data: { ready: false, error: error?.message || "Unexpected error loading content." }, ui: { loading: false } });
-  }
 }
 
 function initApp() {
@@ -218,7 +158,10 @@ function initApp() {
   renderActiveView(getState());
 
   subscribe((nextState) => {
-    syncActiveTabButtons(nextState.ui?.activeTab || "overview");
+    const activeTab = cleanText(nextState.ui?.activeTab || "overview");
+    document.querySelectorAll("[data-tab]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-tab") === activeTab);
+    });
     renderSessionBar(nextState);
     renderAuthPanel(nextState);
     renderActiveView(nextState);
@@ -230,13 +173,10 @@ function initApp() {
     if (nextAuthKey === lastAuthKey && getState().data?.ready) return;
     lastAuthKey = nextAuthKey;
     lastProtectedTabKey = "";
-    if (!user) {
-      rosterBundle = { assignments: [], unavailability: [], departments: [], roles: [], currentMember: null };
-      disciplesBundle = { items: [], currentMember: null };
-    }
+    if (!user) resetProtectedPortalData();
     authBusy = false;
-    await fetchAndStorePortalContent();
-    await refreshProtectedTabData(getState().ui?.activeTab || "overview", getState());
+    await syncPortalContent();
+    await triggerTabSync(getState().ui?.activeTab || "overview", true);
   });
 }
 
