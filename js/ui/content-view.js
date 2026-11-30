@@ -8,6 +8,19 @@ import { formatCurrencyNZD, formatDateAuckland, sanitizeText } from "../utils/fo
 
 const MODULE_TAG = "[ui-content-view]";
 
+function decodeEntities(text = "") {
+  return String(text || "")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+}
+
+function cleanText(text = "") {
+  return sanitizeText(decodeEntities(text));
+}
+
 function formatItemDate(item = {}) {
   return item.dateDisplay || formatDateAuckland(item.dateIso || item.service_date || item.reflection_date || "");
 }
@@ -43,8 +56,8 @@ function renderSpotlightSection(sectionTitle, items, emptyMessage) {
   if (list.length === 0) {
     return `
       <section class="content-card">
-        <h3>${sanitizeText(sectionTitle)}</h3>
-        <p>${sanitizeText(emptyMessage)}</p>
+        <h3>${cleanText(sectionTitle)}</h3>
+        <p>${cleanText(emptyMessage)}</p>
       </section>
     `;
   }
@@ -52,18 +65,18 @@ function renderSpotlightSection(sectionTitle, items, emptyMessage) {
   const topItem = list[0];
   const metaParts = [
     `Date: ${formatItemDate(topItem)}`,
-    topItem.speaker ? `Speaker: ${sanitizeText(topItem.speaker)}` : "",
-    topItem.scripture ? `Scripture: ${sanitizeText(topItem.scripture)}` : ""
+    topItem.speaker ? `Speaker: ${cleanText(topItem.speaker)}` : "",
+    topItem.scripture ? `Scripture: ${cleanText(topItem.scripture)}` : ""
   ].filter(Boolean);
 
   return `
     <section class="content-card">
-      <h3>${sanitizeText(sectionTitle)}</h3>
+      <h3>${cleanText(sectionTitle)}</h3>
       <article class="content-item">
-        <h4>${sanitizeText(topItem.title)}</h4>
+        <h4>${cleanText(topItem.title)}</h4>
         <p><small>${metaParts.join(" • ")}</small></p>
-        ${topItem.summary ? `<p>${sanitizeText(topItem.summary)}</p>` : ""}
-        ${topItem.mediaUrl ? `<p><a href="${sanitizeText(topItem.mediaUrl)}" target="_blank" rel="noopener noreferrer">Open Resource</a></p>` : ""}
+        ${topItem.summary ? `<p>${cleanText(topItem.summary)}</p>` : ""}
+        ${topItem.mediaUrl ? `<p><a href="${cleanText(topItem.mediaUrl)}" target="_blank" rel="noopener noreferrer">Open Resource</a></p>` : ""}
       </article>
     </section>
   `;
@@ -74,8 +87,8 @@ function renderCardList(sectionTitle, items, emptyMessage, showFee = false) {
   if (list.length === 0) {
     return `
       <section class="content-card">
-        <h3>${sanitizeText(sectionTitle)}</h3>
-        <p>${sanitizeText(emptyMessage)}</p>
+        <h3>${cleanText(sectionTitle)}</h3>
+        <p>${cleanText(emptyMessage)}</p>
       </section>
     `;
   }
@@ -84,21 +97,21 @@ function renderCardList(sectionTitle, items, emptyMessage, showFee = false) {
     const dateText = formatItemDate(item);
     const feeVal = typeof item.feeAmount === "number" ? item.feeAmount : 0;
     const feeText = item.feeDisplay || formatCurrencyNZD(feeVal);
-    const feeHtml = showFee && feeVal > 0 ? `<p><strong>Fee:</strong> ${sanitizeText(feeText)}</p>` : "";
+    const feeHtml = showFee && feeVal > 0 ? `<p><strong>Fee:</strong> ${cleanText(feeText)}</p>` : "";
     const metaText = [
       `Date: ${dateText}`,
-      item.speaker ? `Speaker: ${sanitizeText(item.speaker)}` : "",
-      item.scripture ? `Scripture: ${sanitizeText(item.scripture)}` : ""
+      item.speaker ? `Speaker: ${cleanText(item.speaker)}` : "",
+      item.scripture ? `Scripture: ${cleanText(item.scripture)}` : ""
     ].filter(Boolean).join(" • ");
     const linkHtml = item.mediaUrl
-      ? `<p><a href="${sanitizeText(item.mediaUrl)}" target="_blank" rel="noopener noreferrer">Open Resource</a></p>`
+      ? `<p><a href="${cleanText(item.mediaUrl)}" target="_blank" rel="noopener noreferrer">Open Resource</a></p>`
       : "";
 
     return `
       <article class="content-item">
-        <h4>${sanitizeText(item.title)}</h4>
+        <h4>${cleanText(item.title)}</h4>
         <p><small>${metaText}</small></p>
-        ${item.summary ? `<p>${sanitizeText(item.summary)}</p>` : ""}
+        ${item.summary ? `<p>${cleanText(item.summary)}</p>` : ""}
         ${feeHtml}
         ${linkHtml}
       </article>
@@ -107,7 +120,7 @@ function renderCardList(sectionTitle, items, emptyMessage, showFee = false) {
 
   return `
     <section class="content-card">
-      <h3>${sanitizeText(sectionTitle)}</h3>
+      <h3>${cleanText(sectionTitle)}</h3>
       <div class="content-items-grid">${cardsHtml}</div>
     </section>
   `;
@@ -124,7 +137,7 @@ export function renderContentView(stateSnapshot, contentBundle = {}, mode = "con
   if (dataState.error) {
     container.innerHTML = `
       <div class="ui-error-banner" role="alert">
-        Unable to load portal content: ${sanitizeText(dataState.error)}
+        Unable to load portal content: ${cleanText(dataState.error)}
       </div>
     `;
     return;
