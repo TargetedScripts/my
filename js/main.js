@@ -1,187 +1,188 @@
-// Nama Script: js/main.js
-// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/state/store.js, js/app-data-sync.js, js/services/auth-service.js, js/services/roster-service.js, js/services/disciples-service.js, js/services/dept-role-service.js, js/ui/content-view.js, js/ui/roster-view.js, js/ui/disciples-view.js, js/ui/my-portal-view.js, js/ui/auth-panel.js, dan js/utils/format-utils.js.
-// Tujuan Script: Menjadi single entry point pengatur alur startup (Auth -> State -> Fetch Data -> Render UI), navigasi tab, dan aksi sesi pengguna MyIFGFPalmy.
+/**
+ * Nama Script: js/main.js
+ * File Terkoneksi / Dipakai: index.html, js/state/store.js, js/utils/format-helpers.js, js/auth.js, js/ui-portal.js, js/ui-roster.js, js/ui-care.js, js/ui-master.js, js/ui-curriculum.js, js/service-archives-tab.js, js/media-publications-tab.js
+ * Tujuan Script: Entry point utama MyIFGFPalmy untuk mengatur urutan boot (Auth -> State -> UI), navigasi portal, dan sinkronisasi hak akses peran.
+ */
 
-import { isFirebaseConfigured } from "./config/firebase-config.js";
-import { getState, subscribe, updateState } from "./state/store.js";
-import { portalDataStore, resetProtectedPortalData, syncPortalContent, syncProtectedTabData } from "./app-data-sync.js";
-import { loginWithGoogle, logoutUser, observeAuthState } from "./services/auth-service.js";
-import { addUnavailableDate, removeUnavailableDate } from "./services/roster-service.js";
-import { saveDiscipleContactAndInterests } from "./services/disciples-service.js";
-import { createDepartmentRecord, createServiceRoleRecord, toggleRecordActiveStatus } from "./services/dept-role-service.js";
-import { renderContentView } from "./ui/content-view.js";
-import { renderRosterView } from "./ui/roster-view.js";
-import { renderDisciplesView } from "./ui/disciples-view.js";
-import { renderMyPortalView } from "./ui/my-portal-view.js";
-import { renderAuthPanel } from "./ui/auth-panel.js";
-import { cleanText, sanitizeText } from "./utils/format-utils.js";
+import {
+  getState,
+  updateState,
+  resetState,
+  getMyPortalAccess,
+  normalizeRoleKey
+} from "./state/store.js";
+import { escapeHtml } from "./utils/format-helpers.js";
 
-const MODULE_TAG = "[main]";
+const BOOT_TIMEOUT_MS = 15000;
+let isBootstrapped = false;
 
-let appBootstrapped = false;
-let tabListenersBound = false;
-let authBusy = false;
-let lastAuthKey = "";
-let lastProtectedTabKey = "";
-
-async function triggerTabSync(tabName, force = false) {
-  const stateSnapshot = getState();
-  const uid = stateSnapshot.auth?.user?.uid || "";
-  if (!uid || !["roster", "disciples", "my-portal"].includes(tabName)) return;
-  const key = `${uid}:${tabName}`;
-  if (!force && key === lastProtectedTabKey) return;
-  lastProtectedTabKey = key;
-  await syncProtectedTabData(tabName, stateSnapshot);
-}
-
-function createRosterHandlers() {
-  const refreshRoster = () => triggerTabSync("roster", true);
+function getEls() {
   return {
-    onAddUnavailable: async (isoDate, reason) => {
-      const res = await addUnavailableDate(isoDate, reason);
-      if (res?.ok) await refreshRoster();
-      return res;
-    },
-    onRemoveUnavailable: async (docId) => {
-      const res = await removeUnavailableDate(docId);
-      if (res?.ok) await refreshRoster();
-      return res;
-    },
-    onSaveContactAndInterests: async (docId, payload) => {
-      const res = await saveDiscipleContactAndInterests(docId, payload);
-      if (res?.ok) await refreshRoster();
-      return res;
+    loading: document.getElementById("screen-loading"),
+    app: document.getElementById("screen-app"),
+    btnOpenLogin: document.getElementById("btn-open-login"),
+    btnLogout: document.getElementById("btn-logout"),
+    headerUser: document.getElementById("header-user-info"),
+    userName: document.getElementById("user-name-badge"),
+    userRole: document.getElementById("user-role-badge"),
+    navMyPortal: document.getElementById("nav-my-portal"),
+    subtabDeptRoles: document.getElementById("subtab-btn-dept-roles"),
+    subtabCurriculum: document.getElementById("subtab-btn-curriculum"),
+    subtabMediaServices: document.getElementById("subtab-btn-media-services")
+  };
+}
+
+function renderBootError(message) {
+  const { loading } = getEls();
+  if (!loading) return;
+
+  loading.classList.remove("hidden");
+  loading.innerHTML = `
+    <div class="max-w-sm p-5 bg-slate-800 border border-red-500/40 rounded-xl text-center space-y-3 mx-4">
+      <p class="text-red-400 font-bold text-sm">Startup Error</p>
+      <p class="text-xs text-slate-300 break-words">${escapeHtml(message)}</p>
+      <button type="button" id="btn-reload-app" class="px-4 py-2 bg-amber-500 text-slate-950 text-xs font-bold rounded-lg">Reload Page</button>
+    </div>
+  `;
+
+  document.getElementById("btn-reload-app")?.addEventListener("click", () => {
+    window.location.reload();
+  });
+}
+
+function switchPrimaryTab(tabName) {
+  const targetTab = tabName || "public";
+  updateState({ activeTab: targetTab });
+
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === targetTab);
+  });
+
+  document.querySelectorAll(".tab-panel").forEach((panel) => {
+    const isMatch = panel.id === `panel-${targetTab}`;
+    panel.classList.toggle("hidden", !isMatch);
+    panel.style.display = isMatch ? "block" : "none";
+  });
+}
+
+function switchMyPortalSubtab(subtabName) {
+  const target = subtabName || "profile";
+  updateState({ activeMyPortalSubtab: target });
+
+  document.querySelectorAll(".myportal-subtab").forEach((btn) => {
+    const active = btn.dataset.myportalSubtab === target;
+    btn.classList.toggle("bg-slate-900", active);
+    btn.classList.toggle("text-white", active);
+    btn.classList.toggle("bg-slate-100", !active);
+    btn.classList.toggle("text-slate-700", !active);
+  });
+
+  document.querySelectorAll(".myportal-subpanel").forEach((panel) => {
+    const isMatch = panel.id === `myportal-subpanel-${target}`;
+    panel.classList.toggle("hidden", !isMatch);
+    panel.style.display = isMatch ? "block" : "none";
+  });
+}
+
+function applyRoleVisibility(profile) {
+  const els = getEls();
+  const access = getMyPortalAccess(profile);
+  const roleKey = normalizeRoleKey(profile?.accessLevel || profile?.role);
+  const isAdminOrCoord = ["super_admin", "admin", "coordinator"].includes(roleKey);
+  const isDeptManager = access.canManageDeptRoles;
+
+  els.navMyPortal?.classList.toggle("hidden", !access.canAccessMyPortal);
+  els.subtabDeptRoles?.classList.toggle("hidden", !access.canManageDeptRoles);
+  els.subtabCurriculum?.classList.toggle("hidden", !access.canManageCurriculum);
+  els.subtabMediaServices?.classList.toggle("hidden", !access.canManageMediaServices);
+
+  // Batasi tab administratif hanya untuk role yang berwenang
+  document.querySelectorAll(".admin-only-tab").forEach((el) => {
+    el.classList.toggle("hidden", !isAdminOrCoord);
+  });
+  document.querySelectorAll(".roster-lead-tab").forEach((el) => {
+    el.classList.toggle("hidden", !(isAdminOrCoord || isDeptManager));
+  });
+}
+
+function bindNavigationOnce() {
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    if (btn.dataset.bound === "1") return;
+    btn.dataset.bound = "1";
+    btn.addEventListener("click", () => switchPrimaryTab(btn.dataset.tab));
+  });
+
+  document.querySelectorAll(".myportal-subtab").forEach((btn) => {
+    if (btn.dataset.bound === "1") return;
+    btn.dataset.bound = "1";
+    btn.addEventListener("click", () => switchMyPortalSubtab(btn.dataset.myportalSubtab));
+  });
+}
+
+async function initApp() {
+  if (isBootstrapped) return;
+  isBootstrapped = true;
+
+  const els = getEls();
+  bindNavigationOnce();
+  switchPrimaryTab(getState().activeTab);
+  switchMyPortalSubtab(getState().activeMyPortalSubtab);
+
+  const bootTimer = window.setTimeout(() => {
+    if (els.loading && !els.loading.classList.contains("hidden")) {
+      console.warn("[main] Boot timeout reached while loading modules.");
+      renderBootError("Startup timed out while loading modules.");
     }
-  };
-}
+  }, BOOT_TIMEOUT_MS);
 
-function createPortalHandlers() {
-  return {
-    onRequestRefresh: () => triggerTabSync("my-portal", true),
-    onCreateDepartment: async (payload) => createDepartmentRecord(getState().auth, payload),
-    onCreateServiceRole: async (payload) => createServiceRoleRecord(getState().auth, payload),
-    onToggleDepartmentActive: async (deptId, nextActive) =>
-      toggleRecordActiveStatus(getState().auth, "departments", deptId, nextActive)
-  };
-}
-
-function renderActiveView(stateSnapshot = getState()) {
-  const activeTab = cleanText(stateSnapshot.ui?.activeTab || "overview");
-  const viewModel = {
-    activeTab,
-    user: stateSnapshot.auth?.user || null,
-    profile: stateSnapshot.auth?.profile || null,
-    role: stateSnapshot.auth?.role || "guest",
-    auth: stateSnapshot.auth || {},
-    data: { ready: Boolean(stateSnapshot.data?.ready), error: stateSnapshot.data?.error || "" },
-    ui: { loading: Boolean(stateSnapshot.ui?.loading) }
-  };
-
-  if (activeTab === "overview" || activeTab === "content") {
-    renderContentView(viewModel, portalDataStore.content, activeTab);
-  } else if (activeTab === "my-portal") {
-    renderMyPortalView(stateSnapshot, portalDataStore.roster, createPortalHandlers());
-  } else if (activeTab === "roster") {
-    renderRosterView(stateSnapshot, portalDataStore.roster, createRosterHandlers());
-  } else if (activeTab === "disciples") {
-    renderDisciplesView(stateSnapshot, portalDataStore.disciples, {
-      onSaveContactAndInterests: async (docId, payload) => {
-        const res = await saveDiscipleContactAndInterests(docId, payload);
-        if (res?.ok) await triggerTabSync("disciples", true);
-        return res;
-      }
-    });
-  } else {
-    const container = document.getElementById("app-view-container");
-    if (container) {
-      container.innerHTML = `<div class="content-card"><h3>Portal</h3><p>Select a tab to view MyIFGFPalmy data.</p></div>`;
-    }
-  }
-}
-
-async function runSessionAction(actionFn, fallbackMessage) {
-  if (authBusy) return;
-  authBusy = true;
-  renderSessionBar(getState());
   try {
-    const result = await actionFn();
-    if (!result?.ok) updateState({ ui: { toast: result?.error || fallbackMessage } });
-  } catch (error) {
-    console.error(`${MODULE_TAG} Session action failed:`, error);
-  } finally {
-    authBusy = false;
-    renderSessionBar(getState());
-  }
-}
+    const authMod = await import("./auth.js");
+    const portalMod = await import("./ui-portal.js");
 
-function renderSessionBar(stateSnapshot = getState()) {
-  const host = document.getElementById("session-status-bar");
-  if (!host) return;
-  if (!isFirebaseConfigured) {
-    host.innerHTML = `<p>Firebase configuration is missing. Please check <code>js/config/firebase-config.js</code>.</p>`;
-    return;
-  }
-  const user = stateSnapshot.auth?.user || null;
-  const role = stateSnapshot.auth?.role || "guest";
-  if (user) {
-    const label = sanitizeText(cleanText(user.displayName || user.email || "Signed-in User"));
-    const safeRole = sanitizeText(cleanText(role).toUpperCase());
-    host.innerHTML = `<div class="session-box"><p><strong>Signed in:</strong> ${label} • <strong>Role:</strong> ${safeRole}</p><button type="button" id="btn-sign-out" ${authBusy ? "disabled" : ""}>Sign Out</button></div>`;
-    document.getElementById("btn-sign-out")?.addEventListener("click", () => runSessionAction(logoutUser, "Unable to sign out."), { once: true });
-    return;
-  }
-  host.innerHTML = `<div class="session-box"><p>${authBusy ? "Signing in with Google..." : "Viewing public portal mode."}</p><button type="button" id="btn-google-signin" ${authBusy ? "disabled" : ""}>Sign in with Google</button></div>`;
-  document.getElementById("btn-google-signin")?.addEventListener("click", () => runSessionAction(loginWithGoogle, "Unable to sign in with Google."), { once: true });
-}
-
-function bindTabNavigation() {
-  if (tabListenersBound) return;
-  const buttons = document.querySelectorAll("[data-tab]");
-  if (!buttons.length) return;
-  tabListenersBound = true;
-  buttons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const nextTab = cleanText(btn.getAttribute("data-tab") || "");
-      if (!nextTab) return;
-      updateState({ ui: { activeTab: nextTab } });
-      triggerTabSync(nextTab, false);
+    els.btnOpenLogin?.addEventListener("click", () => {
+      document.getElementById("modal-login")?.classList.remove("hidden");
     });
-  });
-}
-
-function initApp() {
-  if (appBootstrapped) return;
-  appBootstrapped = true;
-  bindTabNavigation();
-  renderSessionBar(getState());
-  renderAuthPanel(getState());
-  renderActiveView(getState());
-
-  subscribe((nextState) => {
-    const activeTab = cleanText(nextState.ui?.activeTab || "overview");
-    document.querySelectorAll("[data-tab]").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-tab") === activeTab);
+    els.btnLogout?.addEventListener("click", () => {
+      authMod.logoutUser?.();
     });
-    renderSessionBar(nextState);
-    renderAuthPanel(nextState);
-    renderActiveView(nextState);
-  });
 
-  // 1. Auth -> 2. State -> 3. Fetch Data -> 4. Render UI
-  observeAuthState(async (user, _profile, role) => {
-    const nextAuthKey = `${user ? user.uid : "guest"}:${role || "guest"}`;
-    if (nextAuthKey === lastAuthKey && getState().data?.ready) return;
-    lastAuthKey = nextAuthKey;
-    lastProtectedTabKey = "";
-    if (!user) resetProtectedPortalData();
-    authBusy = false;
-    await syncPortalContent();
-    await triggerTabSync(getState().ui?.activeTab || "overview", true);
-  });
+    if (typeof portalMod.initPublicPortal === "function") {
+      await portalMod.initPublicPortal();
+    }
+
+    authMod.initAuthObserver?.(
+      async (profile) => {
+        window.clearTimeout(bootTimer);
+        updateState({ profile, isLoading: false });
+        els.loading?.classList.add("hidden");
+        els.app?.classList.remove("hidden");
+        els.btnOpenLogin?.classList.add("hidden");
+        els.headerUser?.classList.remove("hidden");
+        if (els.userName) els.userName.textContent = profile.displayName || profile.email || "Member";
+        if (els.userRole) els.userRole.textContent = normalizeRoleKey(profile.accessLevel || profile.role).toUpperCase();
+
+        applyRoleVisibility(profile);
+        if (typeof portalMod.initMemberSelfService === "function") {
+          await portalMod.initMemberSelfService(profile);
+        }
+      },
+      () => {
+        window.clearTimeout(bootTimer);
+        resetState();
+        updateState({ isLoading: false });
+        els.loading?.classList.add("hidden");
+        els.app?.classList.remove("hidden");
+        els.btnOpenLogin?.classList.remove("hidden");
+        els.headerUser?.classList.add("hidden");
+        applyRoleVisibility(null);
+        switchPrimaryTab("public");
+      }
+    );
+  } catch (err) {
+    window.clearTimeout(bootTimer);
+    console.error("[main] Failed to initialize application:", err);
+    renderBootError(err?.message || "Failed to initialize application modules.");
+  }
 }
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initApp, { once: true });
-} else {
-  initApp();
-}
+initApp();
