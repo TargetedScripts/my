@@ -1,30 +1,37 @@
-/*
-Nama Script: js/ui/roster-view.js
-File Terkoneksi / Dipakai: Mengimpor dari js/ui/roster-member-cards.js dan js/utils/format-utils.js; dipanggil oleh js/main.js.
-Tujuan Script: Merender tampilan roster pelayanan, kontrol kepala departemen, dan kartu anggota berbasis peran di UI berbahasa Inggris secara idempoten.
-*/
+// Nama Script: js/ui/roster-view.js
+// File Terkoneksi / Dipakai: Mengimpor dari js/ui/roster-member-cards.js dan js/utils/format-utils.js; dipanggil oleh js/main.js.
+// Tujuan Script: Merender tampilan roster pelayanan, kontrol kepala departemen, dan kartu anggota berbasis peran di UI berbahasa Inggris secara idempoten.
 
 import { renderContactInterestsCard, renderUnavailableDatesCard } from "./roster-member-cards.js";
-import { formatCurrencyNZD, formatDateAuckland, parseDisplayDateToIso, sanitizeText } from "../utils/format-utils.js";
+import { cleanText, formatCurrencyNZD, formatDateAuckland, sanitizeText } from "../utils/format-utils.js";
 
 const MODULE_TAG = "[ui-roster-view]";
 let eventsBound = false;
 let latestContext = { state: null, data: null, handlers: {} };
 
+function toIsoDateInput(rawDate = "") {
+  const trimmed = String(rawDate || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const nzMatch = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!nzMatch) return "";
+  const [, day, month, year] = nzMatch;
+  return `${year}-${month}-${day}`;
+}
+
 function renderUpcomingDuties(assignments, userUid) {
   const mine = (assignments || []).filter((a) => !userUid || a.memberUid === userUid || a.memberUid === "");
   const rows = (mine.length ? mine : assignments || []).map((item) => {
-    const dateLbl = item.serviceDateDisplay || formatDateAuckland(item.serviceDateIso);
+    const dateLbl = sanitizeText(item.serviceDateDisplay || formatDateAuckland(item.serviceDateIso) || "-");
     const allowanceText = item.allowanceDisplay
       ? sanitizeText(item.allowanceDisplay)
-      : formatCurrencyNZD(item.allowanceAmount ?? 0);
+      : formatCurrencyNZD(item.allowanceAmount ?? item.allowance ?? 0);
     return `
       <tr>
         <td>${dateLbl}</td>
-        <td>${sanitizeText(item.serviceName)}</td>
-        <td>${sanitizeText(item.department)}</td>
-        <td>${sanitizeText(item.roleName)}</td>
-        <td>${sanitizeText(item.status)}</td>
+        <td>${sanitizeText(item.serviceName || "Sunday Service")}</td>
+        <td>${sanitizeText(item.department || "General")}</td>
+        <td>${sanitizeText(item.roleName || "Volunteer")}</td>
+        <td>${sanitizeText(item.status || "Scheduled")}</td>
         <td>${allowanceText}</td>
       </tr>
     `;
@@ -45,14 +52,14 @@ function renderUpcomingDuties(assignments, userUid) {
 
 function renderDeptHeadControl(assignments, departments, isDeptHead) {
   if (!isDeptHead) return "";
-  const deptList = (departments || []).map((d) => sanitizeText(d.name)).join(", ") || "All Departments";
+  const deptList = (departments || []).map((d) => sanitizeText(d.name)).filter(Boolean).join(", ") || "All Departments";
   const allRows = (assignments || []).map((a) => `
     <tr>
-      <td>${a.serviceDateDisplay || formatDateAuckland(a.serviceDateIso)}</td>
-      <td>${sanitizeText(a.department)}</td>
-      <td>${sanitizeText(a.memberName)}</td>
-      <td>${sanitizeText(a.roleName)}</td>
-      <td>${sanitizeText(a.status)}</td>
+      <td>${sanitizeText(a.serviceDateDisplay || formatDateAuckland(a.serviceDateIso) || "-")}</td>
+      <td>${sanitizeText(a.department || "General")}</td>
+      <td>${sanitizeText(a.memberName || "Unassigned")}</td>
+      <td>${sanitizeText(a.roleName || "Volunteer")}</td>
+      <td>${sanitizeText(a.status || "Scheduled")}</td>
     </tr>
   `).join("") || `<tr><td colspan="5">No department roster entries available.</td></tr>`;
 
@@ -80,8 +87,8 @@ function bindRosterEvents(container) {
     if (unavailForm) {
       event.preventDefault();
       const rawDate = (unavailForm.querySelector("#roster-unavail-date")?.value || "").trim();
-      const reason = sanitizeText(unavailForm.querySelector("#roster-unavail-reason")?.value, "Unavailable");
-      const isoDate = parseDisplayDateToIso(rawDate) || (/^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : "");
+      const reason = cleanText(unavailForm.querySelector("#roster-unavail-reason")?.value) || "Unavailable";
+      const isoDate = toIsoDateInput(rawDate);
       if (!isoDate) {
         console.warn(`${MODULE_TAG} Invalid unavailable date input:`, rawDate);
         return;
@@ -96,9 +103,9 @@ function bindRosterEvents(container) {
     const contactForm = event.target.closest("#roster-contact-form");
     if (contactForm) {
       event.preventDefault();
-      const docId = contactForm.getAttribute("data-doc-id") || "";
-      const phone = sanitizeText(contactForm.querySelector("#roster-phone-input")?.value);
-      const interests = sanitizeText(contactForm.querySelector("#roster-interests-input")?.value);
+      const docId = cleanText(contactForm.getAttribute("data-doc-id"));
+      const phone = cleanText(contactForm.querySelector("#roster-phone-input")?.value);
+      const interests = cleanText(contactForm.querySelector("#roster-interests-input")?.value);
       if (typeof latestContext.handlers.onSaveContactAndInterests === "function") {
         const res = await latestContext.handlers.onSaveContactAndInterests(docId, { phone, interests });
         if (!res?.ok) console.warn(`${MODULE_TAG} Save contact/interests failed:`, res?.error);
@@ -109,7 +116,7 @@ function bindRosterEvents(container) {
   container.addEventListener("click", async (event) => {
     const removeBtn = event.target.closest(".roster-remove-unavail-btn");
     if (!removeBtn) return;
-    const docId = removeBtn.getAttribute("data-id") || "";
+    const docId = cleanText(removeBtn.getAttribute("data-id"));
     if (!docId) return;
     if (typeof latestContext.handlers.onRemoveUnavailable === "function") {
       const res = await latestContext.handlers.onRemoveUnavailable(docId);
