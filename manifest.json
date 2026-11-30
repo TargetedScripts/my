@@ -1,0 +1,11 @@
+{
+  "name": "MyIFGFPalmy — Church Portal",
+  "short_name": "MyIFGFPalmy",
+  "description": "IFGF Palmerston North member, roster, and ministry content portal.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#1b4965",
+  "lang": "en-NZ"
+}
