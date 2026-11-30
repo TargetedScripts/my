@@ -1,8 +1,6 @@
-/*
-Nama Script: js/ui/content-view.js
-File Terkoneksi / Dipakai: Mengimpor dari js/utils/format-utils.js; dipanggil oleh js/main.js untuk merender tab overview dan content.
-Tujuan Script: Merender tampilan Overview dan Content portal dalam bahasa Inggris secara idempoten tanpa kueri database langsung, dengan format tanggal dd/mm/yyyy dan mata uang NZD.
-*/
+// Nama Script: js/ui/content-view.js
+// File Terkoneksi / Dipakai: Mengimpor dari js/utils/format-utils.js; dipanggil oleh js/main.js untuk merender tab overview dan content.
+// Tujuan Script: Merender tampilan Overview dan Content portal dalam bahasa Inggris secara idempoten tanpa kueri database langsung, dengan format tanggal dd/mm/yyyy dan mata uang NZD.
 
 import { formatCurrencyNZD, formatDateAuckland, sanitizeText } from "../utils/format-utils.js";
 
@@ -19,6 +17,20 @@ function decodeEntities(text = "") {
 
 function cleanText(text = "") {
   return sanitizeText(decodeEntities(text));
+}
+
+function safeExternalUrl(url = "") {
+  const trimmed = decodeEntities(String(url || "")).trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return sanitizeText(parsed.href);
+    }
+  } catch (err) {
+    console.warn(`${MODULE_TAG} Skipping invalid external URL:`, err);
+  }
+  return "";
 }
 
 function formatItemDate(item = {}) {
@@ -63,20 +75,24 @@ function renderSpotlightSection(sectionTitle, items, emptyMessage) {
   }
 
   const topItem = list[0];
+  const dateLabel = formatItemDate(topItem);
   const metaParts = [
-    `Date: ${formatItemDate(topItem)}`,
+    dateLabel ? `Date: ${dateLabel}` : "",
+    topItem.serviceTime ? `Time: ${cleanText(topItem.serviceTime)}` : "",
     topItem.speaker ? `Speaker: ${cleanText(topItem.speaker)}` : "",
     topItem.scripture ? `Scripture: ${cleanText(topItem.scripture)}` : ""
   ].filter(Boolean);
+  const safeUrl = safeExternalUrl(topItem.mediaUrl);
 
   return `
     <section class="content-card">
       <h3>${cleanText(sectionTitle)}</h3>
       <article class="content-item">
+        ${topItem.seriesTitle ? `<p><small><strong>${cleanText(topItem.seriesTitle)}</strong></small></p>` : ""}
         <h4>${cleanText(topItem.title)}</h4>
-        <p><small>${metaParts.join(" • ")}</small></p>
+        ${metaParts.length ? `<p><small>${metaParts.join(" • ")}</small></p>` : ""}
         ${topItem.summary ? `<p>${cleanText(topItem.summary)}</p>` : ""}
-        ${topItem.mediaUrl ? `<p><a href="${cleanText(topItem.mediaUrl)}" target="_blank" rel="noopener noreferrer">Open Resource</a></p>` : ""}
+        ${safeUrl ? `<p><a href="${safeUrl}" target="_blank" rel="noopener noreferrer">Open Resource</a></p>` : ""}
       </article>
     </section>
   `;
@@ -98,22 +114,27 @@ function renderCardList(sectionTitle, items, emptyMessage, showFee = false) {
     const feeVal = typeof item.feeAmount === "number" ? item.feeAmount : 0;
     const feeText = item.feeDisplay || formatCurrencyNZD(feeVal);
     const feeHtml = showFee && feeVal > 0 ? `<p><strong>Fee:</strong> ${cleanText(feeText)}</p>` : "";
+    const badges = [
+      item.pinned ? "PINNED" : "",
+      item.category && item.category !== "General" ? item.category : "",
+      item.stage ? item.stage : ""
+    ].filter(Boolean);
     const metaText = [
-      `Date: ${dateText}`,
+      dateText ? `Date: ${dateText}` : "",
       item.speaker ? `Speaker: ${cleanText(item.speaker)}` : "",
-      item.scripture ? `Scripture: ${cleanText(item.scripture)}` : ""
+      item.scripture ? `Scripture: ${cleanText(item.scripture)}` : "",
+      item.prerequisite && item.prerequisite !== "None" ? `Prereq: ${cleanText(item.prerequisite)}` : ""
     ].filter(Boolean).join(" • ");
-    const linkHtml = item.mediaUrl
-      ? `<p><a href="${cleanText(item.mediaUrl)}" target="_blank" rel="noopener noreferrer">Open Resource</a></p>`
-      : "";
+    const safeUrl = safeExternalUrl(item.mediaUrl);
 
     return `
       <article class="content-item">
+        ${badges.length ? `<p><small>${badges.map((b) => `[${cleanText(b)}]`).join(" ")}</small></p>` : ""}
         <h4>${cleanText(item.title)}</h4>
-        <p><small>${metaText}</small></p>
+        ${metaText ? `<p><small>${metaText}</small></p>` : ""}
         ${item.summary ? `<p>${cleanText(item.summary)}</p>` : ""}
         ${feeHtml}
-        ${linkHtml}
+        ${safeUrl ? `<p><a href="${safeUrl}" target="_blank" rel="noopener noreferrer">Open Resource</a></p>` : ""}
       </article>
     `;
   }).join("");
@@ -148,32 +169,11 @@ export function renderContentView(stateSnapshot, contentBundle = {}, mode = "con
     return;
   }
 
-  const announcementsHtml = renderCardList(
-    "Announcements",
-    contentBundle.announcements,
-    "No announcements available yet."
-  );
-  const reflectionsHtml = renderCardList(
-    "Daily Reflections",
-    contentBundle.reflections,
-    "No daily reflections published yet."
-  );
-  const archivesHtml = renderCardList(
-    "Sermon & Service Archives",
-    contentBundle.archives,
-    "No service archives available yet.",
-    true
-  );
-  const profileHtml = renderCardList(
-    "Church Profile & Services",
-    contentBundle.churchProfile,
-    "Church profile details will appear here."
-  );
-  const djClassesHtml = renderCardList(
-    "Discipleship Journey (DJ) Classes",
-    contentBundle.djClasses,
-    "No DJ classes published yet."
-  );
+  const announcementsHtml = renderCardList("Announcements", contentBundle.announcements, "No announcements available yet.");
+  const reflectionsHtml = renderCardList("Daily Reflections", contentBundle.reflections, "No daily reflections published yet.");
+  const archivesHtml = renderCardList("Sermon & Service Archives", contentBundle.archives, "No service archives available yet.", true);
+  const profileHtml = renderCardList("Church Profile & Services", contentBundle.churchProfile, "Church profile details will appear here.");
+  const djClassesHtml = renderCardList("Discipleship Journey (DJ) Classes", contentBundle.djClasses, "No DJ classes published yet.");
 
   const heading = mode === "overview" ? "Overview" : "Content";
   const bodySections = mode === "overview"
