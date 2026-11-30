@@ -11,18 +11,19 @@ import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebas
 export const APP_TIMEZONE = "Pacific/Auckland";
 export const APP_CURRENCY = "NZD";
 
-// Isi nilai konfigurasi Web App Firebase project "myifgfpalmy"
+// Ganti nilai di bawah ini dengan konfigurasi Web App asli dari Firebase Console project "myifgfpalmy"
 const FIREBASE_CONFIG = {
-  apiKey: "REPLACE_WITH_MYIFGFPALMY_API_KEY",
+  apiKey: "PASTE_REAL_API_KEY_FROM_FIREBASE_CONSOLE",
   authDomain: "myifgfpalmy.firebaseapp.com",
   projectId: "myifgfpalmy",
   storageBucket: "myifgfpalmy.firebasestorage.app",
-  messagingSenderId: "REPLACE_WITH_SENDER_ID",
-  appId: "REPLACE_WITH_APP_ID"
+  messagingSenderId: "PASTE_REAL_MESSAGING_SENDER_ID",
+  appId: "PASTE_REAL_APP_ID"
 };
 
 export const isFirebaseConfigured = Boolean(
   FIREBASE_CONFIG.apiKey &&
+  !FIREBASE_CONFIG.apiKey.startsWith("PASTE_REAL_") &&
   !FIREBASE_CONFIG.apiKey.startsWith("REPLACE_WITH_") &&
   FIREBASE_CONFIG.projectId === "myifgfpalmy"
 );
