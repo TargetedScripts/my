@@ -1,29 +1,18 @@
 // Nama Script: js/main.js
-// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/state/store.js, js/services/auth-service.js, js/services/disciples-service.js, js/services/roster-service.js, js/ui/auth-panel.js, js/ui/disciples-view.js, js/ui/roster-view.js, js/ui/portal-shell.js, dan js/utils/format-utils.js.
+// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/state/store.js, js/services/auth-service.js, js/services/disciples-service.js, js/services/roster-service.js, js/services/content-service.js, js/ui/auth-panel.js, js/ui/disciples-view.js, js/ui/roster-view.js, js/ui/content-view.js, js/ui/portal-shell.js, dan js/utils/format-utils.js.
 // Tujuan Script: Menjadi single entry point startup aplikasi dengan urutan Auth -> State -> Fetch Data -> Render UI secara idempoten dan di bawah 200 baris aktif.
 
 import { getFirebaseStatus } from "./config/firebase-config.js";
 import { getState, subscribe, updateState } from "./state/store.js";
 import { initAuthListener } from "./services/auth-service.js";
-import {
-  fetchDisciplesList,
-  resolveDiscipleForCurrentUser,
-  saveDiscipleContactAndInterests
-} from "./services/disciples-service.js";
-import {
-  addUnavailableDate,
-  fetchRosterBundle,
-  removeUnavailableDate
-} from "./services/roster-service.js";
+import { fetchDisciplesList, resolveDiscipleForCurrentUser, saveDiscipleContactAndInterests } from "./services/disciples-service.js";
+import { addUnavailableDate, fetchRosterBundle, removeUnavailableDate } from "./services/roster-service.js";
+import { fetchPortalContentBundle } from "./services/content-service.js";
 import { renderAuthPanel } from "./ui/auth-panel.js";
 import { renderDisciplesView } from "./ui/disciples-view.js";
 import { renderRosterView } from "./ui/roster-view.js";
-import {
-  bindTabNavigation,
-  renderPlaceholderView,
-  renderStatusBanner,
-  syncNavActiveState
-} from "./ui/portal-shell.js";
+import { renderContentView } from "./ui/content-view.js";
+import { bindTabNavigation, renderPlaceholderView, renderStatusBanner, syncNavActiveState } from "./ui/portal-shell.js";
 import { getAucklandIsoDate } from "./utils/format-utils.js";
 
 const MODULE_TAG = "[main]";
@@ -31,8 +20,10 @@ let bootstrapStarted = false;
 let unsubscribeStore = null;
 let disciplesCache = { items: [], currentMember: null };
 let rosterCache = { assignments: [], unavailability: [], departments: [] };
+let contentCache = { announcements: [], churchProfile: [], reflections: [], archives: [] };
 
 async function refreshDataCache(user, profile, fallbackPayload = null) {
+  contentCache = await fetchPortalContentBundle();
   if (!user) {
     disciplesCache = { items: [], currentMember: null };
     rosterCache = { assignments: [], unavailability: [], departments: [] };
@@ -49,31 +40,20 @@ async function refreshDataCache(user, profile, fallbackPayload = null) {
     items: listRes.ok ? listRes.items : disciplesCache.items,
     currentMember: memberRes.ok && memberRes.record
       ? memberRes.record
-      : {
-          ...(disciplesCache.currentMember || {}),
-          id: user.uid,
-          phone: fallbackPayload?.phone ?? profile?.phone ?? "",
-          interests: fallbackPayload?.interests ?? profile?.interests ?? ""
-        }
+      : { ...(disciplesCache.currentMember || {}), id: user.uid, phone: fallbackPayload?.phone ?? profile?.phone ?? "", interests: fallbackPayload?.interests ?? profile?.interests ?? "" }
   };
 
   if (rosterRes.ok) {
-    rosterCache = {
-      assignments: rosterRes.assignments || [],
-      unavailability: rosterRes.unavailability || [],
-      departments: rosterRes.departments || []
-    };
+    rosterCache = { assignments: rosterRes.assignments || [], unavailability: rosterRes.unavailability || [], departments: rosterRes.departments || [] };
   }
 }
 
-// Tahap 3 (Fetch Data): Menjalankan kueri internal hanya setelah Auth siap untuk menghormati aturan Firestore.
+// Tahap 3 (Fetch Data): Memuat konten publik dan data internal setelah Auth siap untuk menghormati aturan Firestore.
 async function fetchInitialData(user, profile) {
   updateState({ data: { ready: false, error: null } });
   try {
     await refreshDataCache(user, profile);
-    updateState({
-      data: { ready: true, lastSyncedAt: `${getAucklandIsoDate()}T00:00:00+13:00`, error: null }
-    });
+    updateState({ data: { ready: true, lastSyncedAt: `${getAucklandIsoDate()}T00:00:00+13:00`, error: null } });
     return { ok: true };
   } catch (error) {
     console.error(`${MODULE_TAG} Failed during initial data fetch:`, error);
@@ -117,21 +97,19 @@ function renderAppShell(stateSnapshot) {
 
   const activeTab = stateSnapshot?.ui?.activeTab || "overview";
   if (activeTab === "disciples") {
-    renderDisciplesView(stateSnapshot, disciplesCache, {
+    renderDisciplesView(stateSnapshot, disciplesCache, { onSaveContactAndInterests: handleSaveContactAndInterests });
+    return;
+  }
+  if (activeTab === "roster") {
+    renderRosterView(stateSnapshot, { ...rosterCache, currentMember: disciplesCache.currentMember }, {
+      onAddUnavailable: handleAddUnavailable,
+      onRemoveUnavailable: handleRemoveUnavailable,
       onSaveContactAndInterests: handleSaveContactAndInterests
     });
     return;
   }
-  if (activeTab === "roster") {
-    renderRosterView(
-      stateSnapshot,
-      { ...rosterCache, currentMember: disciplesCache.currentMember },
-      {
-        onAddUnavailable: handleAddUnavailable,
-        onRemoveUnavailable: handleRemoveUnavailable,
-        onSaveContactAndInterests: handleSaveContactAndInterests
-      }
-    );
+  if (activeTab === "overview" || activeTab === "content") {
+    renderContentView(stateSnapshot, contentCache, activeTab);
     return;
   }
   renderPlaceholderView(stateSnapshot);
