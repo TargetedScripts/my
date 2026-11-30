@@ -1,10 +1,10 @@
 /**
  * Nama Script: js/ui/public-portal-fallback.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/main.js dan js/ui/public-portal-view.js; memakai js/utils/format-utils.js
- * Tujuan Script: Menampilkan pesan error fallback yang jujur pada 5 bagian Church Portal tanpa mengarang isi data (format tanggal dd/mm/yyyy).
+ * File Terkoneksi / Dipakai: Diimpor oleh js/main.js dan js/ui/public-portal-view.js; memakai js/utils/format-helpers.js
+ * Tujuan Script: Menampilkan pesan error fallback pada 5 bagian Church Portal tanpa mengarang isi data (format tanggal dd/mm/yyyy via format-helpers.js).
  */
 
-import { escapeHtml, formatDateDdMmYyyy } from "../utils/format-utils.js";
+import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
 
 function ensureReflectionModal() {
   if (document.getElementById("modal-reflection-full")) return;
@@ -105,7 +105,7 @@ export function renderFallbackChurchPortal(errorMessage = "Error: Failed to load
       <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2 text-xs">
         <div class="flex items-center justify-between">
           <span class="font-bold text-sm text-slate-900">Today's Reflection</span>
-          <span class="font-mono text-[10px] px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">${escapeHtml(formatDateDdMmYyyy("2026-11-30"))}</span>
+          <span class="font-mono text-[10px] px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">${escapeHtml(formatDateAuckland("2026-11-30"))}</span>
         </div>
         <p class="text-red-600">${safeError}</p>
         <div class="pt-1 flex items-center justify-between">
