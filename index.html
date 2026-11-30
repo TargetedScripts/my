@@ -1,7 +1,7 @@
 <!--
 Nama Script: index.html
-File Terkoneksi / Dipakai: Memuat ./js/main.js (ES module entry point) dan menyusun kontainer utama aplikasi MyIFGFPalmy.
-Tujuan Script: Menyediakan thin shell HTML yang ringan dengan seluruh teks UI berbahasa Inggris serta tanpa blok script, style, atau SVG berukuran besar.
+File Terkoneksi / Dipakai: Memuat css/app.css dan modul utama ./js/main.js untuk aplikasi MyIFGFPalmy di repositori my.
+Tujuan Script: Menyediakan kerangka halaman utama portal MyIFGFPalmy dengan navigasi tab, bar sesi autentikasi, kontainer tampilan dinamis, dan footer zona waktu Pacific/Auckland serta mata uang NZD.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -12,25 +12,26 @@ Tujuan Script: Menyediakan thin shell HTML yang ringan dengan seluruh teks UI be
   <link rel="stylesheet" href="./css/app.css" />
 </head>
 <body>
-  <header id="app-header">
-    <h1 id="app-title">MyIFGFPalmy</h1>
-    <p id="app-status-banner" role="status" aria-live="polite">Loading portal session...</p>
+  <header class="site-header">
+    <h1>MyIFGFPalmy</h1>
+    <p>IFGF Palmerston North • Church Portal &amp; Ministry Hub</p>
   </header>
 
-  <nav id="app-nav" aria-label="Primary portal navigation">
-    <button type="button" data-tab="overview">Overview</button>
-    <button type="button" data-tab="roster">Roster</button>
-    <button type="button" data-tab="disciples">Disciples</button>
-    <button type="button" data-tab="content">Content</button>
-  </nav>
+  <main class="app-container">
+    <div id="session-status-bar"></div>
 
-  <main id="app-main">
-    <section id="app-auth-panel" aria-label="Authentication panel"></section>
-    <section id="app-view-container" aria-label="Active module view"></section>
+    <nav class="tab-nav" aria-label="Portal Navigation">
+      <button type="button" class="tab-btn active" data-tab="overview">Overview</button>
+      <button type="button" class="tab-btn" data-tab="roster">Roster</button>
+      <button type="button" class="tab-btn" data-tab="disciples">Disciples</button>
+      <button type="button" class="tab-btn" data-tab="content">Content</button>
+    </nav>
+
+    <div id="app-view-container"></div>
   </main>
 
-  <footer id="app-footer">
-    <small>IFGF Palmerston North • Timezone: Pacific/Auckland • Currency: NZD</small>
+  <footer class="site-footer">
+    IFGF Palmerston North • Timezone: Pacific/Auckland • Currency: NZD
   </footer>
 
   <script type="module" src="./js/main.js"></script>
