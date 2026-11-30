@@ -1,6 +1,6 @@
 <!--
 Nama Script: index.html
-File Terkoneksi / Dipakai: Memuat css/app.css dan modul utama ./js/main.js untuk aplikasi MyIFGFPalmy di repositori my.
+File Terkoneksi / Dipakai: Memuat manifest.json, css/app.css, dan modul utama ./js/main.js untuk aplikasi MyIFGFPalmy di repositori my.
 Tujuan Script: Menyediakan kerangka halaman utama portal MyIFGFPalmy dengan navigasi tab, bar sesi autentikasi, kontainer tampilan dinamis, dan footer zona waktu Pacific/Auckland serta mata uang NZD.
 -->
 <!DOCTYPE html>
@@ -9,6 +9,7 @@ Tujuan Script: Menyediakan kerangka halaman utama portal MyIFGFPalmy dengan navi
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MyIFGFPalmy — Church Portal</title>
+  <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./css/app.css" />
 </head>
 <body>
@@ -18,7 +19,7 @@ Tujuan Script: Menyediakan kerangka halaman utama portal MyIFGFPalmy dengan navi
   </header>
 
   <main class="app-container">
-    <div id="session-status-bar"></div>
+    <div id="session-status-bar" role="status" aria-live="polite"></div>
 
     <nav class="tab-nav" aria-label="Portal Navigation">
       <button type="button" class="tab-btn active" data-tab="overview">Overview</button>
@@ -27,7 +28,7 @@ Tujuan Script: Menyediakan kerangka halaman utama portal MyIFGFPalmy dengan navi
       <button type="button" class="tab-btn" data-tab="content">Content</button>
     </nav>
 
-    <div id="app-view-container"></div>
+    <div id="app-view-container" aria-live="polite"></div>
   </main>
 
   <footer class="site-footer">
