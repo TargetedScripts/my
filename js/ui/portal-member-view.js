@@ -232,6 +232,16 @@ export function renderMyDjClassesSection({ discipleDoc, djOfferings, allDjEnroll
   });
 }
 
+function isEmptyWrapperElement(el) {
+  if (!el || el.nodeType !== 1) return false;
+  const tag = el.tagName;
+  if (!["DIV", "SECTION", "ARTICLE", "ASIDE", "HEADER", "FOOTER"].includes(tag)) return false;
+  if (el.id === "member-unregistered-notice" || el.id === "panel-myportal" || el.id === "panel-public") return false;
+  const hasVisibleText = String(el.textContent || "").trim().length > 0;
+  const hasInteractiveOrMedia = el.querySelectorAll("input, select, textarea, button, a, img, svg, video, table, canvas, iframe").length > 0;
+  return !hasVisibleText && !hasInteractiveOrMedia;
+}
+
 function cleanEmptyBoxesAroundBar(panel, bar) {
   panel.querySelectorAll("button, a").forEach(el => {
     if (bar.contains(el) || el.hasAttribute("data-my-subtab")) return;
@@ -239,18 +249,18 @@ function cleanEmptyBoxesAroundBar(panel, bar) {
     if (label === "my profile & duties") {
       const parent = el.parentElement;
       el.remove();
-      if (parent && !parent.contains(bar) && parent.textContent.trim() === "" && parent.querySelectorAll("input, select, textarea, button, a").length === 0) {
+      if (parent && !parent.contains(bar) && isEmptyWrapperElement(parent)) {
         parent.remove();
       }
     }
   });
 
-  const searchRoots = [panel, panel.parentElement].filter(Boolean);
-  searchRoots.forEach(root => {
+  // Bersihkan elemen pembungkus kosong di sekitar bar maupun tepat di atas #panel-myportal
+  const roots = [panel, panel.parentElement, panel.parentElement?.parentElement].filter(Boolean);
+  roots.forEach(root => {
     Array.from(root.children).forEach(child => {
-      if (child === bar || child.contains(bar) || child.id === "member-unregistered-notice") return;
-      const isEmptyBox = child.textContent.trim() === "" && child.querySelectorAll("input, select, textarea, button, a, p, h1, h2, h3, h4, label").length === 0;
-      if (isEmptyBox && child.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING) {
+      if (child === bar || child.contains(bar) || child.contains(panel)) return;
+      if (isEmptyWrapperElement(child)) {
         child.remove();
       }
     });
