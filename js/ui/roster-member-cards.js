@@ -2,18 +2,26 @@
 // File Terkoneksi / Dipakai: Mengimpor dari js/utils/format-utils.js; diimpor oleh js/ui/roster-view.js.
 // Tujuan Script: Merender kartu My Unavailable Dates dan Update My Contact & Interests di UI berbahasa Inggris tanpa kueri database langsung.
 
-import { formatDateAuckland, sanitizeText } from "../utils/format-utils.js";
+import { cleanText, formatDateAuckland, sanitizeText } from "../utils/format-utils.js";
+
+const MODULE_TAG = "[ui-roster-member-cards]";
 
 export function renderUnavailableDatesCard(unavailability) {
   const listItems = (unavailability || []).map((u) => {
-    const lbl = u.dateDisplay || formatDateAuckland(u.dateIso);
+    const lbl = sanitizeText(u.dateDisplay || formatDateAuckland(u.dateIso) || "-");
+    const reasonText = sanitizeText(cleanText(u.reason || "Unavailable"));
+    const itemId = sanitizeText(cleanText(u.id || ""));
     return `
       <li>
-        <span><strong>${lbl}</strong> — ${sanitizeText(u.reason)}</span>
-        <button type="button" class="ui-btn-secondary roster-remove-unavail-btn" data-id="${sanitizeText(u.id)}">Remove</button>
+        <span><strong>${lbl}</strong> — ${reasonText}</span>
+        <button type="button" class="ui-btn-secondary roster-remove-unavail-btn" data-id="${itemId}">Remove</button>
       </li>
     `;
   }).join("") || `<li>No unavailable dates recorded.</li>`;
+
+  if (!Array.isArray(unavailability)) {
+    console.warn(`${MODULE_TAG} Expected array for unavailability, received fallback empty list.`);
+  }
 
   return `
     <section class="roster-card" aria-label="My Unavailable Dates">
@@ -31,9 +39,9 @@ export function renderUnavailableDatesCard(unavailability) {
 }
 
 export function renderContactInterestsCard(member) {
-  const phoneVal = sanitizeText(member?.phone || "");
-  const interestsVal = sanitizeText(member?.interests || "");
-  const docId = sanitizeText(member?.id || member?.uid || "");
+  const phoneVal = sanitizeText(cleanText(member?.phone || ""));
+  const interestsVal = sanitizeText(cleanText(member?.interests || ""));
+  const docId = sanitizeText(cleanText(member?.id || member?.uid || ""));
 
   return `
     <section class="roster-card" aria-label="Update My Contact & Interests">
