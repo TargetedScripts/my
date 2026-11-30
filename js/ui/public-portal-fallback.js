@@ -1,34 +1,10 @@
 /**
  * Nama Script: js/ui/public-portal-fallback.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/main.js dan js/ui/public-portal-view.js
- * Tujuan Script: Merender 5 bagian Church Portal termasuk Today's Reflection dengan isi refleksi lengkap di popup window (format tanggal dd/mm/yyyy).
+ * File Terkoneksi / Dipakai: Diimpor oleh js/main.js dan js/ui/public-portal-view.js; memakai js/utils/format-utils.js
+ * Tujuan Script: Menampilkan pesan error fallback yang jujur pada 5 bagian Church Portal tanpa mengarang isi data (format tanggal dd/mm/yyyy).
  */
 
-const TODAY_REFLECTION = {
-  dateIso: "2026-11-30",
-  passages: "Kejadian 41:57 & Mazmur 97:10 (TB)",
-  title: "Sanctuary of Influence for the Nations",
-  excerpt:
-    'Kejadian 41:57 (TB) "Juga dari seluruh bumi datanglah orang ke Mesir untuk membeli gandum dari Yusuf, sebab kelaparan itu sangat hebat di seluruh bumi." Mazmur 97:10 (TB) "Hai orang-orang yang mengasihi TUHAN, bencilah kejahatan! Ia, yang memelihara jiwa orang-ora...',
-  fullText:
-    'Kejadian 41:57 (TB)\n"Juga dari seluruh bumi datanglah orang ke Mesir untuk membeli gandum dari Yusuf, sebab kelaparan itu sangat hebat di seluruh bumi."\n\nMazmur 97:10 (TB)\n"Hai orang-orang yang mengasihi TUHAN, bencilah kejahatan! Ia, yang memelihara jiwa orang-orang yang dikasihi-Nya, melepaskan mereka dari tangan orang-orang fasik."\n\nYour story of endurance becomes a sanctuary of influence for the nations. Perjuangan dan ketaatanmu di perantauan tidak hanya berdampak bagi dirimu sendiri, melainkan menjadi saluran berkat bagi bangsa-bangsa.\n\nPertanyaan Refleksi:\nMenutup bulan November ini, bagaimana aku melihat penggenapan visi dan mimpi Tuhan dalam hidupku yang terus dipelihara oleh kasih-Nya?'
-};
-
-export function escapeHtml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-export function formatDateDdMmYyyy(input) {
-  const raw = String(input || "").trim();
-  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
-  return raw;
-}
+import { escapeHtml, formatDateDdMmYyyy } from "../utils/format-utils.js";
 
 function ensureReflectionModal() {
   if (document.getElementById("modal-reflection-full")) return;
@@ -37,12 +13,8 @@ function ensureReflectionModal() {
     <div id="modal-reflection-full" class="hidden fixed inset-0 bg-slate-900/75 flex items-center justify-center p-4 z-50">
       <div class="w-full max-w-lg bg-white rounded-2xl shadow-xl p-6 relative text-slate-900 space-y-3 max-h-[85vh] overflow-y-auto">
         <button type="button" id="btn-close-reflection" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700 text-sm font-bold">✕</button>
-        <div class="flex items-center justify-between gap-2 pr-6">
-          <span class="text-xs font-bold text-amber-800">${escapeHtml(TODAY_REFLECTION.passages)}</span>
-          <span class="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 font-bold">${escapeHtml(formatDateDdMmYyyy(TODAY_REFLECTION.dateIso))}</span>
-        </div>
-        <h3 class="text-lg font-extrabold text-slate-900">${escapeHtml(TODAY_REFLECTION.title)}</h3>
-        <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(TODAY_REFLECTION.fullText)}</div>
+        <h3 id="reflection-modal-title" class="text-lg font-extrabold text-slate-900 pr-6">Daily Reflection</h3>
+        <div id="reflection-modal-body" class="text-xs sm:text-sm text-red-600 leading-relaxed whitespace-pre-line">Error: Reflection data is unavailable.</div>
         <div class="pt-3 border-t border-slate-200 flex justify-end text-xs">
           <button type="button" id="btn-done-reflection" class="px-4 py-1.5 rounded-lg bg-slate-900 text-white font-semibold">Close</button>
         </div>
@@ -55,14 +27,18 @@ function ensureReflectionModal() {
   document.getElementById("btn-done-reflection")?.addEventListener("click", closeModal);
 }
 
-function bindReflectionReadMore() {
+function bindReflectionModalTrigger() {
   ensureReflectionModal();
   const btnRead = document.getElementById("btn-read-full-reflection");
   if (btnRead && btnRead.dataset.bound !== "1") {
     btnRead.dataset.bound = "1";
-    // Buka teks lengkap langsung di popup window agar bisa dibaca di tempat tanpa pindah halaman
+    // Buka modal pesan error refleksi tanpa menyisipkan isi karangan
     btnRead.addEventListener("click", () => {
-      document.getElementById("modal-reflection-full")?.classList.remove("hidden");
+      try {
+        document.getElementById("modal-reflection-full")?.classList.remove("hidden");
+      } catch (err) {
+        console.error("[public-portal-fallback] Failed to open reflection modal:", err);
+      }
     });
   }
 }
@@ -86,35 +62,8 @@ function renderTopChurchBanner(bannerEl) {
   `;
 }
 
-function renderDjClassesGrid(djEl) {
-  const classes = [
-    { badge: "DJ: Grow", status: "OPEN", title: "Grow 4 Dec 2026", facilitator: "Tedy Sutedja", meta: "Prereq: COME • Chapters: 0/0 • Enrolled: 2", reg: "27/11/2026 → 03/12/2026" },
-    { badge: "DJ: Come", status: "OPEN", title: "Come 21 Jan 2027", facilitator: "Tedy Sutedja", meta: "Prereq: None • Chapters: 0/0 • Enrolled: 0", reg: "27/11/2026 → 20/01/2027" }
-  ];
-  djEl.innerHTML = `
-    <div class="flex items-center justify-between">
-      <div><h3 class="font-bold text-sm text-slate-900">Discipleship Journey (DJ) Classes</h3><p class="text-[11px] text-slate-500">Sequential path: COME → GROW → SERVE → LEAD</p></div>
-      <span class="text-[11px] text-slate-500">${classes.length} visible</span>
-    </div>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      ${classes.map((c) => `
-        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2 text-xs">
-          <div class="flex items-center justify-between gap-2">
-            <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold text-[10px]">${escapeHtml(c.badge)}</span>
-            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-[10px]">${escapeHtml(c.status)}</span>
-          </div>
-          <h4 class="font-bold text-sm text-slate-900">${escapeHtml(c.title)}</h4>
-          <p class="text-slate-600">Facilitator: <strong>${escapeHtml(c.facilitator)}</strong></p>
-          <p class="text-slate-500">${escapeHtml(c.meta)}</p>
-          <p class="font-mono text-[10px] text-slate-400">Reg: ${escapeHtml(c.reg)}</p>
-          <button type="button" class="mt-1 px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold">Enroll Class</button>
-        </div>
-      `).join("")}
-    </div>
-  `;
-}
-
-export function renderFallbackChurchPortal() {
+export function renderFallbackChurchPortal(errorMessage = "Error: Failed to load Church Portal data.") {
+  const safeError = escapeHtml(errorMessage || "Error: Failed to load Church Portal data.");
   const bannerEl = document.getElementById("public-monthly-banner");
   const detailEl = document.getElementById("public-compass-detail");
   const djEl = document.getElementById("public-dj-classes-section");
@@ -123,62 +72,56 @@ export function renderFallbackChurchPortal() {
   const mediaEl = document.getElementById("public-media-list");
 
   if (bannerEl) renderTopChurchBanner(bannerEl);
+
   if (detailEl) {
     detailEl.innerHTML = `
       <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2 text-xs">
-        <div class="flex items-center justify-between"><h3 class="font-bold text-sm text-slate-900">Announcement Board</h3><span class="text-slate-500">1 active</span></div>
-        <div class="p-3.5 rounded-xl border border-amber-300 bg-amber-50/40 space-y-1">
-          <div class="flex items-center gap-2 text-[10px] font-bold">
-            <span class="px-2 py-0.5 rounded bg-amber-300 text-slate-950">PINNED</span>
-            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700">General</span>
-            <span class="font-mono text-slate-500">${escapeHtml(formatDateDdMmYyyy("2026-11-26"))}</span>
-          </div>
-          <h4 class="font-bold text-sm text-slate-900">Appreciation Night</h4>
-          <p class="text-slate-600">Appreciation night schedule &amp; updates for IFGF Palmerston North.</p>
-        </div>
+        <div class="flex items-center justify-between"><h3 class="font-bold text-sm text-slate-900">Announcement Board</h3><span class="text-red-600 font-semibold">Error</span></div>
+        <p class="text-red-600">${safeError}</p>
       </div>
     `;
   }
-  if (djEl) renderDjClassesGrid(djEl);
+
+  if (djEl) {
+    djEl.innerHTML = `
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-1 text-xs">
+        <h3 class="font-bold text-sm text-slate-900">Discipleship Journey (DJ) Classes</h3>
+        <p class="text-red-600">${safeError}</p>
+      </div>
+    `;
+  }
+
   if (servicesEl) {
     servicesEl.innerHTML = `
-      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-1.5 text-xs">
-        <div class="flex items-center justify-between gap-2">
-          <span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${escapeHtml(formatDateDdMmYyyy("2026-12-06"))} • 4:30 PM</span>
-          <span class="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold text-[11px]">Ps. Simon Luhur</span>
-        </div>
-        <h4 class="font-bold text-sm text-slate-900">Negeri Mesir Lapar, Tetapi Rumahku Penuh</h4>
-        <p class="text-slate-500">Kejadian 41:53–57 • Kejadian 41:54–55</p>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-1 text-xs">
+        <h4 class="font-bold text-sm text-slate-900">Next Sunday Service</h4>
+        <p class="text-red-600">${safeError}</p>
       </div>
     `;
   }
+
   if (devotionsEl) {
     devotionsEl.innerHTML = `
       <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2 text-xs">
         <div class="flex items-center justify-between">
-          <span class="font-bold text-sm text-slate-900">✨ Today's Reflection</span>
-          <span class="font-mono text-[10px] px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 font-bold">${escapeHtml(formatDateDdMmYyyy(TODAY_REFLECTION.dateIso))}</span>
+          <span class="font-bold text-sm text-slate-900">Today's Reflection</span>
+          <span class="font-mono text-[10px] px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">${escapeHtml(formatDateDdMmYyyy("2026-11-30"))}</span>
         </div>
-        <p class="text-amber-800 font-semibold">${escapeHtml(TODAY_REFLECTION.passages)}</p>
-        <h4 class="font-bold text-sm text-slate-900">${escapeHtml(TODAY_REFLECTION.title)}</h4>
-        <p class="text-slate-700 leading-relaxed">${escapeHtml(TODAY_REFLECTION.excerpt)}</p>
+        <p class="text-red-600">${safeError}</p>
         <div class="pt-1 flex items-center justify-between">
           <button type="button" id="btn-read-full-reflection" class="font-semibold text-blue-700 hover:underline">Read full ↗</button>
           <span class="text-slate-500">Manage →</span>
         </div>
       </div>
     `;
-    bindReflectionReadMore();
+    bindReflectionModalTrigger();
   }
+
   if (mediaEl) {
     mediaEl.innerHTML = `
       <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2 text-xs">
         <h4 class="font-bold text-sm text-slate-900">Ministry Hub Snapshot</h4>
-        <div class="grid grid-cols-3 gap-2 text-center">
-          <div class="p-2 rounded-lg bg-slate-50 border border-slate-200"><p class="font-bold text-base text-slate-900">23</p><p class="text-[9px] font-bold uppercase text-slate-500">Active Disciples</p></div>
-          <div class="p-2 rounded-lg bg-slate-50 border border-slate-200"><p class="font-bold text-base text-slate-900">9</p><p class="text-[9px] font-bold uppercase text-slate-500">Departments</p></div>
-          <div class="p-2 rounded-lg bg-slate-50 border border-slate-200"><p class="font-bold text-base text-slate-900">39</p><p class="text-[9px] font-bold uppercase text-slate-500">Ministry Roles</p></div>
-        </div>
+        <p class="text-red-600">${safeError}</p>
       </div>
     `;
   }
