@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/portal-member-view.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ../utils/format-helpers.js, ../db-portal.js, ../db-roster.js, dan ../db-dj-class.js
- * Tujuan Script: Merender dan menangani aksi Member Self-Service (tugas pelayanan, tanggal halangan, profil, progres DJ, dan subtab Church Info) dengan format dd/mm/yyyy.
+ * Tujuan Script: Merender dan menangani Member Self-Service (duties, blockouts, profil, DJ, serta subtab Church Info & Announcements yang hanya menampilkan tombol/panel jika berhak) dengan format dd/mm/yyyy.
  */
 
 import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
@@ -232,30 +232,76 @@ export function renderMyDjClassesSection({ discipleDoc, djOfferings, allDjEnroll
   });
 }
 
-function hideDuplicateTopProfileButton(panel, bar) {
+function cleanEmptyBoxesAroundBar(panel, bar) {
   panel.querySelectorAll("button, a").forEach(el => {
     if (bar.contains(el) || el.hasAttribute("data-my-subtab")) return;
     const label = String(el.textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
     if (label === "my profile & duties") {
-      const cardWrapper = el.closest("div.rounded-xl, div.rounded-2xl, div.bg-white");
+      const parent = el.parentElement;
       el.remove();
-      if (cardWrapper && !cardWrapper.contains(bar) && cardWrapper.textContent.trim() === "") {
-        cardWrapper.remove();
+      if (parent && !parent.contains(bar) && parent.textContent.trim() === "" && parent.querySelectorAll("input, select, textarea, button, a").length === 0) {
+        parent.remove();
       }
     }
   });
 
-  let prev = bar.previousElementSibling;
-  while (prev) {
-    const target = prev;
-    prev = prev.previousElementSibling;
-    if (target.id !== "member-unregistered-notice" && target.textContent.trim() === "" && target.querySelectorAll("input, select, textarea, button, a").length === 0) {
-      target.remove();
-    }
-  }
+  const searchRoots = [panel, panel.parentElement].filter(Boolean);
+  searchRoots.forEach(root => {
+    Array.from(root.children).forEach(child => {
+      if (child === bar || child.contains(bar) || child.id === "member-unregistered-notice") return;
+      const isEmptyBox = child.textContent.trim() === "" && child.querySelectorAll("input, select, textarea, button, a, p, h1, h2, h3, h4, label").length === 0;
+      if (isEmptyBox && child.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        child.remove();
+      }
+    });
+  });
 }
 
-export function renderMyPortalSubtabs({ churchProfile, isManager, activeSubtab = "profile" }) {
+function buildAnnouncementsSubpanelHtml(announcements, editingAnn) {
+  const edit = editingAnn || {};
+  const todayISO = getAucklandTodayISO();
+  const rowsHtml = (announcements || []).length
+    ? announcements.map(a => `
+        <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${a.pinned ? `<span class="px-2 py-0.5 bg-amber-400 text-slate-950 font-extrabold rounded text-[10px]">PINNED</span>` : ""}
+              <span class="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-[10px] text-slate-700">${escapeHtml(a.category || "General")}</span>
+              <span class="font-mono text-[11px] text-slate-500">${escapeHtml(formatDateAuckland(a.announcement_date || a.created_at_iso, "-"))}</span>
+            </div>
+            <h4 class="font-bold text-sm text-slate-900">${escapeHtml(a.title || "")}</h4>
+            <p class="text-slate-700 whitespace-pre-line">${escapeHtml(a.body || "")}</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" data-edit-ann="${escapeHtml(a.id)}" class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-semibold rounded-lg">Edit</button>
+            <button type="button" data-del-ann="${escapeHtml(a.id)}" class="px-3 py-1.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 font-semibold rounded-lg">Delete</button>
+          </div>
+        </div>
+      `).join("")
+    : `<p class="text-xs text-slate-500">No announcements in Firestore yet.</p>`;
+
+  return `
+    <div class="space-y-1">
+      <h3 class="font-bold text-sm text-slate-900">Announcement Board Manager</h3>
+      <p class="text-xs text-slate-500">Add, edit, or delete announcements shown on the Church Portal.</p>
+    </div>
+    <form id="form-my-announcement" data-ann-id="${escapeHtml(edit.id || "")}" class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs bg-slate-50 p-4 rounded-xl border border-slate-200">
+      <div class="sm:col-span-2"><label class="font-semibold text-slate-700">Title *</label><input type="text" id="my-ann-title" value="${escapeHtml(edit.title || "")}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white mt-1" /></div>
+      <div><label class="font-semibold text-slate-700">Category</label><input type="text" id="my-ann-category" value="${escapeHtml(edit.category || "General")}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white mt-1" /></div>
+      <div><label class="font-semibold text-slate-700">Date</label><input type="date" id="my-ann-date" value="${escapeHtml((edit.announcement_date || todayISO).slice(0, 10))}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white mt-1" /></div>
+      <div class="flex items-end pb-2"><label class="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer"><input type="checkbox" id="my-ann-pinned" ${edit.pinned ? "checked" : ""} class="rounded border-slate-300" /><span>Pin announcement</span></label></div>
+      <div class="sm:col-span-3"><label class="font-semibold text-slate-700">Message Body *</label><textarea id="my-ann-body" rows="3" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white mt-1">${escapeHtml(edit.body || "")}</textarea></div>
+      <div class="sm:col-span-3 flex flex-wrap items-center gap-2">
+        <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl">${edit.id ? "Update Announcement" : "Add Announcement"}</button>
+        ${edit.id ? `<button type="button" id="btn-cancel-edit-ann" class="px-3.5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold rounded-xl">Cancel Edit</button>` : ""}
+        <span id="my-ann-status" class="text-xs text-slate-600"></span>
+      </div>
+    </form>
+    <div class="space-y-2.5">${rowsHtml}</div>
+  `;
+}
+
+export function renderMyPortalSubtabs({ churchProfile, announcements = [], editingAnnouncement = null, canManage = false, activeSubtab = "profile" }) {
   const panel = document.getElementById("panel-myportal");
   if (!panel) return;
   const selfBody = document.getElementById("member-selfservice-body");
@@ -269,35 +315,54 @@ export function renderMyPortalSubtabs({ churchProfile, isManager, activeSubtab =
     selfBody.parentNode.insertBefore(bar, selfBody);
   }
 
-  hideDuplicateTopProfileButton(panel, bar);
+  cleanEmptyBoxesAroundBar(panel, bar);
 
-  let subPanel = document.getElementById("my-subpanel-church-info");
-  if (!subPanel) {
-    subPanel = document.createElement("div");
-    subPanel.id = "my-subpanel-church-info";
-    subPanel.className = "hidden bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4";
-    selfBody.parentNode.insertBefore(subPanel, selfBody.nextSibling);
+  let churchPanel = document.getElementById("my-subpanel-church-info");
+  if (!churchPanel) {
+    churchPanel = document.createElement("div");
+    churchPanel.id = "my-subpanel-church-info";
+    churchPanel.className = "hidden bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4";
+    selfBody.parentNode.insertBefore(churchPanel, selfBody.nextSibling);
   }
 
-  const showChurchTab = isManager && activeSubtab === "church-info";
-  const profileCls = !showChurchTab ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200";
-  const churchCls = showChurchTab ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200";
+  let annPanel = document.getElementById("my-subpanel-announcements");
+  if (!annPanel) {
+    annPanel = document.createElement("div");
+    annPanel.id = "my-subpanel-announcements";
+    annPanel.className = "hidden bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4";
+    churchPanel.parentNode.insertBefore(annPanel, churchPanel.nextSibling);
+  }
 
-  bar.innerHTML = `
-    <button type="button" data-my-subtab="profile" class="px-3.5 py-2 rounded-lg text-xs font-bold transition ${profileCls}">My Profile &amp; Duties</button>
-    ${isManager ? `<button type="button" data-my-subtab="church-info" class="px-3.5 py-2 rounded-lg text-xs font-bold transition ${churchCls}">Church Info</button>` : ""}
-  `;
-
-  selfBody.classList.toggle("hidden", showChurchTab);
-  subPanel.classList.toggle("hidden", !showChurchTab);
-
-  if (!isManager) {
-    subPanel.innerHTML = "";
+  // Jika user tidak punya hak, tombol dan panel Church Info & Announcements tidak ditampilkan
+  if (!canManage) {
+    bar.classList.add("hidden");
+    bar.innerHTML = "";
+    churchPanel.classList.add("hidden");
+    churchPanel.innerHTML = "";
+    annPanel.classList.add("hidden");
+    annPanel.innerHTML = "";
+    selfBody.classList.remove("hidden");
     return;
   }
 
+  bar.classList.remove("hidden");
+  const showChurch = activeSubtab === "church-info";
+  const showAnn = activeSubtab === "announcements";
+  const showProfile = !showChurch && !showAnn;
+  const btnCls = (active) => active ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200";
+
+  bar.innerHTML = `
+    <button type="button" data-my-subtab="profile" class="px-3.5 py-2 rounded-lg text-xs font-bold transition ${btnCls(showProfile)}">My Profile &amp; Duties</button>
+    <button type="button" data-my-subtab="church-info" class="px-3.5 py-2 rounded-lg text-xs font-bold transition ${btnCls(showChurch)}">Church Info</button>
+    <button type="button" data-my-subtab="announcements" class="px-3.5 py-2 rounded-lg text-xs font-bold transition ${btnCls(showAnn)}">Announcements</button>
+  `;
+
+  selfBody.classList.toggle("hidden", !showProfile);
+  churchPanel.classList.toggle("hidden", !showChurch);
+  annPanel.classList.toggle("hidden", !showAnn);
+
   const cp = churchProfile || {};
-  subPanel.innerHTML = `
+  churchPanel.innerHTML = `
     <div class="space-y-1">
       <h3 class="font-bold text-sm text-slate-900">Church Info Settings</h3>
       <p class="text-xs text-slate-500">Update church details shown on the Church Portal header and schedule.</p>
@@ -314,26 +379,54 @@ export function renderMyPortalSubtabs({ churchProfile, isManager, activeSubtab =
       </div>
     </form>
   `;
+  annPanel.innerHTML = buildAnnouncementsSubpanelHtml(announcements, editingAnnouncement);
 }
 
-export function bindMemberSelfServiceForms({ getProfile, onReload, onSelectSubtab, onSaveChurchInfo }) {
+export function bindMemberSelfServiceForms({ getProfile, onReload, onSelectSubtab, onSaveChurchInfo, onSaveAnnouncement, onEditAnnouncement, onDeleteAnnouncement }) {
   const panel = document.getElementById("panel-myportal");
   if (panel && panel.dataset.subtabBound !== "1") {
     panel.dataset.subtabBound = "1";
-    panel.addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-my-subtab]");
-      if (btn && typeof onSelectSubtab === "function") onSelectSubtab(btn.dataset.mySubtab);
+    panel.addEventListener("click", async (e) => {
+      const tabBtn = e.target.closest("button[data-my-subtab]");
+      if (tabBtn && typeof onSelectSubtab === "function") {
+        onSelectSubtab(tabBtn.dataset.mySubtab);
+        return;
+      }
+      if (e.target.closest("#btn-cancel-edit-ann") && typeof onEditAnnouncement === "function") {
+        onEditAnnouncement(null);
+        return;
+      }
+      const editBtn = e.target.closest("button[data-edit-ann]");
+      if (editBtn && typeof onEditAnnouncement === "function") {
+        onEditAnnouncement(editBtn.dataset.editAnn);
+        return;
+      }
+      const delBtn = e.target.closest("button[data-del-ann]");
+      if (delBtn && typeof onDeleteAnnouncement === "function") {
+        await onDeleteAnnouncement(delBtn.dataset.delAnn);
+      }
     });
+
     panel.addEventListener("submit", async (e) => {
-      if (e.target.id !== "form-my-church-info" || typeof onSaveChurchInfo !== "function") return;
-      e.preventDefault();
-      await onSaveChurchInfo({
-        name: document.getElementById("my-cp-name")?.value.trim() || "",
-        service_day: document.getElementById("my-cp-day")?.value.trim() || "",
-        service_time: document.getElementById("my-cp-time")?.value.trim() || "",
-        address: document.getElementById("my-cp-address")?.value.trim() || "",
-        website_url: document.getElementById("my-cp-website")?.value.trim() || ""
-      });
+      if (e.target.id === "form-my-church-info" && typeof onSaveChurchInfo === "function") {
+        e.preventDefault();
+        await onSaveChurchInfo({
+          name: document.getElementById("my-cp-name")?.value.trim() || "",
+          service_day: document.getElementById("my-cp-day")?.value.trim() || "",
+          service_time: document.getElementById("my-cp-time")?.value.trim() || "",
+          address: document.getElementById("my-cp-address")?.value.trim() || "",
+          website_url: document.getElementById("my-cp-website")?.value.trim() || ""
+        });
+      } else if (e.target.id === "form-my-announcement" && typeof onSaveAnnouncement === "function") {
+        e.preventDefault();
+        await onSaveAnnouncement(e.target.dataset.annId || "", {
+          title: document.getElementById("my-ann-title")?.value.trim() || "",
+          category: document.getElementById("my-ann-category")?.value.trim() || "General",
+          announcement_date: document.getElementById("my-ann-date")?.value || "",
+          pinned: Boolean(document.getElementById("my-ann-pinned")?.checked),
+          body: document.getElementById("my-ann-body")?.value.trim() || ""
+        });
+      }
     });
   }
 
