@@ -1,133 +1,94 @@
-// Nama Script: Utilitas Format Tanggal, Zona Waktu Auckland, Mata Uang NZD, dan String
-// File Terkoneksi / Dipakai: Dipakai oleh modul state (js/state/*), UI (js/ui/*), dan entry point (js/main.js).
-// Tujuan Script: Menyediakan fungsi helper murni untuk memformat tanggal ke dd/mm/yyyy berbasis Pacific/Auckland, mata uang NZD, serta sanitasi/validasi nilai dasar tanpa manipulasi DOM atau I/O eksternal.
+/*
+Nama Script: js/utils/format-utils.js
+File Terkoneksi / Dipakai: Diimpor oleh js/services/content-service.js, js/ui/content-view.js, dan js/main.js.
+Tujuan Script: Menyediakan utilitas sanitasi teks, format tanggal dd/mm/yyyy pada zona waktu Pacific/Auckland, dan format mata uang NZD.
+*/
 
-const MODULE_TAG = "[format-utils]";
-export const DEFAULT_TIMEZONE = "Pacific/Auckland";
-export const DEFAULT_LOCALE = "en-NZ";
-export const DEFAULT_CURRENCY = "NZD";
+const TIMEZONE = "Pacific/Auckland";
+const LOCALE = "en-NZ";
 
-function toValidDate(value) {
-  if (!value && value !== 0) return null;
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value;
+export function sanitizeText(value) {
+  if (value === null || value === undefined) return "";
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+    .trim();
+}
+
+function toValidDate(input) {
+  if (!input) return null;
+  if (input instanceof Date) {
+    return Number.isNaN(input.getTime()) ? null : input;
   }
-  if (typeof value === "object" && typeof value.toDate === "function") {
-    const converted = value.toDate();
-    return converted instanceof Date && !Number.isNaN(converted.getTime()) ? converted : null;
+  if (typeof input === "object" && typeof input.toDate === "function") {
+    const d = input.toDate();
+    return Number.isNaN(d.getTime()) ? null : d;
   }
-  if (typeof value === "number") {
-    const numDate = new Date(value);
-    return Number.isNaN(numDate.getTime()) ? null : numDate;
+  const str = String(input).trim();
+  if (!str) return null;
+
+  const isoDateOnly = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoDateOnly) {
+    const d = new Date(Date.UTC(Number(isoDateOnly[1]), Number(isoDateOnly[2]) - 1, Number(isoDateOnly[3]), 12, 0, 0));
+    return Number.isNaN(d.getTime()) ? null : d;
   }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (!trimmed) return null;
-    const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
-    if (isoDateOnly) {
-      const utcNoon = new Date(Date.UTC(Number(isoDateOnly[1]), Number(isoDateOnly[2]) - 1, Number(isoDateOnly[3]), 12, 0, 0));
-      return Number.isNaN(utcNoon.getTime()) ? null : utcNoon;
-    }
-    const parsed = new Date(trimmed);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
+
+  const parsed = new Date(str);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function getAucklandIsoDate(input) {
+  const dateObj = toValidDate(input);
+  if (!dateObj) return "";
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: TIMEZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).formatToParts(dateObj);
+    const y = parts.find((p) => p.type === "year")?.value || "";
+    const m = parts.find((p) => p.type === "month")?.value || "";
+    const d = parts.find((p) => p.type === "day")?.value || "";
+    return y && m && d ? `${y}-${m}-${d}` : "";
+  } catch {
+    return "";
   }
-  return null;
 }
 
-export function formatDateAuckland(value, fallback = "-") {
-  const dateObj = toValidDate(value);
-  if (!dateObj) {
-    if (value !== undefined && value !== null && value !== "") {
-      console.warn(`${MODULE_TAG} Unrecognized date value, returning fallback:`, value);
-    }
-    return fallback;
+export function formatDateAuckland(input) {
+  const dateObj = toValidDate(input);
+  if (!dateObj) return "";
+  try {
+    const parts = new Intl.DateTimeFormat(LOCALE, {
+      timeZone: TIMEZONE,
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric"
+    }).formatToParts(dateObj);
+    const day = parts.find((p) => p.type === "day")?.value || "";
+    const month = parts.find((p) => p.type === "month")?.value || "";
+    const year = parts.find((p) => p.type === "year")?.value || "";
+    return day && month && year ? `${day}/${month}/${year}` : "";
+  } catch {
+    return "";
   }
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    timeZone: DEFAULT_TIMEZONE,
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric"
-  });
-  return formatter.format(dateObj);
 }
 
-export function formatDateTimeAuckland(value, fallback = "-") {
-  const dateObj = toValidDate(value);
-  if (!dateObj) return fallback;
-  const datePart = formatDateAuckland(dateObj, fallback);
-  if (datePart === fallback) return fallback;
-  const timePart = new Intl.DateTimeFormat("en-GB", {
-    timeZone: DEFAULT_TIMEZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false
-  }).format(dateObj);
-  return `${datePart} ${timePart}`;
-}
-
-export function getAucklandIsoDate(value = new Date()) {
-  const dateObj = toValidDate(value) || new Date();
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: DEFAULT_TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  });
-  return formatter.format(dateObj);
-}
-
-export function parseDisplayDateToIso(ddMmYyyy) {
-  if (typeof ddMmYyyy !== "string") return null;
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(ddMmYyyy.trim());
-  if (!match) return null;
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
-  const checkDate = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
-  if (
-    checkDate.getUTCFullYear() !== year ||
-    checkDate.getUTCMonth() !== month - 1 ||
-    checkDate.getUTCDate() !== day
-  ) {
-    return null;
+export function formatCurrencyNZD(amount) {
+  const numeric = Number(amount);
+  const safeAmount = Number.isFinite(numeric) ? numeric : 0;
+  try {
+    return new Intl.NumberFormat(LOCALE, {
+      style: "currency",
+      currency: "NZD",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }).format(safeAmount);
+  } catch {
+    return `NZ$${safeAmount.toFixed(2)}`;
   }
-  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
-export function formatCurrencyNZD(amount, fallback = "NZ$0.00") {
-  const numeric = typeof amount === "number" ? amount : Number(String(amount ?? "").replace(/[^0-9.-]/g, ""));
-  if (!Number.isFinite(numeric)) {
-    if (amount !== undefined && amount !== null && amount !== "") {
-      console.warn(`${MODULE_TAG} Invalid NZD currency value, returning fallback:`, amount);
-    }
-    return fallback;
-  }
-  return new Intl.NumberFormat(DEFAULT_LOCALE, {
-    style: "currency",
-    currency: DEFAULT_CURRENCY,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(numeric);
-}
-
-export function sanitizeText(value, fallback = "") {
-  if (value === null || value === undefined) return fallback;
-  return String(value).trim();
-}
-
-export function isNonEmptyString(value) {
-  return typeof value === "string" && value.trim().length > 0;
-}
-
-export function normalizeHashtags(input) {
-  const rawList = Array.isArray(input)
-    ? input
-    : typeof input === "string"
-      ? input.split(/[\s,]+/)
-      : [];
-  const cleaned = rawList
-    .map((item) => String(item).trim().replace(/^#+/, "").toLowerCase())
-    .filter((tag) => tag.length > 0)
-    .map((tag) => `#${tag}`);
-  return [...new Set(cleaned)];
 }
