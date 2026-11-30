@@ -1,15 +1,19 @@
 /**
  * Nama Script: js/services/portal-feed-service.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ../firebase-config.js, ../db-portal.js, ../db-content.js, ../db-dj-class.js, dan ../db-master.js
- * Tujuan Script: Mengambil data profil gereja, pengumuman, ringkasan hub, tema, jadwal ibadah, refleksi harian, dan kelas DJ dari Firestore tanpa manipulasi DOM.
+ * Tujuan Script: Mengambil dan mengelola data profil gereja, pengumuman Firestore, ringkasan hub, tema, jadwal ibadah, refleksi harian, dan kelas DJ tanpa manipulasi DOM.
  */
 
 import { db } from "../firebase-config.js";
 import {
+  addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
-  getDocs
+  getDocs,
+  serverTimestamp,
+  updateDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getPublicMonthlyThemes, getPublicWeeklyInsights } from "../db-portal.js";
 import { getDailyReflections, seedNov20toDec31Reflections } from "../db-content.js";
@@ -25,6 +29,64 @@ export const DEFAULT_CHURCH_PROFILE = {
   timezone: "Pacific/Auckland",
   website_url: "https://ifgfpalmy.org"
 };
+
+export function hasPortalManagementRight(profile) {
+  if (!profile) return false;
+  const docObj = profile.discipleDoc || {};
+  if (
+    profile.isAdmin === true ||
+    profile.isSysAdmin === true ||
+    profile.isSystemAdmin === true ||
+    docObj.isAdmin === true ||
+    docObj.is_admin === true ||
+    docObj.isSysAdmin === true
+  ) {
+    return true;
+  }
+
+  const candidateRoles = [
+    profile.accessLevel,
+    profile.access_level,
+    profile.system_role,
+    profile.role,
+    docObj.accessLevel,
+    docObj.access_level,
+    docObj.system_role,
+    docObj.role
+  ]
+    .map(v => String(v || "").trim().toLowerCase())
+    .filter(Boolean);
+
+  const allowedRoles = [
+    "super_admin",
+    "superadmin",
+    "system_admin",
+    "system admin",
+    "sysadmin",
+    "admin",
+    "church_coordinator",
+    "church coordinator",
+    "coordinator"
+  ];
+
+  if (candidateRoles.some(r => allowedRoles.includes(r))) {
+    return true;
+  }
+
+  const rawRights = [
+    ...(Array.isArray(profile.permissions) ? profile.permissions : []),
+    ...(Array.isArray(profile.rights) ? profile.rights : []),
+    ...(Array.isArray(docObj.permissions) ? docObj.permissions : []),
+    ...(Array.isArray(docObj.rights) ? docObj.rights : [])
+  ].map(x => String(x || "").trim().toLowerCase());
+
+  return (
+    rawRights.includes("manage_portal") ||
+    rawRights.includes("manage_announcements") ||
+    rawRights.includes("manage_church_info") ||
+    rawRights.includes("all")
+  );
+}
 
 export function isLeadershipRoleName(roleName = "") {
   const n = String(roleName || "").trim().toLowerCase();
@@ -62,6 +124,40 @@ export async function fetchAnnouncements() {
     console.warn("[portal-feed-service] Failed to load announcements:", err);
     return { items: [], error: err?.message || String(err) };
   }
+}
+
+export async function saveAnnouncementRecord(announcementId = "", payload = {}, authorName = "") {
+  const cleanTitle = String(payload.title || "").trim();
+  const cleanBody = String(payload.body || "").trim();
+  if (!cleanTitle || !cleanBody) {
+    throw new Error("Title and body are required.");
+  }
+  const cleanDate = String(payload.announcement_date || "").trim() || new Date().toISOString().slice(0, 10);
+  const data = {
+    title: cleanTitle,
+    body: cleanBody,
+    category: String(payload.category || "General").trim() || "General",
+    announcement_date: cleanDate,
+    pinned: Boolean(payload.pinned),
+    is_active: true,
+    updated_at: serverTimestamp()
+  };
+  if (announcementId) {
+    await updateDoc(doc(db, "announcements", announcementId), data);
+    return announcementId;
+  }
+  const ref = await addDoc(collection(db, "announcements"), {
+    ...data,
+    author_name: String(authorName || "").trim() || "Portal Admin",
+    created_at_iso: new Date().toISOString(),
+    created_at: serverTimestamp()
+  });
+  return ref.id;
+}
+
+export async function deleteAnnouncementRecord(announcementId) {
+  if (!announcementId) throw new Error("Announcement ID is missing.");
+  await deleteDoc(doc(db, "announcements", announcementId));
 }
 
 export async function fetchHubSnapshotCounts() {
