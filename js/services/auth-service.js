@@ -1,6 +1,6 @@
 // Nama Script: js/services/auth-service.js
 // File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js dan js/state/store.js; dipanggil oleh js/main.js dan js/ui/auth-panel.js.
-// Tujuan Script: Menangani autentikasi Firebase (Email/Password, Google Sign-In, Logout) dan resolusi peran pengguna di Firestore (berdasarkan UID atau email) tanpa manipulasi DOM.
+// Tujuan Script: Menangani autentikasi Firebase (Email/Password, Google Sign-In, Logout) dan resolusi peran pengguna di Firestore tanpa manipulasi DOM.
 
 import {
   GoogleAuthProvider,
@@ -14,8 +14,27 @@ import { auth, db } from "../config/firebase-config.js";
 import { updateState } from "../state/store.js";
 
 const MODULE_TAG = "[auth-service]";
-const BOOTSTRAP_SUPER_ADMINS = ["tedysutedja@gmail.com"];
+const BOOTSTRAP_SUPER_ADMINS = Object.freeze(["tedysutedja@gmail.com"]);
+
 let listenerBound = false;
+let authSequenceId = 0;
+const readyCallbacks = new Set();
+
+function serializeUser(user) {
+  if (!user) return null;
+  // Simpan field serializable agar aman saat store melakukan deep clone via JSON
+  return {
+    uid: user.uid || "",
+    email: user.email || "",
+    displayName: user.displayName || "",
+    photoURL: user.photoURL || "",
+    emailVerified: Boolean(user.emailVerified)
+  };
+}
+
+function snapId(snap) {
+  return snap && snap.id ? snap.id : "";
+}
 
 async function resolveUserProfile(user) {
   if (!user || !db) return { role: "guest", profile: null };
@@ -26,7 +45,7 @@ async function resolveUserProfile(user) {
     const directSnap = await getDoc(doc(db, "disciples", user.uid));
     if (directSnap.exists()) {
       const data = directSnap.data() || {};
-      const resolvedRole = (data.role || fallbackRole).toLowerCase();
+      const resolvedRole = String(data.role || fallbackRole).toLowerCase();
       return { role: resolvedRole, profile: { id: snapId(directSnap), ...data } };
     }
 
@@ -36,7 +55,7 @@ async function resolveUserProfile(user) {
       if (!querySnap.empty) {
         const matched = querySnap.docs[0];
         const data = matched.data() || {};
-        const resolvedRole = (data.role || fallbackRole).toLowerCase();
+        const resolvedRole = String(data.role || fallbackRole).toLowerCase();
         return { role: resolvedRole, profile: { id: matched.id, ...data } };
       }
     }
@@ -48,25 +67,74 @@ async function resolveUserProfile(user) {
   }
 }
 
-function snapId(snap) {
-  return snap?.id || "";
-}
+function ensureAuthListener() {
+  if (listenerBound) return;
+  if (!auth) {
+    console.error(`${MODULE_TAG} Firebase Auth instance is missing.`);
+    updateState({
+      auth: {
+        initialized: true,
+        user: null,
+        role: "guest",
+        profile: null,
+        error: "Authentication service is unavailable."
+      }
+    });
+    return;
+  }
 
-export function initAuthListener(onReadyCallback) {
-  if (listenerBound || !auth) return;
   listenerBound = true;
-
   onAuthStateChanged(auth, async (user) => {
+    const currentSeq = ++authSequenceId;
+
     if (!user) {
-      updateState({ auth: { initialized: true, user: null, role: "guest", profile: null, error: null } });
-      if (typeof onReadyCallback === "function") await onReadyCallback(null, null);
+      if (currentSeq !== authSequenceId) return;
+      updateState({
+        auth: { initialized: true, user: null, role: "guest", profile: null, error: null }
+      });
+      for (const cb of readyCallbacks) {
+        try {
+          await cb(null, null, "guest");
+        } catch (err) {
+          console.error(`${MODULE_TAG} Auth ready callback failed:`, err);
+        }
+      }
       return;
     }
 
     const { role, profile } = await resolveUserProfile(user);
-    updateState({ auth: { initialized: true, user, role, profile, error: null } });
-    if (typeof onReadyCallback === "function") await onReadyCallback(user, profile);
+    // Abaikan hasil resolusi lama jika status auth sudah berubah di tengah jalan
+    if (currentSeq !== authSequenceId) return;
+
+    const cleanUser = serializeUser(user);
+    updateState({
+      auth: { initialized: true, user: cleanUser, role, profile, error: null }
+    });
+
+    for (const cb of readyCallbacks) {
+      try {
+        await cb(cleanUser, profile, role);
+      } catch (err) {
+        console.error(`${MODULE_TAG} Auth ready callback failed:`, err);
+      }
+    }
   });
+}
+
+export function initAuthListener(onReadyCallback) {
+  if (typeof onReadyCallback === "function") {
+    readyCallbacks.add(onReadyCallback);
+  }
+  ensureAuthListener();
+  return () => {
+    if (typeof onReadyCallback === "function") {
+      readyCallbacks.delete(onReadyCallback);
+    }
+  };
+}
+
+export function observeAuthState(onReadyCallback) {
+  return initAuthListener(onReadyCallback);
 }
 
 export async function loginWithEmail(email, password) {
@@ -84,6 +152,7 @@ export async function loginWithGoogle() {
   if (!auth) return { ok: false, error: "Authentication service is unavailable." };
   try {
     const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
     await signInWithPopup(auth, provider);
     return { ok: true, error: null };
   } catch (error) {
