@@ -4,7 +4,7 @@ File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/servi
 Tujuan Script: Mengorkestrasi siklus hidup aplikasi MyIFGFPalmy, autentikasi, navigasi tab, dan perenderan tampilan utama dengan format dd/mm/yyyy serta mata uang NZD.
 */
 
-import { auth, db, isFirebaseConfigured } from "./config/firebase-config.js";
+import { auth, db } from "./config/firebase-config.js";
 import { observeAuthState, signInWithGoogle, signOutUser } from "./services/auth-service.js";
 import { fetchPortalContentBundle } from "./services/content-service.js";
 import { renderContentView } from "./ui/content-view.js";
@@ -63,7 +63,7 @@ function renderSessionBar() {
   const host = document.getElementById("session-status-bar");
   if (!host) return;
 
-  if (!isFirebaseConfigured() || !auth || !db) {
+  if (!auth || !db) {
     host.innerHTML = `<p>Firebase configuration is missing. Please check <code>js/config/firebase-config.js</code>.</p>`;
     return;
   }
