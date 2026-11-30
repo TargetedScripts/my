@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/firebase-config.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/auth.js, js/services/*, dan modul Firestore lainnya
- * Tujuan Script: Satu-satunya titik inisialisasi Firebase App, Auth, dan Firestore untuk project myifgfpalmy (Pacific/Auckland).
+ * File Terkoneksi / Dipakai: Diimpor oleh js/auth.js dan modul layanan Firestore di repositori my
+ * Tujuan Script: Menginisialisasi Firebase App, Auth, dan Firestore secara tunggal untuk project myifgfpalmy (Pacific/Auckland).
  */
 
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -11,7 +11,7 @@ import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebas
 export const APP_TIMEZONE = "Pacific/Auckland";
 export const APP_CURRENCY = "NZD";
 
-// Ganti nilai placeholder di bawah ini dengan konfigurasi Web App Firebase project "myifgfpalmy"
+// Isi nilai konfigurasi Web App Firebase project "myifgfpalmy"
 const FIREBASE_CONFIG = {
   apiKey: "REPLACE_WITH_MYIFGFPALMY_API_KEY",
   authDomain: "myifgfpalmy.firebaseapp.com",
