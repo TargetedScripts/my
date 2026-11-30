@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/public-portal-fallback.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/main.js dan js/ui/public-portal-view.js
- * Tujuan Script: Merender 5 bagian Church Portal termasuk Today's Reflection dengan fitur Read full (baca penuh & tautan website) serta format tanggal dd/mm/yyyy.
+ * Tujuan Script: Merender 5 bagian Church Portal termasuk Today's Reflection dengan tampilan lengkap di dalam popup window (format tanggal dd/mm/yyyy).
  */
 
 const TODAY_REFLECTION = {
@@ -11,8 +11,7 @@ const TODAY_REFLECTION = {
   excerpt:
     'Kejadian 41:57 (TB) "Juga dari seluruh bumi datanglah orang ke Mesir untuk membeli gandum dari Yusuf, sebab kelaparan itu sangat hebat di seluruh bumi." Mazmur 97:10 (TB) "Hai orang-orang yang mengasihi TUHAN, bencilah kejahatan! Ia, yang memelihara jiwa orang-ora...',
   fullText:
-    'Kejadian 41:57 (TB) "Juga dari seluruh bumi datanglah orang ke Mesir untuk membeli gandum dari Yusuf, sebab kelaparan itu sangat hebat di seluruh bumi."\n\nMazmur 97:10 (TB) "Hai orang-orang yang mengasihi TUHAN, bencilah kejahatan! Ia, yang memelihara jiwa orang-orang yang dikasihi-Nya, melepaskan mereka dari tangan orang-orang fasik."\n\nKetika kelaparan melanda di sekitar, integritas dan kesiapan rohani menjadikan umat Tuhan sebagai tempat pemulihan dan berkat bagi banyak orang.',
-  websiteUrl: "https://ifgfpalmy.org/daily-devotion/"
+    'Kejadian 41:57 (TB) "Juga dari seluruh bumi datanglah orang ke Mesir untuk membeli gandum dari Yusuf, sebab kelaparan itu sangat hebat di seluruh bumi."\n\nMazmur 97:10 (TB) "Hai orang-orang yang mengasihi TUHAN, bencilah kejahatan! Ia, yang memelihara jiwa orang-orang yang dikasihi-Nya, melepaskan mereka dari tangan orang-orang fasik."\n\nKetika kelaparan melanda di sekitar, integritas, ketaatan, dan kesiapan rohani menjadikan umat Tuhan sebagai tempat pemulihan, perlindungan, dan berkat bagi banyak orang.\n\nReflection Question: How can our daily faithfulness and integrity become a source of hope and provision for those around us this week?'
 };
 
 export function escapeHtml(value) {
@@ -40,13 +39,12 @@ function ensureReflectionModal() {
         <button type="button" id="btn-close-reflection" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700 text-sm font-bold">✕</button>
         <div class="flex items-center justify-between gap-2 pr-6">
           <span class="text-xs font-bold text-amber-800">${escapeHtml(TODAY_REFLECTION.passages)}</span>
-          <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-amber-300 text-slate-950 font-bold">${escapeHtml(formatDateDdMmYyyy(TODAY_REFLECTION.dateIso))}</span>
+          <span class="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 font-bold">${escapeHtml(formatDateDdMmYyyy(TODAY_REFLECTION.dateIso))}</span>
         </div>
         <h3 class="text-lg font-extrabold text-slate-900">${escapeHtml(TODAY_REFLECTION.title)}</h3>
         <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(TODAY_REFLECTION.fullText)}</div>
-        <div class="pt-3 border-t border-slate-200 flex items-center justify-between text-xs">
-          <a href="${escapeHtml(TODAY_REFLECTION.websiteUrl)}" target="_blank" rel="noopener noreferrer" class="font-semibold text-blue-700 hover:underline">Open on ifgfpalmy.org ↗</a>
-          <button type="button" id="btn-done-reflection" class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-semibold">Close</button>
+        <div class="pt-3 border-t border-slate-200 flex justify-end text-xs">
+          <button type="button" id="btn-done-reflection" class="px-4 py-1.5 rounded-lg bg-slate-900 text-white font-semibold">Close</button>
         </div>
       </div>
     </div>
@@ -62,9 +60,8 @@ function bindReflectionReadMore() {
   const btnRead = document.getElementById("btn-read-full-reflection");
   if (btnRead && btnRead.dataset.bound !== "1") {
     btnRead.dataset.bound = "1";
-    // Buka modal baca penuh saat tautan Read full diklik agar bisa dibaca langsung tanpa meninggalkan portal
-    btnRead.addEventListener("click", (e) => {
-      e.preventDefault();
+    // Tampilkan teks lengkap langsung di popup window tanpa mengarahkan ke tautan lain
+    btnRead.addEventListener("click", () => {
       document.getElementById("modal-reflection-full")?.classList.remove("hidden");
     });
   }
@@ -166,7 +163,7 @@ export function renderFallbackChurchPortal() {
         <h4 class="font-bold text-sm text-slate-900">${escapeHtml(TODAY_REFLECTION.title)}</h4>
         <p class="text-slate-700 leading-relaxed">${escapeHtml(TODAY_REFLECTION.excerpt)}</p>
         <div class="pt-1 flex items-center justify-between">
-          <a id="btn-read-full-reflection" href="${escapeHtml(TODAY_REFLECTION.websiteUrl)}" class="font-semibold text-blue-700 hover:underline">Read full on website ↗</a>
+          <button type="button" id="btn-read-full-reflection" class="font-semibold text-blue-700 hover:underline">Read full ↗</button>
           <span class="text-slate-500">Manage →</span>
         </div>
       </div>
