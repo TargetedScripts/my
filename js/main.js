@@ -1,108 +1,14 @@
 /**
  * Nama Script: js/main.js
- * File Terkoneksi / Dipakai: index.html, js/ui/portal-sections.js, js/ui/public-portal-view.js, js/auth.js
- * Tujuan Script: Entry point utama MyIFGFPalmy yang memastikan Church Portal langsung tampil dan modal login berfungsi meski modul lain sedang bertahap dibuat.
+ * File Terkoneksi / Dipakai: index.html, js/ui/portal-sections.js, js/ui/public-portal-fallback.js, js/ui/public-portal-view.js, js/auth.js
+ * Tujuan Script: Entry point utama MyIFGFPalmy di bawah 200 baris aktif untuk me-mount panel & modal, merender Church Portal, serta menghubungkan auth.
  */
+
+import { renderFallbackChurchPortal } from "./ui/public-portal-fallback.js";
 
 const BOOT_TIMEOUT_MS = 15000;
 let isBootstrapped = false;
 let currentProfile = null;
-
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function formatDateDdMmYyyy(input) {
-  const raw = String(input || "").trim();
-  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (match) {
-    return `${match[3]}/${match[2]}/${match[1]}`;
-  }
-  return raw;
-}
-
-function renderFallbackChurchPortal() {
-  const bannerEl = document.getElementById("public-monthly-banner");
-  const detailEl = document.getElementById("public-compass-detail");
-  const djEl = document.getElementById("public-dj-classes-section");
-  const servicesEl = document.getElementById("public-upcoming-services");
-  const devotionsEl = document.getElementById("public-devotions-list");
-  const mediaEl = document.getElementById("public-media-list");
-
-  // Menampilkan konten awal agar Church Portal tetap terisi tanpa login
-  if (bannerEl) {
-    bannerEl.innerHTML = `
-      <p class="text-[10px] uppercase tracking-wider text-amber-300 font-bold">2026 • GENESIS • ALIGN IN PROMISE</p>
-      <h3 class="text-lg font-bold text-white mt-0.5">Living in Abundance</h3>
-      <p class="text-xs text-slate-200 mt-1">Genesis 41:44–57 • Palmerston North, NZ</p>
-    `;
-  }
-
-  if (detailEl) {
-    detailEl.innerHTML = `
-      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm text-xs text-slate-700">
-        Abundance speaks of fruitfulness, not fortunes, even in challenging seasons.
-      </div>
-    `;
-  }
-
-  if (djEl) {
-    const classes = [
-      { name: "Come", chapters: 8, desc: "Foundation of faith, salvation, covenant, and freedom in Christ." },
-      { name: "Grow", chapters: 6, desc: "IFGF vision, mission, core DNA/values, and growth in faith." },
-      { name: "Serve", chapters: 6, desc: "Healthy relationships, servant heart, volunteers, and ministry impact." },
-      { name: "Lead", chapters: 6, desc: "Personal outreach, leading & multiplying iCare, and overcoming challenges." }
-    ];
-    djEl.innerHTML = `
-      <div class="space-y-1">
-        <h3 class="font-bold text-sm uppercase tracking-wider text-slate-700">Discipleship Journey (DJ)</h3>
-        <p class="text-xs text-slate-500">Foundational pathways at IFGF Palmerston North</p>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        ${classes.map((c) => `
-          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1 text-xs">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-sm text-slate-900">${escapeHtml(c.name)}</span>
-              <span class="font-mono text-[10px] px-2 py-0.5 bg-slate-900 text-amber-400 rounded font-bold">${c.chapters} Chapters</span>
-            </div>
-            <p class="text-slate-600">${escapeHtml(c.desc)}</p>
-          </div>
-        `).join("")}
-      </div>
-    `;
-  }
-
-  if (servicesEl) {
-    servicesEl.innerHTML = `
-      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-1 text-xs">
-        <span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${formatDateDdMmYyyy("2026-12-06")}</span>
-        <h4 class="font-bold text-sm text-slate-900">Sunday Celebration • 4:30 PM</h4>
-        <p class="text-slate-600">IFGF Palmerston North weekly worship and word gathering.</p>
-      </div>
-    `;
-  }
-
-  if (devotionsEl) {
-    devotionsEl.innerHTML = `
-      <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm text-xs text-slate-600">
-        Daily reflections will update automatically when connected to Firestore.
-      </div>
-    `;
-  }
-
-  if (mediaEl) {
-    mediaEl.innerHTML = `
-      <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm text-xs text-slate-600">
-        Sermon recordings and announcements will appear here.
-      </div>
-    `;
-  }
-}
 
 function ensureLoginModalMounted() {
   if (document.getElementById("modal-login")) return;
@@ -174,41 +80,7 @@ function bindNavigationOnce() {
   });
 }
 
-async function initApp() {
-  if (isBootstrapped) return;
-  isBootstrapped = true;
-
-  try {
-    const portalMod = await import("./ui/portal-sections.js");
-    portalMod.mountPortalSections?.("portal-panels-mount");
-  } catch (err) {
-    console.warn("[main] portal-sections module not yet available:", err);
-  }
-
-  ensureLoginModalMounted();
-  const els = getEls();
-  els.loading?.classList.add("hidden");
-  els.app?.classList.remove("hidden");
-
-  bindNavigationOnce();
-  switchPrimaryTab("public");
-  renderFallbackChurchPortal();
-
-  try {
-    const publicView = await import("./ui/public-portal-view.js");
-    await publicView.renderPublicPortal?.();
-  } catch (err) {
-    console.warn("[main] public-portal-view fallback active:", err);
-  }
-
-  els.btnOpenLogin?.addEventListener("click", () => els.modalLogin?.classList.remove("hidden"));
-  els.btnCloseLogin?.addEventListener("click", () => els.modalLogin?.classList.add("hidden"));
-
-  const bootTimer = window.setTimeout(() => {
-    els.loading?.classList.add("hidden");
-    els.app?.classList.remove("hidden");
-  }, BOOT_TIMEOUT_MS);
-
+async function bindAuthFlow(els, bootTimer) {
   try {
     const authMod = await import("./auth.js");
     els.btnGoogleLogin?.addEventListener("click", () => authMod.loginWithGoogle?.());
@@ -249,6 +121,44 @@ async function initApp() {
     window.clearTimeout(bootTimer);
     console.warn("[main] auth module not yet ready:", err);
   }
+}
+
+async function initApp() {
+  if (isBootstrapped) return;
+  isBootstrapped = true;
+
+  try {
+    const portalMod = await import("./ui/portal-sections.js");
+    portalMod.mountPortalSections?.("portal-panels-mount");
+  } catch (err) {
+    console.warn("[main] portal-sections module not yet available:", err);
+  }
+
+  ensureLoginModalMounted();
+  const els = getEls();
+  els.loading?.classList.add("hidden");
+  els.app?.classList.remove("hidden");
+
+  bindNavigationOnce();
+  switchPrimaryTab("public");
+  renderFallbackChurchPortal();
+
+  try {
+    const publicView = await import("./ui/public-portal-view.js");
+    await publicView.renderPublicPortal?.();
+  } catch (err) {
+    console.warn("[main] public-portal-view fallback active:", err);
+  }
+
+  els.btnOpenLogin?.addEventListener("click", () => els.modalLogin?.classList.remove("hidden"));
+  els.btnCloseLogin?.addEventListener("click", () => els.modalLogin?.classList.add("hidden"));
+
+  const bootTimer = window.setTimeout(() => {
+    els.loading?.classList.add("hidden");
+    els.app?.classList.remove("hidden");
+  }, BOOT_TIMEOUT_MS);
+
+  await bindAuthFlow(els, bootTimer);
 }
 
 initApp();
