@@ -1,41 +1,1300 @@
-<!--
-Nama Script: index.html
-File Terkoneksi / Dipakai: Memuat manifest.json, css/app.css, dan modul utama ./js/main.js untuk aplikasi MyIFGFPalmy di repositori my.
-Tujuan Script: Menyediakan kerangka halaman utama portal MyIFGFPalmy dengan navigasi tab (termasuk Church Portal/Overview dan My Portal), bar sesi autentikasi, kontainer tampilan dinamis, dan footer zona waktu Pacific/Auckland serta mata uang NZD.
--->
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MyIFGFPalmy — Church Portal</title>
+  <title>MyIFGFPalmy — IFGF Palmerston North Portal</title>
   <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="data:," />
+  <meta name="theme-color" content="#0f172a" />
+  <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="./css/app.css" />
 </head>
-<body>
-  <header class="site-header">
-    <h1>MyIFGFPalmy</h1>
-    <p>IFGF Palmerston North • Church Portal &amp; Ministry Hub</p>
-  </header>
+<body class="min-h-screen flex flex-col">
 
-  <main class="app-container">
-    <div id="session-status-bar" role="status" aria-live="polite"></div>
+  <!-- LOADING SCREEN -->
+  <div id="screen-loading" class="fixed inset-0 bg-slate-900 text-white flex flex-col items-center justify-center z-50">
+    <div class="w-10 h-10 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mb-3"></div>
+    <p class="text-sm font-medium tracking-wide text-slate-300">Loading MyIFGFPalmy...</p>
+  </div>
 
-    <nav class="tab-nav" aria-label="Portal Navigation">
-      <button type="button" class="tab-btn active" data-tab="overview">Church Portal</button>
-      <button type="button" class="tab-btn" data-tab="my-portal">My Portal</button>
-      <button type="button" class="tab-btn" data-tab="roster">Roster</button>
-      <button type="button" class="tab-btn" data-tab="disciples">Disciples</button>
-      <button type="button" class="tab-btn" data-tab="content">Content</button>
-    </nav>
+  <!-- LOGIN MODAL -->
+  <div id="modal-login" class="hidden fixed inset-0 bg-slate-900/75 flex items-center justify-center p-4 z-50">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-xl p-6 sm:p-8 relative">
+      <button onclick="document.getElementById('modal-login').classList.add('hidden')" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700 text-sm font-bold">✕</button>
+      <div class="text-center mb-6">
+        <span class="inline-block px-3 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-full mb-2">IFGF PALMERSTON NORTH</span>
+        <h2 class="text-2xl font-bold text-slate-900">Member Sign In</h2>
+        <p class="text-sm text-slate-500 mt-1">Access your personal ministry roster, availability & profile</p>
+      </div>
 
-    <div id="app-view-container" aria-live="polite"></div>
-  </main>
+      <button id="btn-google-login" class="w-full flex items-center justify-center gap-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 px-4 rounded-xl transition">
+        <span>Sign in with Google</span>
+      </button>
 
-  <footer class="site-footer">
-    IFGF Palmerston North • Timezone: Pacific/Auckland • Currency: NZD
-  </footer>
+      <div class="relative my-6">
+        <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-slate-200"></div></div>
+        <div class="relative flex justify-center text-xs uppercase"><span class="bg-white px-2 text-slate-400">Or passwordless email link</span></div>
+      </div>
 
-  <script type="module" src="./js/main.js"></script>
+      <form id="form-magic-link" class="space-y-3">
+        <input type="email" id="magic-email" required placeholder="your.email@example.com" class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-slate-900" />
+        <button type="submit" id="btn-magic-link" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-900 font-semibold py-2.5 px-4 rounded-xl text-sm transition">
+          Send Magic Sign-In Link
+        </button>
+      </form>
+      <p id="magic-status" class="text-xs text-center text-emerald-700 mt-3 hidden"></p>
+    </div>
+  </div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="screen-app" class="hidden flex-1 flex flex-col">
+    <!-- Top Header -->
+    <header class="bg-slate-900 text-white px-4 py-3 shadow-md sticky top-0 z-30">
+      <div class="max-w-6xl mx-auto flex items-center justify-between">
+        <div>
+          <h1 class="font-bold text-lg tracking-tight">MyIFGFPalmy</h1>
+          <p class="text-[11px] text-slate-400">IFGF Palmerston North • Church Portal & Ministry Hub</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <button id="btn-open-login" onclick="document.getElementById('modal-login').classList.remove('hidden')" class="text-xs bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-2 rounded-xl transition">
+            Sign In / My Portal
+          </button>
+          <div id="header-user-info" class="hidden flex items-center gap-3">
+            <div class="text-right hidden sm:block">
+              <p id="user-name-badge" class="text-xs font-semibold text-white"></p>
+              <span id="user-role-badge" class="text-[10px] px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded font-bold"></span>
+            </div>
+            <button id="btn-logout" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700">
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-6xl w-full mx-auto p-4 space-y-4">
+      <!-- Navigation Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+        <div class="flex flex-wrap gap-1.5">
+          <button class="tab-btn active px-3.5 py-2 rounded-lg text-xs font-semibold transition" data-tab="public">🏛️ Church Portal</button>
+          <button id="nav-my-portal" class="tab-btn hidden px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition" data-tab="myportal">🙋 My Portal</button>
+          <button id="nav-roster" class="tab-btn roster-lead-tab admin-only-tab hidden px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition" data-tab="roster">📅 Sunday Roster</button>
+          <button class="tab-btn admin-only-tab hidden px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition" data-tab="care">🌱 Care & Growth</button>
+          <button class="tab-btn admin-only-tab hidden px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition" data-tab="disciples">Disciples (360°)</button>
+          <button id="nav-curriculum" class="tab-btn admin-only-tab hidden px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition" data-tab="curriculum">🎓 Curriculum</button>
+          <button id="nav-archives" class="tab-btn admin-only-tab hidden px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition" data-tab="archives">🗂️ Media & Services</button>
+          <button class="tab-btn admin-only-tab hidden px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition" data-tab="roles">Roles</button>
+          <button class="tab-btn admin-only-tab hidden px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition" data-tab="departments">Departments</button>
+        </div>
+      </div>
+
+      <!-- TAB PUBLIC: CHURCH PORTAL -->
+      <section id="panel-public" class="tab-panel space-y-5">
+        <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white p-6 rounded-2xl shadow-md grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+          <div class="space-y-2">
+            <span class="inline-block text-[10px] uppercase tracking-widest px-2.5 py-1 bg-amber-500 text-slate-950 font-extrabold rounded-full">
+              IFGF PALMERSTON NORTH
+            </span>
+            <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">THE MONTHLY COMPASS</h2>
+            <p class="text-xs sm:text-sm text-slate-300">Sunday Celebration 4:30 PM • Palmerston North, New Zealand</p>
+          </div>
+          <div id="public-monthly-banner" class="bg-white/10 backdrop-blur p-4 rounded-xl border border-white/10">
+            <p class="text-xs text-slate-300">Loading monthly theme...</p>
+          </div>
+        </div>
+
+        <!-- Full Monthly Compass Narrative & Reflection -->
+        <div id="public-compass-detail"></div>
+
+        <!-- Discipleship Journey Classes (Open Registration + Ongoing Classes) -->
+        <div id="public-dj-classes-section" class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <p class="text-xs text-slate-500">Loading Discipleship Journey (DJ) classes...</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div class="lg:col-span-2 space-y-3">
+            <h3 class="font-bold text-sm uppercase tracking-wider text-slate-700">📅 Pathway Perjalanan Bulan Ini</h3>
+            <div id="public-upcoming-services" class="space-y-3"></div>
+          </div>
+          <div class="space-y-5">
+            <div class="space-y-3">
+              <h3 class="font-bold text-sm uppercase tracking-wider text-slate-700">✨ Daily Reflections</h3>
+              <div id="public-devotions-list" class="space-y-3"></div>
+            </div>
+            <div class="space-y-3">
+              <h3 class="font-bold text-sm uppercase tracking-wider text-slate-700">📸 Media & Sermons</h3>
+              <div id="public-media-list" class="space-y-2.5"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB MY PORTAL: MEMBER SELF-SERVICE -->
+      <section id="panel-myportal" class="tab-panel hidden space-y-4">
+        <div id="member-unregistered-notice" class="hidden bg-amber-50 border border-amber-200 p-4 rounded-xl text-xs text-amber-900">
+          Your Google/Email account is signed in, but not yet linked to a disciple profile in our directory. Please contact an IFGF Palmy coordinator to link your email address.
+        </div>
+
+        <div id="member-selfservice-body" class="space-y-4">
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+            <h2 id="my-profile-name" class="font-bold text-lg text-slate-900"></h2>
+            <p id="my-profile-meta" class="text-xs text-slate-500 mt-0.5"></p>
+          </div>
+
+          <!-- DJ Class Facilitator Teaching Panel -->
+          <div id="my-portal-dj-teaching-panel" class="space-y-3"></div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="lg:col-span-2 space-y-3">
+              <h3 class="font-bold text-sm text-slate-900">🙌 My Upcoming Ministry Duties</h3>
+              <div id="my-duties-list" class="space-y-2.5"></div>
+            </div>
+
+            <div class="space-y-4">
+              <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                <h3 class="font-bold text-sm text-slate-900">🚫 My Unavailable Dates</h3>
+                <form id="form-my-blockout" class="space-y-2 text-xs">
+                  <div class="grid grid-cols-2 gap-2">
+                    <div>
+                      <label class="font-semibold text-slate-600">From Date *</label>
+                      <input type="date" id="my-blockout-from" required class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+                    </div>
+                    <div>
+                      <label class="font-semibold text-slate-600">To Date *</label>
+                      <input type="date" id="my-blockout-to" required class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+                    </div>
+                  </div>
+                  <input type="text" id="my-blockout-reason" placeholder="Reason (e.g., Shift work / Away)" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+                  <button type="submit" class="w-full bg-slate-900 text-white font-semibold py-2 rounded-lg">Mark Unavailable</button>
+                </form>
+                <div id="my-blockouts-list" class="space-y-1.5 pt-1"></div>
+              </div>
+
+              <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                <h3 class="font-bold text-sm text-slate-900">✏️ Update My Contact & Interests</h3>
+                <form id="form-my-profile" class="space-y-2 text-xs">
+                  <div>
+                    <label class="font-semibold text-slate-600">WhatsApp / Phone</label>
+                    <input type="text" id="my-phone-input" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-0.5" />
+                  </div>
+                  <div>
+                    <label class="font-semibold text-slate-600">Palmerston North Address</label>
+                    <input type="text" id="my-address-input" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-0.5" />
+                  </div>
+                  <div>
+                    <label class="font-semibold text-slate-600 block mb-1.5">Ministry Interests (Select roles you are interested in)</label>
+                    <div id="my-interests-checklist" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto p-2.5 bg-slate-50 border border-slate-300 rounded-lg">
+                      <p class="text-slate-400 text-[11px]">Loading ministry roles...</p>
+                    </div>
+                  </div>
+                  <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 rounded-lg">Save Changes</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: SUNDAY ROSTER -->
+      <section id="panel-roster" class="tab-panel hidden space-y-4">
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="flex-1">
+              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Select Service Date</label>
+              <select id="roster-service-select" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900"></select>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 md:self-end">
+              <button id="btn-add-custom-service" class="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-xl transition">
+                + Custom Date
+              </button>
+              <button id="btn-copy-wa-roster" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition">
+                📋 Copy WhatsApp Roster
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-slate-900 text-white p-3.5 rounded-xl">
+            <h2 id="roster-theme-title" class="font-bold text-base text-amber-400">Loading service...</h2>
+            <p id="roster-theme-meta" class="text-xs text-slate-300 mt-0.5"></p>
+          </div>
+
+          <div id="roster-conflict-banner" class="hidden bg-red-50 border border-red-200 text-red-800 p-3 rounded-xl text-xs space-y-1"></div>
+        </div>
+
+        <div id="roster-board" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+          <h3 class="font-bold text-sm text-slate-900">🚫 Volunteer Unavailability (Block-out Dates)</h3>
+          <form id="form-unavailability" class="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs items-end">
+            <div>
+              <label class="font-semibold text-slate-600">Volunteer</label>
+              <select id="unavail-disciple" required class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5"></select>
+            </div>
+            <div>
+              <label class="font-semibold text-slate-600">From Date *</label>
+              <input type="date" id="unavail-from" required class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+            </div>
+            <div>
+              <label class="font-semibold text-slate-600">To Date *</label>
+              <input type="date" id="unavail-to" required class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+            </div>
+            <div>
+              <label class="font-semibold text-slate-600">Reason</label>
+              <input type="text" id="unavail-reason" placeholder="Out of town / Shift" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+            </div>
+            <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2 px-4 rounded-lg">Add Block-out</button>
+          </form>
+          <div id="list-unavailability" class="space-y-1.5 pt-1"></div>
+        </div>
+      </section>
+
+      <!-- TAB CARE & GROWTH -->
+      <section id="panel-care" class="tab-panel hidden space-y-4">
+        <div class="flex flex-wrap gap-2">
+          <button class="care-subtab bg-slate-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold" data-subtab="attendance">✅ Sunday Attendance</button>
+          <button class="care-subtab bg-slate-100 text-slate-700 px-3.5 py-2 rounded-lg text-xs font-semibold" data-subtab="dj">🎓 DJ Class Progress</button>
+          <button class="care-subtab bg-slate-100 text-slate-700 px-3.5 py-2 rounded-lg text-xs font-semibold" data-subtab="icare">🏠 iCare Connect</button>
+          <button class="care-subtab bg-slate-100 text-slate-700 px-3.5 py-2 rounded-lg text-xs font-semibold" data-subtab="newcomers">👋 Newcomers / iCorner</button>
+        </div>
+
+        <div id="care-sub-attendance" class="care-subpanel space-y-3">
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex-1">
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Service Date</label>
+                <select id="care-service-select" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold"></select>
+              </div>
+              <div class="sm:self-end">
+                <span id="att-summary-badge" class="inline-block px-3 py-2 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-bold"></span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+              <div>
+                <label class="font-semibold text-slate-600">Search Member</label>
+                <input type="text" id="att-search" placeholder="Filter name..." class="w-full px-3 py-2 border rounded-lg mt-0.5" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600">Visitors / Guests</label>
+                <input type="number" id="att-visitors" min="0" value="0" class="w-full px-3 py-2 border rounded-lg mt-0.5" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600">Kids / Sunday School</label>
+                <input type="number" id="att-kids" min="0" value="0" class="w-full px-3 py-2 border rounded-lg mt-0.5" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600">Service Notes</label>
+                <input type="text" id="att-notes" placeholder="e.g., Holy Communion / Rainy" class="w-full px-3 py-2 border rounded-lg mt-0.5" />
+              </div>
+            </div>
+
+            <div class="flex justify-end">
+              <button id="btn-save-attendance" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg">
+                💾 Save Attendance Record
+              </button>
+            </div>
+          </div>
+
+          <div id="att-checklist" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+        </div>
+
+        <div id="care-sub-dj" class="care-subpanel hidden space-y-3">
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="font-bold text-sm text-slate-900">Discipleship Journey (DJ 1–4) Matrix</h3>
+              <p class="text-xs text-slate-500">Checking stages automatically updates the disciple's Traffic Light status.</p>
+            </div>
+            <input type="text" id="dj-search" placeholder="Search disciple..." class="px-3 py-2 border rounded-lg text-xs sm:w-64" />
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                <tr>
+                  <th class="p-3">Disciple</th>
+                  <th class="p-3 text-center">DJ 1: Come</th>
+                  <th class="p-3 text-center">DJ 2: Grow</th>
+                  <th class="p-3 text-center">DJ 3: Serve</th>
+                  <th class="p-3 text-center">DJ 4: Lead</th>
+                  <th class="p-3 text-right">Traffic Light</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-dj-matrix"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="care-sub-icare" class="care-subpanel hidden grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <form id="form-icare" class="bg-white p-4 rounded-xl border border-slate-200 space-y-3 text-xs h-fit">
+            <h3 class="font-bold text-sm text-slate-900">Add iCare Cell Group</h3>
+            <input type="text" id="icare-name" required placeholder="iCare Name (e.g., iCare Hokowhitu)" class="w-full px-3 py-2 border rounded-lg" />
+            <input type="text" id="icare-leader" required placeholder="Leader Name" class="w-full px-3 py-2 border rounded-lg" />
+            <input type="text" id="icare-schedule" placeholder="Schedule (e.g., Friday 7:00 PM)" class="w-full px-3 py-2 border rounded-lg" />
+            <input type="text" id="icare-location" placeholder="Suburb / Host Home" class="w-full px-3 py-2 border rounded-lg" />
+            <button type="submit" class="w-full bg-slate-900 text-white font-semibold py-2.5 rounded-lg">Save iCare Group</button>
+          </form>
+          <div id="list-icare-groups" class="lg:col-span-2 space-y-2.5"></div>
+        </div>
+
+        <div id="care-sub-newcomers" class="care-subpanel hidden grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <form id="form-newcomer" class="bg-white p-4 rounded-xl border border-slate-200 space-y-3 text-xs h-fit">
+            <h3 class="font-bold text-sm text-slate-900">Log Sunday Newcomer</h3>
+            <input type="date" id="new-date" required class="w-full px-3 py-2 border rounded-lg" />
+            <input type="text" id="new-name" required placeholder="Full Name" class="w-full px-3 py-2 border rounded-lg" />
+            <input type="text" id="new-phone" placeholder="WhatsApp / Phone" class="w-full px-3 py-2 border rounded-lg" />
+            <input type="email" id="new-email" placeholder="Email (optional)" class="w-full px-3 py-2 border rounded-lg" />
+            <select id="new-category" class="w-full px-3 py-2 border rounded-lg">
+              <option value="Massey / IPU Student">Massey / IPU Student</option>
+              <option value="Working Migrant / Family">Working Migrant / Family</option>
+              <option value="Visiting from Out of Town">Visiting from Out of Town</option>
+            </select>
+            <input type="text" id="new-notes" placeholder="Invited by / Notes" class="w-full px-3 py-2 border rounded-lg" />
+            <button type="submit" class="w-full bg-slate-900 text-white font-semibold py-2.5 rounded-lg">Save Newcomer</button>
+          </form>
+          <div id="list-newcomers" class="lg:col-span-2 space-y-2.5"></div>
+        </div>
+      </section>
+
+      <!-- TAB: DISCIPLES -->
+      <section id="panel-disciples" class="tab-panel hidden space-y-3">
+        <div class="flex flex-col sm:flex-row gap-2 justify-between items-stretch sm:items-center">
+          <div class="flex items-center gap-2 flex-1">
+            <input type="text" id="search-disciple" placeholder="Search disciple by name, ID, or email..." class="w-full sm:w-80 px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm" />
+            <span id="disciple-count-badge" class="text-xs font-semibold text-slate-500 whitespace-nowrap"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="file" id="input-csv-disciples" accept=".csv" class="hidden" />
+            <button id="btn-import-csv" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl transition">
+              📥 Import CSV
+            </button>
+            <button onclick="window.openNewDiscipleModal()" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition">
+              + Add Disciple
+            </button>
+          </div>
+        </div>
+        <div id="list-disciples" class="space-y-2.5"></div>
+      </section>
+
+      <!-- TAB: CURRICULUM -->
+      <section id="panel-curriculum" class="tab-panel hidden space-y-4">
+        <div class="bg-gradient-to-r from-slate-900 to-slate-800 text-white p-4 rounded-xl flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <span class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">CURRICULUM • PREACHER SERMON GUIDELINE (2026 & 2027)</span>
+            <h2 class="text-lg font-bold">Monthly & Weekly Themes for Preachers</h2>
+            <p class="text-xs text-slate-300">Sermon preparation guidelines separate from website & newsletter publishing in Media & Services</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" id="curr-seed-2026-btn" class="px-3.5 py-2 bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold rounded-xl transition">
+              ⚡ Seed 2026 Months
+            </button>
+            <button type="button" id="curr-seed-nov-dec-btn" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition">
+              ⚡ Seed Nov–Dec 2026 Weeks
+            </button>
+            <button type="button" id="curr-seed-2027-btn" class="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold rounded-xl transition">
+              ⚡ Seed 2027 (Months + Sundays)
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="curr-subtab bg-slate-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold" data-curr-subtab="monthly">
+            📅 Monthly Themes
+          </button>
+          <button type="button" class="curr-subtab bg-slate-100 text-slate-700 hover:bg-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold" data-curr-subtab="weekly">
+            🗓️ Weekly Themes Guideline
+          </button>
+        </div>
+
+        <div id="curr-subpanel-monthly" class="curr-subpanel grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+          <form id="form-curr-monthly" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2.5 h-fit">
+            <div class="flex items-center justify-between">
+              <h3 id="curr-form-title" class="font-bold text-sm text-slate-900">➕ Add / Edit Monthly Theme (Preacher Guideline)</h3>
+              <button type="button" id="curr-reset-btn" class="text-[11px] font-semibold text-slate-500 hover:text-slate-800">Reset</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="font-semibold text-slate-600">Month Key (YYYY-MM) *</label>
+                <input type="text" id="curr-month-key" required placeholder="2027-01" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5 font-mono" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600">Month Name</label>
+                <input type="text" id="curr-month-name" placeholder="January" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+              </div>
+            </div>
+
+            <div>
+              <label class="font-semibold text-slate-600">Phase / Series</label>
+              <input type="text" id="curr-phase" placeholder="FASE 1: SEE (Jan–Apr 2027)" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-0.5" />
+            </div>
+
+            <div>
+              <label class="font-semibold text-slate-600">Monthly Theme Title *</label>
+              <input type="text" id="curr-title" required placeholder="GOD SEES OUR CRY" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-0.5 font-semibold" />
+            </div>
+
+            <div>
+              <label class="font-semibold text-slate-600">Subtitle / Focus</label>
+              <input type="text" id="curr-subtitle" placeholder="Monthly focus / subtitle" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-0.5" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="font-semibold text-slate-600">Passages</label>
+                <input type="text" id="curr-passages" placeholder="Exodus 1–3" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600">Scripture</label>
+                <input type="text" id="curr-scripture" placeholder="Exodus 1–3" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+              </div>
+            </div>
+
+            <div>
+              <label class="font-semibold text-slate-600">Synopsis</label>
+              <textarea id="curr-synopsis" rows="3" placeholder="Monthly theme synopsis..." class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-0.5"></textarea>
+            </div>
+
+            <div>
+              <label class="font-semibold text-slate-600">Preacher Sermon Guideline</label>
+              <textarea id="curr-preacher-guide" rows="2" placeholder="Sermon preparation notes for preachers..." class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-0.5"></textarea>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="font-semibold text-slate-600">Topic / Pillar</label>
+                <input type="text" id="curr-topic" placeholder="Compassionate Awareness" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600">Keyword</label>
+                <input type="text" id="curr-keyword" placeholder="Planning, Reflection" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+              </div>
+            </div>
+
+            <div>
+              <label class="font-semibold text-slate-600">Notable Events</label>
+              <input type="text" id="curr-events" placeholder="Christmas, End of Year" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-0.5" />
+            </div>
+
+            <div class="pt-1 flex items-center justify-between gap-2">
+              <span id="curr-status" class="text-[11px] font-semibold text-emerald-700"></span>
+              <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg">
+                💾 Save Theme
+              </button>
+            </div>
+          </form>
+
+          <div class="lg:col-span-2 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-700">Monthly Themes List</span>
+              <select id="curr-year-filter" class="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800">
+                <option value="ALL">All Years (2026 & 2027)</option>
+                <option value="2026">2026 (Align in Promise)</option>
+                <option value="2027">2027 (Align in Purpose)</option>
+              </select>
+            </div>
+            <div id="curr-monthly-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+          </div>
+        </div>
+
+        <div id="curr-subpanel-weekly" class="curr-subpanel hidden grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+          <form id="form-curr-weekly" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2.5 h-fit">
+            <div class="flex items-center justify-between">
+              <h3 id="curr-weekly-form-title" class="font-bold text-sm text-slate-900">➕ Add / Edit Weekly Theme Guideline</h3>
+              <button type="button" id="curr-weekly-reset-btn" class="text-[11px] font-semibold text-slate-500 hover:text-slate-800">Reset</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="font-semibold text-slate-600">Sunday Date (YYYY-MM-DD) *</label>
+                <input type="date" id="wk-guide-date" required class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5 font-mono" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600">Month Key (YYYY-MM)</label>
+                <input type="text" id="wk-guide-month" placeholder="2026-11" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5 font-mono" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="font-semibold text-slate-600">Week Label</label>
+                <input type="text" id="wk-guide-label" placeholder="WEEK 1: 1 NOVEMBER 2026" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600">Speaker Guideline</label>
+                <input type="text" id="wk-guide-speaker" placeholder="Tedy Sutedja" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+              </div>
+            </div>
+
+            <div>
+              <label class="font-semibold text-slate-600">Weekly Theme Title *</label>
+              <input type="text" id="wk-guide-title" required placeholder="Weekly sermon theme title" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-0.5 font-semibold" />
+            </div>
+
+            <div>
+              <label class="font-semibold text-slate-600">Monthly Focus</label>
+              <input type="text" id="wk-guide-monthly-focus" placeholder="Monthly focus" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-0.5" />
+            </div>
+
+            <div>
+              <label class="font-semibold text-slate-600">Flow Position</label>
+              <input type="text" id="wk-guide-flow" placeholder="OPENING / FOUNDATION – ..." class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-0.5" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="font-semibold text-slate-600">Scripture Reading</label>
+                <input type="text" id="wk-guide-reading" placeholder="Exodus 1:1–14" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600">Key Verse</label>
+                <input type="text" id="wk-guide-verse" placeholder="Genesis 41:16..." class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+              </div>
+            </div>
+
+            <div>
+              <label class="font-semibold text-slate-600">Connection to Monthly Theme</label>
+              <textarea id="wk-guide-connection" rows="2" placeholder="Connection to monthly theme..." class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-0.5"></textarea>
+            </div>
+
+            <div>
+              <label class="font-semibold text-slate-600">Winning Point (Sermon Guideline)</label>
+              <textarea id="wk-guide-winning" rows="4" placeholder="Core sermon takeaway for preachers..." class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-0.5"></textarea>
+            </div>
+
+            <div class="pt-1 flex items-center justify-between gap-2">
+              <span id="curr-weekly-status" class="text-[11px] font-semibold text-emerald-700"></span>
+              <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg">
+                💾 Save Weekly Guideline
+              </button>
+            </div>
+          </form>
+
+          <div class="lg:col-span-2 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-700">Weekly Themes List (Preacher Guidelines)</span>
+              <select id="curr-weekly-month-filter" class="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800">
+                <option value="ALL">All Months (Nov 2026 – Jan 2027)</option>
+                <option value="2026-11">November 2026 (5 Weeks)</option>
+                <option value="2026-12">December 2026 (4 Weeks)</option>
+                <option value="2027-01">January 2027 (5 Weeks)</option>
+              </select>
+            </div>
+            <div id="curr-weekly-list" class="space-y-3"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: MEDIA & SERVICES (WEBSITE & NEWSLETTER PUBLICATION) -->
+      <section id="panel-archives" class="tab-panel hidden space-y-4">
+        <div class="bg-gradient-to-r from-slate-900 to-slate-800 text-white p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">MEDIA & SERVICES • WEBSITE & NEWSLETTER</span>
+            <h2 class="text-lg font-bold">Media, Monthly Compass, Annual Anchor & Sunday Archive</h2>
+            <p class="text-xs text-slate-300">Manage service archives (<code class="font-mono text-amber-300">sunday_services</code>), The Editor's Insight, The Monthly Compass & The Annual Anchor</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="archive-subtab bg-slate-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold" data-archive-subtab="sunday-archive">
+            🎬 Sunday Service Archive
+          </button>
+          <button type="button" class="archive-subtab bg-slate-100 text-slate-700 hover:bg-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold" data-archive-subtab="monthly-compass">
+            🧭 The Monthly Compass
+          </button>
+          <button type="button" class="archive-subtab bg-slate-100 text-slate-700 hover:bg-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold" data-archive-subtab="annual-anchor">
+            ⚓ The Annual Anchor
+          </button>
+        </div>
+
+        <!-- SUBPANEL 1: SUNDAY SERVICE ARCHIVE -->
+        <div id="archive-subpanel-sunday-archive" class="archive-subpanel space-y-5 text-xs">
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-bold text-sm text-slate-900">📋 Sunday Service Archive Inquiry</h3>
+                <p class="text-[11px] text-slate-500">Search, filter, edit, or delete Sunday Service archive records.</p>
+              </div>
+              <span id="sa-tab-count" class="text-xs font-semibold text-slate-500"></span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                type="text"
+                id="sa-tab-search"
+                placeholder="Search date, sermon title, preacher, link..."
+                class="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+              />
+              <select id="sa-tab-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white">
+                <option value="ALL">All Status</option>
+                <option value="PUBLISHED">Published Only</option>
+                <option value="DRAFT">Draft Only</option>
+              </select>
+            </div>
+
+            <div id="sa-tab-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1"></div>
+          </div>
+
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 id="sa-tab-form-title" class="font-bold text-sm text-slate-900">➕ Add Sunday Service Archive</h3>
+                <p class="text-[11px] text-slate-500">Add a new archive entry or click <strong>Edit</strong> on the list above.</p>
+              </div>
+              <button type="button" id="sa-tab-reset" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs">
+                New Entry
+              </button>
+            </div>
+
+            <form id="sa-tab-form" class="space-y-3">
+              <input type="hidden" id="sa-tab-edit-id" value="" />
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="font-semibold text-slate-700">Service Date *</label>
+                  <input type="date" id="sa-tab-date" required class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" />
+                </div>
+                <div>
+                  <label class="font-semibold text-slate-700">Sermon Title *</label>
+                  <input type="text" id="sa-tab-title" required placeholder="Sermon title" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1 font-semibold" />
+                </div>
+                <div>
+                  <label class="font-semibold text-slate-700">Preacher / Speaker *</label>
+                  <input type="text" id="sa-tab-speaker" required placeholder="Preacher / speaker name" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="font-semibold text-slate-700">YouTube Link</label>
+                  <input type="url" id="sa-tab-youtube" placeholder="https://www.youtube.com/..." class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" />
+                </div>
+                <div>
+                  <label class="font-semibold text-slate-700">Post Link</label>
+                  <input type="url" id="sa-tab-post" placeholder="https://ifgfpalmy.org/..." class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" />
+                </div>
+                <div>
+                  <label class="font-semibold text-slate-700">Poster Image Link *</label>
+                  <input type="url" id="sa-tab-poster" required placeholder="https://ifgfpalmy.org/wp-content/uploads/..." class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" />
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" id="sa-tab-published" checked class="rounded border-slate-300" />
+                  <span class="font-semibold text-slate-700">Published</span>
+                </label>
+
+                <div class="flex items-center gap-3">
+                  <span id="sa-tab-status" class="text-xs font-semibold text-emerald-700"></span>
+                  <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg">
+                    💾 Save Archive
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- SUBPANEL 2: THE MONTHLY COMPASS -->
+        <div id="archive-subpanel-monthly-compass" class="archive-subpanel hidden space-y-4 text-xs">
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-3">
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Select Month (YYYY-MM)</label>
+                <select id="mc-month-select" class="px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900"></select>
+              </div>
+              <div>
+                <span class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Database Status</span>
+                <span id="mc-db-badge" class="inline-block px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">Checking...</span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="mc-sync-roster-btn" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl transition">
+                🎤 Sync Speakers from Roster
+              </button>
+              <button type="button" id="mc-regenerate-btn" class="px-3.5 py-2 bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold rounded-xl transition">
+                ⚡ Regenerate Draft
+              </button>
+              <button type="button" id="mc-publish-btn" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition">
+                💾 Save & Publish
+              </button>
+            </div>
+          </div>
+
+          <p id="mc-status-msg" class="text-xs font-semibold text-emerald-700 px-1"></p>
+
+          <div id="mc-editor-container" class="hidden space-y-4">
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-bold text-sm text-slate-900">1. Monthly Opening & Publishing Status</h3>
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" id="mc-published-check" checked class="rounded border-slate-300" />
+                  <span class="font-semibold text-slate-700">Published on Website</span>
+                </label>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="font-semibold text-slate-700">Greeting</label>
+                  <input type="text" id="mc-greeting" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" />
+                </div>
+                <div class="sm:col-span-2">
+                  <label class="font-semibold text-slate-700">Monthly Theme Reference</label>
+                  <input type="text" id="mc-theme-ref" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1 font-semibold" />
+                </div>
+              </div>
+
+              <div>
+                <label class="font-semibold text-slate-700">Intro / Monthly Opening</label>
+                <textarea id="mc-intro" rows="4" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1 leading-relaxed"></textarea>
+              </div>
+            </div>
+
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="font-bold text-sm text-slate-900">2. Monthly Pathway (Weekly Themes & Speakers)</h3>
+                  <p class="text-[11px] text-slate-500">Speakers are pulled from Sunday Roster / guidelines and can still be edited directly here.</p>
+                </div>
+              </div>
+              <div id="mc-weeks-editor" class="space-y-3"></div>
+            </div>
+
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+              <h3 class="font-bold text-sm text-slate-900">3. Monthly Reflection & Closing</h3>
+              <div>
+                <label class="font-semibold text-slate-700">Monthly Reflection</label>
+                <textarea id="mc-reflection" rows="5" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1 leading-relaxed"></textarea>
+              </div>
+              <div>
+                <label class="font-semibold text-slate-700">Closing</label>
+                <input type="text" id="mc-closing" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUBPANEL 3: THE ANNUAL ANCHOR -->
+        <div id="archive-subpanel-annual-anchor" class="archive-subpanel hidden space-y-4 text-xs">
+          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-3">
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Select Year (YYYY)</label>
+                <select id="aa-year-select" class="px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900"></select>
+              </div>
+              <div>
+                <span class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Database Status</span>
+                <span id="aa-db-badge" class="inline-block px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">Checking...</span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="aa-regenerate-btn" class="px-3.5 py-2 bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold rounded-xl transition">
+                ⚡ Regenerate from Curriculum
+              </button>
+              <button type="button" id="aa-publish-btn" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition">
+                💾 Save & Publish
+              </button>
+            </div>
+          </div>
+
+          <p id="aa-status-msg" class="text-xs font-semibold text-emerald-700 px-1"></p>
+
+          <div id="aa-editor-container" class="hidden space-y-4">
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-bold text-sm text-slate-900">1. Annual Title, Prologue & Welcome</h3>
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" id="aa-published-check" checked class="rounded border-slate-300" />
+                  <span class="font-semibold text-slate-700">Published on Website</span>
+                </label>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="font-semibold text-slate-700">Annual Title</label>
+                  <input type="text" id="aa-title" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1 font-bold" />
+                </div>
+                <div>
+                  <label class="font-semibold text-slate-700">Subtitle / Tagline</label>
+                  <input type="text" id="aa-subtitle" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" />
+                </div>
+              </div>
+
+              <div>
+                <label class="font-semibold text-slate-700">Prologue</label>
+                <textarea id="aa-prologue" rows="4" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1 leading-relaxed"></textarea>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="font-semibold text-slate-700">Greeting</label>
+                  <input type="text" id="aa-greeting" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" />
+                </div>
+                <div class="sm:col-span-2">
+                  <label class="font-semibold text-slate-700">Welcome / Year Introduction</label>
+                  <input type="text" id="aa-welcome" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" />
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+              <h3 class="font-bold text-sm text-slate-900">2. 12-Month Pathway (Editable)</h3>
+              <div id="aa-months-editor" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+            </div>
+
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+              <h3 class="font-bold text-sm text-slate-900">3. Annual Reflection & Closing</h3>
+              <div>
+                <label class="font-semibold text-slate-700">Annual Reflection</label>
+                <textarea id="aa-reflection" rows="5" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1 leading-relaxed"></textarea>
+              </div>
+              <div>
+                <label class="font-semibold text-slate-700">Closing</label>
+                <input type="text" id="aa-closing" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: ROLES REFERENCE -->
+      <section id="panel-roles" class="tab-panel hidden space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h2 class="font-bold text-slate-800 text-sm">Ministry Roles Master Table & Order</h2>
+            <p class="text-[11px] text-slate-500">Add roles (Singer 1–3, Lighting, Multi Media, Camera) & configure Sunday Roster display order.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-group-vocal-order" class="bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold px-3 py-2 rounded-xl transition">
+              🎤 Group Worship Leader + Singer 1–3
+            </button>
+            <button id="btn-save-role-order" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition">
+              💾 Save Order
+            </button>
+            <button onclick="document.getElementById('modal-role').classList.remove('hidden')" class="bg-slate-900 text-white text-xs font-semibold px-3.5 py-2 rounded-xl">
+              + Add Role
+            </button>
+          </div>
+        </div>
+
+        <form id="form-quick-role" class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs items-end">
+          <div>
+            <label class="font-semibold text-slate-600">Department</label>
+            <select id="quick-role-dept" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5 bg-white">
+              <option value="praise_worship">Praise & Worship</option>
+              <option value="creative_production">Creative & Production</option>
+              <option value="pulpit_editorial">Pulpit & Editorial</option>
+              <option value="kitchen_catering">Kitchen & Catering</option>
+              <option value="usher_facility">Usher & Facility</option>
+              <option value="icare">iCare</option>
+            </select>
+          </div>
+          <div>
+            <label class="font-semibold text-slate-600">New Role Name *</label>
+            <input type="text" id="quick-role-name" required placeholder="e.g., Singer 2 / Multi Media" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5" />
+          </div>
+          <div>
+            <label class="font-semibold text-slate-600">Min DJ</label>
+            <select id="quick-role-dj" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg mt-0.5 bg-white">
+              <option value="Come">DJ Come</option>
+              <option value="Grow">DJ Grow</option>
+            </select>
+          </div>
+          <label class="flex items-center gap-2 font-medium text-slate-700 py-2">
+            <input type="checkbox" id="quick-role-reimburse" class="rounded" /> Reimburse
+          </label>
+          <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2 px-3 rounded-lg">
+            + Quick Add
+          </button>
+        </form>
+
+        <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                <th class="p-3 w-24">Order</th>
+                <th class="p-3">Role Name</th>
+                <th class="p-3">Department</th>
+                <th class="p-3">Min DJ</th>
+                <th class="p-3">Reimburse</th>
+                <th class="p-3 text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-roles"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB: DEPARTMENTS -->
+      <section id="panel-departments" class="tab-panel hidden space-y-3">
+        <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                <th class="p-3 w-16">#</th>
+                <th class="p-3">Department Name</th>
+                <th class="p-3">Status</th>
+                <th class="p-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-departments"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: EDIT WEEKLY INSIGHT & SERMON -->
+  <div id="modal-weekly" class="hidden fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-3 my-8">
+      <h3 class="font-bold text-lg text-slate-900">Edit Weekly Insight & Sermon Content</h3>
+      <form id="form-weekly" class="space-y-3 text-xs">
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="font-semibold text-slate-600">Service Date</label>
+            <input type="date" id="wk-date" readonly class="w-full px-2.5 py-2 bg-slate-100 border rounded-lg" />
+          </div>
+          <div>
+            <label class="font-semibold text-slate-600">Week Label</label>
+            <input type="text" id="wk-label" class="w-full px-2.5 py-2 border rounded-lg" />
+          </div>
+          <div>
+            <label class="font-semibold text-slate-600">Status</label>
+            <select id="wk-status" class="w-full px-2.5 py-2 border rounded-lg">
+              <option value="Scheduled">Scheduled</option>
+              <option value="Published">Published</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="font-semibold text-slate-600">Weekly Theme Title</label>
+          <input type="text" id="wk-title" required class="w-full px-3 py-2 border rounded-lg font-semibold" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="font-semibold text-slate-600">Key Verse</label>
+            <input type="text" id="wk-verse" class="w-full px-3 py-2 border rounded-lg" />
+          </div>
+          <div>
+            <label class="font-semibold text-slate-600">Scripture Reading</label>
+            <input type="text" id="wk-reading" class="w-full px-3 py-2 border rounded-lg" />
+          </div>
+        </div>
+        <div>
+          <label class="font-semibold text-slate-600">Weekly Focus</label>
+          <input type="text" id="wk-focus" class="w-full px-3 py-2 border rounded-lg" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="font-semibold text-slate-600">Christ Connection</label>
+            <textarea id="wk-christ" rows="2" class="w-full px-3 py-2 border rounded-lg"></textarea>
+          </div>
+          <div>
+            <label class="font-semibold text-slate-600">Mission Application</label>
+            <textarea id="wk-mission" rows="2" class="w-full px-3 py-2 border rounded-lg"></textarea>
+          </div>
+        </div>
+        <div>
+          <label class="font-semibold text-slate-600">Diaspora Lens (NZ Context)</label>
+          <input type="text" id="wk-diaspora" class="w-full px-3 py-2 border rounded-lg" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-600">Sermon Summary</label>
+          <textarea id="wk-summary" rows="3" class="w-full px-3 py-2 border rounded-lg"></textarea>
+        </div>
+        <div>
+          <label class="font-semibold text-slate-600">iCare Discussion Questions</label>
+          <textarea id="wk-icare" rows="3" class="w-full px-3 py-2 border rounded-lg"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t">
+          <button type="button" onclick="document.getElementById('modal-weekly').classList.add('hidden')" class="px-4 py-2 font-semibold text-slate-600">Cancel</button>
+          <button type="submit" class="px-4 py-2 font-semibold bg-slate-900 text-white rounded-lg">Save Insight</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: DISCIPLE -->
+  <div id="modal-disciple" class="hidden fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4">
+      <h3 id="modal-disciple-title" class="font-bold text-lg text-slate-900">Add New Disciple</h3>
+      <form id="form-disciple" class="space-y-3 text-sm">
+        <input type="hidden" id="disciple-id" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name *</label>
+          <input type="text" id="disciple-name" required class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Email (for Login)</label>
+            <input type="email" id="disciple-email" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">WhatsApp / Phone</label>
+            <input type="text" id="disciple-phone" placeholder="6421..." class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Status</label>
+            <select id="disciple-status" class="w-full px-2 py-2 border border-slate-300 rounded-lg text-xs">
+              <option value="Active">Active</option>
+              <option value="Irregular">Irregular</option>
+              <option value="Moved City">Moved City</option>
+              <option value="Transferred Church">Transferred Church</option>
+              <option value="Returned to Indonesia">Returned to Indonesia</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Access Role</label>
+            <select id="disciple-sysrole" class="w-full px-2 py-2 border border-slate-300 rounded-lg text-xs">
+              <option value="member">Member</option>
+              <option value="coordinator">Coordinator</option>
+              <option value="super_admin">Super Admin</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">DJ Radar</label>
+            <select id="disciple-djlight" class="w-full px-2 py-2 border border-slate-300 rounded-lg text-xs">
+              <option value="red">🔴 Not Started</option>
+              <option value="amber">🟠 In Progress</option>
+              <option value="green">🟢 Completed</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          <label class="flex items-center gap-2 text-xs font-medium text-slate-700">
+            <input type="checkbox" id="disciple-baptized" class="rounded" /> Water Baptized
+          </label>
+          <input type="date" id="disciple-baptism-date" class="px-2 py-1 border border-slate-300 rounded text-xs" />
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="document.getElementById('modal-disciple').classList.add('hidden')" class="px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg">Save Disciple</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD ROLE -->
+  <div id="modal-role" class="hidden fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4">
+      <h3 class="font-bold text-lg text-slate-900">Add Ministry Role</h3>
+      <form id="form-role" class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Role Name *</label>
+          <input type="text" id="role-name" required placeholder="e.g., Singer 2 / Multi Media" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Department</label>
+          <select id="role-dept-select" class="w-full px-3 py-2 border border-slate-300 rounded-lg"></select>
+        </div>
+        <div class="flex items-center justify-between">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Min DJ Level</label>
+            <select id="role-dj-level" class="px-3 py-2 border border-slate-300 rounded-lg text-xs">
+              <option value="Come">DJ Come</option>
+              <option value="Grow">DJ Grow</option>
+            </select>
+          </div>
+          <label class="flex items-center gap-2 text-xs font-medium text-slate-700 mt-4">
+            <input type="checkbox" id="role-reimburse" class="rounded" /> Can Reimburse
+          </label>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="document.getElementById('modal-role').classList.add('hidden')" class="px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg">Save Role</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module">
+    const loadingScreen = document.getElementById("screen-loading");
+    const appScreen = document.getElementById("screen-app");
+
+    function showErrorOnLoading(msg) {
+      loadingScreen.innerHTML = `
+        <div class="max-w-sm p-5 bg-slate-800 border border-red-500/40 rounded-xl text-center space-y-3 mx-4">
+          <p class="text-red-400 font-bold text-sm">Startup Error</p>
+          <p class="text-xs text-slate-300 break-words">${msg}</p>
+          <button onclick="location.reload()" class="px-4 py-2 bg-amber-500 text-slate-950 text-xs font-bold rounded-lg">Reload Page</button>
+        </div>
+      `;
+    }
+
+    const bootTimer = setTimeout(() => {
+      if (!loadingScreen.classList.contains("hidden")) {
+        showErrorOnLoading("Connection or script timeout. Please check all JS modules.");
+      }
+    }, 15000);
+
+    function reorderArchiveSubtabs() {
+      const archivePanel = document.getElementById("panel-archives");
+      if (!archivePanel) return;
+
+      const subtabs = Array.from(archivePanel.querySelectorAll(".archive-subtab"));
+      if (subtabs.length === 0) return;
+
+      const container = subtabs[0].parentElement;
+      if (!container) return;
+
+      const priorityRank = (btn) => {
+        const key = (btn.dataset.archiveSubtab || "").toLowerCase();
+        const label = (btn.textContent || "").toLowerCase();
+
+        if (key.includes("sunday") || label.includes("sunday service archive")) return 1;
+        if (key.includes("editor") || label.includes("editor's insight") || label.includes("editors insight")) return 2;
+        if (key.includes("monthly") || key.includes("compass") || label.includes("monthly compass")) return 3;
+        if (key.includes("annual") || key.includes("anchor") || label.includes("annual anchor")) return 4;
+        return 99;
+      };
+
+      const sorted = [...subtabs].sort((a, b) => priorityRank(a) - priorityRank(b));
+      sorted.forEach(btn => container.appendChild(btn));
+    }
+
+    try {
+      const { initAuthObserver, loginWithGoogle, sendMagicLink, logoutUser } = await import("./js/auth.js");
+      const { initMasterApp } = await import("./js/ui-master.js");
+      const { initRosterEngine } = await import("./js/ui-roster.js");
+      const { initPublicPortal, initMemberSelfService } = await import("./js/ui-portal.js");
+      const { initCareModule } = await import("./js/ui-care.js");
+      const { initCurriculumTab } = await import("./js/ui-curriculum.js");
+      const { initMediaServicesTab } = await import("./js/service-archives-tab.js");
+      const { initMediaPublicationsTab } = await import("./js/media-publications-tab.js");
+
+      function syncActiveArchiveSubpanel(preferredSubtab = null) {
+        reorderArchiveSubtabs();
+
+        const activeSubtab =
+          preferredSubtab ||
+          document.querySelector(".archive-subtab.bg-slate-900")?.dataset.archiveSubtab ||
+          "sunday-archive";
+
+        document.querySelectorAll(".archive-subtab").forEach(btn => {
+          const isCurrent = btn.dataset.archiveSubtab === activeSubtab;
+          btn.classList.toggle("bg-slate-900", isCurrent);
+          btn.classList.toggle("text-white", isCurrent);
+          btn.classList.toggle("bg-slate-100", !isCurrent);
+          btn.classList.toggle("text-slate-700", !isCurrent);
+        });
+
+        document.querySelectorAll(".archive-subpanel").forEach(panel => {
+          const isTarget = panel.id === `archive-subpanel-${activeSubtab}`;
+          panel.classList.toggle("hidden", !isTarget);
+          panel.style.display = isTarget ? "block" : "none";
+        });
+      }
+
+      function activateTab(tabName) {
+        document.querySelectorAll(".tab-btn").forEach(b => {
+          b.classList.toggle("active", b.dataset.tab === tabName);
+        });
+        document.querySelectorAll(".tab-panel").forEach(p => {
+          const isTarget = p.id === `panel-${tabName}`;
+          p.classList.toggle("hidden", !isTarget);
+          p.style.display = isTarget ? "block" : "none";
+        });
+        if (tabName === "archives") {
+          syncActiveArchiveSubpanel();
+        }
+      }
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activateTab(btn.dataset.tab);
+        });
+      });
+
+      document.querySelectorAll(".archive-subtab").forEach(btn => {
+        btn.addEventListener("click", () => {
+          syncActiveArchiveSubpanel(btn.dataset.archiveSubtab);
+        });
+      });
+
+      document.getElementById("btn-google-login").addEventListener("click", loginWithGoogle);
+      document.getElementById("btn-logout").addEventListener("click", logoutUser);
+
+      document.getElementById("form-magic-link").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const email = document.getElementById("magic-email").value.trim();
+        const statusEl = document.getElementById("magic-status");
+        const res = await sendMagicLink(email);
+        statusEl.classList.remove("hidden");
+        statusEl.textContent = res.success
+          ? "Sign-in link sent! Check your email inbox."
+          : "Error: " + res.message;
+      });
+
+      await initPublicPortal().catch(err => console.warn("initPublicPortal error:", err));
+      try {
+        initMediaServicesTab();
+        initMediaPublicationsTab();
+      } catch (err) {
+        console.warn("initMediaServicesTab / initMediaPublicationsTab error:", err);
+      }
+      reorderArchiveSubtabs();
+
+      initAuthObserver(
+        async (profile) => {
+          clearTimeout(bootTimer);
+          loadingScreen.classList.add("hidden");
+          document.getElementById("modal-login").classList.add("hidden");
+          appScreen.classList.remove("hidden");
+
+          document.getElementById("btn-open-login").classList.add("hidden");
+          document.getElementById("header-user-info").classList.remove("hidden");
+          document.getElementById("nav-my-portal").classList.remove("hidden");
+          document.getElementById("user-name-badge").textContent = profile.displayName;
+          document.getElementById("user-role-badge").textContent = profile.accessLevel.toUpperCase();
+
+          const isAdminOrCoord = profile.accessLevel === "super_admin" || profile.accessLevel === "coordinator";
+          const isDeptLead =
+            profile.accessLevel === "department_lead" ||
+            (Array.isArray(profile.ledDepartments) && profile.ledDepartments.length > 0);
+
+          document.querySelectorAll(".admin-only-tab").forEach(el => {
+            el.classList.toggle("hidden", !isAdminOrCoord);
+          });
+          document.querySelectorAll(".roster-lead-tab").forEach(el => {
+            el.classList.toggle("hidden", !(isAdminOrCoord || isDeptLead));
+          });
+
+          await initMemberSelfService(profile).catch(err => console.warn("initMemberSelfService error:", err));
+
+          if (isAdminOrCoord) {
+            await Promise.allSettled([
+              initMasterApp(profile),
+              initCurriculumTab(),
+              initRosterEngine(profile),
+              initCareModule()
+            ]);
+          } else if (isDeptLead) {
+            await initRosterEngine(profile).catch(err => console.warn("initRosterEngine error:", err));
+          }
+          reorderArchiveSubtabs();
+        },
+        () => {
+          clearTimeout(bootTimer);
+          loadingScreen.classList.add("hidden");
+          appScreen.classList.remove("hidden");
+
+          document.getElementById("btn-open-login").classList.remove("hidden");
+          document.getElementById("header-user-info").classList.add("hidden");
+          document.getElementById("nav-my-portal").classList.add("hidden");
+          document.querySelectorAll(".admin-only-tab").forEach(el => el.classList.add("hidden"));
+          document.querySelectorAll(".roster-lead-tab").forEach(el => el.classList.add("hidden"));
+        }
+      );
+    } catch (err) {
+      clearTimeout(bootTimer);
+      showErrorOnLoading(err.message || "Failed to load JS modules.");
+    }
+  </script>
 </body>
 </html>
