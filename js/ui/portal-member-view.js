@@ -232,6 +232,21 @@ export function renderMyDjClassesSection({ discipleDoc, djOfferings, allDjEnroll
   });
 }
 
+function hideDuplicateTopProfileButton(panel, bar) {
+  panel.querySelectorAll("button, a").forEach(el => {
+    if (bar.contains(el) || el.hasAttribute("data-my-subtab")) return;
+    const label = String(el.textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (label === "my profile & duties") {
+      const cardWrapper = el.closest("div.bg-white.p-3, div.bg-white.p-2\\.5, div.bg-white.p-4");
+      if (cardWrapper && !cardWrapper.contains(bar) && cardWrapper.querySelectorAll("button, a").length === 1) {
+        cardWrapper.remove();
+      } else {
+        el.remove();
+      }
+    }
+  });
+}
+
 export function renderMyPortalSubtabs({ churchProfile, isManager, activeSubtab = "profile" }) {
   const panel = document.getElementById("panel-myportal");
   if (!panel) return;
@@ -245,6 +260,8 @@ export function renderMyPortalSubtabs({ churchProfile, isManager, activeSubtab =
     bar.className = "flex flex-wrap items-center gap-2 bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm mb-4";
     selfBody.parentNode.insertBefore(bar, selfBody);
   }
+
+  hideDuplicateTopProfileButton(panel, bar);
 
   let subPanel = document.getElementById("my-subpanel-church-info");
   if (!subPanel) {
