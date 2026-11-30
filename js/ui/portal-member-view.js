@@ -1,12 +1,12 @@
 /**
  * Nama Script: js/ui/portal-member-view.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ../utils/format-helpers.js, ./db-portal.js, ./db-roster.js, dan ./db-dj-class.js
+ * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ../utils/format-helpers.js, ../db-portal.js, ../db-roster.js, dan ../db-dj-class.js
  * Tujuan Script: Merender dan menangani aksi Member Self-Service (tugas pelayanan, tanggal halangan, profil, progres DJ, dan kontrol admin/dept) dengan format dd/mm/yyyy.
  */
 
 import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
-import { respondToAssignment, updateMyContactProfile } from "./db-portal.js";
-import { addUnavailability, deleteUnavailability } from "./db-roster.js";
+import { respondToAssignment, updateMyContactProfile } from "../db-portal.js";
+import { addUnavailability, deleteUnavailability } from "../db-roster.js";
 import {
   DJ_LEVEL_ORDER,
   normalizeDjKey,
@@ -18,7 +18,7 @@ import {
   getHighestCompletedDjLevel,
   validateDjEnrollmentEligibility,
   registerDiscipleToDjClass
-} from "./db-dj-class.js";
+} from "../db-dj-class.js";
 
 function formatDateRangeLabel(start, end) {
   const sLabel = start ? formatDateAuckland(start, start) : "-";
