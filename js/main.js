@@ -5,7 +5,7 @@ Tujuan Script: Mengorkestrasi siklus hidup aplikasi MyIFGFPalmy, autentikasi, na
 */
 
 import { auth, db } from "./config/firebase-config.js";
-import { observeAuthState, signInWithGoogle, signOutUser } from "./services/auth-service.js";
+import * as authService from "./services/auth-service.js";
 import { fetchPortalContentBundle } from "./services/content-service.js";
 import { renderContentView } from "./ui/content-view.js";
 import { sanitizeText } from "./utils/format-utils.js";
@@ -78,7 +78,9 @@ function renderSessionBar() {
       </div>
     `;
     document.getElementById("btn-sign-out")?.addEventListener("click", async () => {
-      await signOutUser();
+      if (typeof authService.signOutUser === "function") {
+        await authService.signOutUser();
+      }
     });
     return;
   }
@@ -91,7 +93,9 @@ function renderSessionBar() {
   `;
   document.getElementById("btn-google-signin")?.addEventListener("click", async () => {
     try {
-      await signInWithGoogle();
+      if (typeof authService.signInWithGoogle === "function") {
+        await authService.signInWithGoogle();
+      }
     } catch (error) {
       console.error(`${MODULE_TAG} Google sign-in failed:`, error);
     }
@@ -128,18 +132,23 @@ async function loadPortalContent() {
   }
 }
 
+function attachAuthObserver() {
+  if (typeof authService.observeAuthState === "function") {
+    authService.observeAuthState(async (payload = {}) => {
+      appState.user = payload.user || null;
+      appState.profile = payload.profile || null;
+      renderSessionBar();
+      await loadPortalContent();
+    });
+  }
+}
+
 async function initApp() {
   bindTabNavigation();
   renderSessionBar();
   renderActiveView();
   await loadPortalContent();
-
-  observeAuthState(async ({ user, profile }) => {
-    appState.user = user || null;
-    appState.profile = profile || null;
-    renderSessionBar();
-    await loadPortalContent();
-  });
+  attachAuthObserver();
 }
 
 if (document.readyState === "loading") {
