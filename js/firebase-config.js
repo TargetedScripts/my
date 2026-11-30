@@ -1,21 +1,44 @@
-// js/firebase-config.js
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+/**
+ * Nama Script: js/firebase-config.js
+ * File Terkoneksi / Dipakai: Diimpor oleh js/auth.js, js/services/*, dan modul Firestore lainnya
+ * Tujuan Script: Satu-satunya titik inisialisasi Firebase App, Auth, dan Firestore untuk project myifgfpalmy (Pacific/Auckland).
+ */
+
+import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const firebaseConfig = {
-  apiKey: "AIzaSyDw5SzfnC2aE7e3cvFjbPT4OtxE_-Pw_Fs",
+export const APP_TIMEZONE = "Pacific/Auckland";
+export const APP_CURRENCY = "NZD";
+
+// Ganti nilai placeholder di bawah ini dengan konfigurasi Web App Firebase project "myifgfpalmy"
+const FIREBASE_CONFIG = {
+  apiKey: "REPLACE_WITH_MYIFGFPALMY_API_KEY",
   authDomain: "myifgfpalmy.firebaseapp.com",
   projectId: "myifgfpalmy",
   storageBucket: "myifgfpalmy.firebasestorage.app",
-  messagingSenderId: "848090209235",
-  appId: "1:848090209235:web:9fd2266a9f08a9e13d6d26",
-  measurementId: "G-JK9DNP3KXD"
+  messagingSenderId: "REPLACE_WITH_SENDER_ID",
+  appId: "REPLACE_WITH_APP_ID"
 };
 
-const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-export const db = getFirestore(app);
+export const isFirebaseConfigured = Boolean(
+  FIREBASE_CONFIG.apiKey &&
+  !FIREBASE_CONFIG.apiKey.startsWith("REPLACE_WITH_") &&
+  FIREBASE_CONFIG.projectId === "myifgfpalmy"
+);
 
-// Timezone lock wajib (Pacific/Auckland)
-export const CHURCH_TIMEZONE = "Pacific/Auckland";
+function getOrCreateFirebaseApp() {
+  try {
+    if (getApps().length > 0) {
+      return getApp();
+    }
+    return initializeApp(FIREBASE_CONFIG);
+  } catch (err) {
+    console.error("[firebase-config] Failed to initialize Firebase app:", err);
+    return getApps()[0] || null;
+  }
+}
+
+export const firebaseApp = getOrCreateFirebaseApp();
+export const auth = getAuth(firebaseApp);
+export const db = getFirestore(firebaseApp);
