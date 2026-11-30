@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/main.js
- * File Terkoneksi / Dipakai: index.html, js/ui/header-nav.js, js/ui/portal-sections.js, js/ui/public-portal-fallback.js, js/ui/public-portal-view.js, js/auth.js
- * Tujuan Script: Entry point utama MyIFGFPalmy di bawah 200 baris aktif dengan navigasi 3 tab inti (Church Portal, My Portal, Sign In).
+ * File Terkoneksi / Dipakai: index.html, js/ui/header-nav.js, js/ui/portal-sections.js, js/ui/public-portal-fallback.js, js/ui-portal.js, js/auth.js
+ * Tujuan Script: Entry point utama MyIFGFPalmy (< 200 baris aktif) yang menginisialisasi portal publik terhubung Firestore serta menampilkan error fallback jika gagal.
  */
 
 import { renderFallbackChurchPortal } from "./ui/public-portal-fallback.js";
@@ -60,7 +60,22 @@ function getEls() {
   };
 }
 
-async function bindAuthFlow(els, bootTimer) {
+async function loadPortalFeed(portalMod, initMemberFn) {
+  try {
+    // Prioritaskan initPublicPortal dari ui-portal.js agar data Firestore tampil sesuai struktur asli
+    if (typeof portalMod?.initPublicPortal === "function") {
+      await portalMod.initPublicPortal();
+    }
+    if (initMemberFn && portalMod?.initMemberSelfService) {
+      await portalMod.initMemberSelfService(initMemberFn);
+    }
+  } catch (err) {
+    console.error("[main] Failed to initialize portal feed:", err);
+    renderFallbackChurchPortal(`Error: ${err?.message || "Failed to load Church Portal data."}`);
+  }
+}
+
+async function bindAuthFlow(els, portalMod, bootTimer) {
   try {
     const authMod = await import("./auth.js");
     els.btnGoogleLogin?.addEventListener("click", () => authMod.loginWithGoogle?.());
@@ -77,7 +92,7 @@ async function bindAuthFlow(els, bootTimer) {
     });
 
     authMod.observeAuthState?.(
-      (profile) => {
+      async (profile) => {
         window.clearTimeout(bootTimer);
         els.modalLogin?.classList.add("hidden");
         els.btnOpenLogin?.classList.add("hidden");
@@ -87,19 +102,22 @@ async function bindAuthFlow(els, bootTimer) {
         if (els.userName) els.userName.textContent = profile?.displayName || profile?.email || "Member";
         if (els.userRole) els.userRole.textContent = role;
         enforceThreeTabHeader();
+        await loadPortalFeed(portalMod, profile);
       },
-      () => {
+      async () => {
         window.clearTimeout(bootTimer);
         els.btnOpenLogin?.classList.remove("hidden");
         els.headerUser?.classList.add("hidden");
         els.navMyPortal?.classList.add("hidden");
         switchPrimaryTab("public");
         enforceThreeTabHeader();
+        await loadPortalFeed(portalMod, null);
       }
     );
   } catch (err) {
     window.clearTimeout(bootTimer);
-    console.warn("[main] auth module not yet ready:", err);
+    console.error("[main] Failed to bind auth module:", err);
+    renderFallbackChurchPortal(`Error: ${err?.message || "Authentication module failed to load."}`);
   }
 }
 
@@ -107,11 +125,18 @@ async function initApp() {
   if (isBootstrapped) return;
   isBootstrapped = true;
 
+  let portalMod = null;
   try {
-    const portalMod = await import("./ui/portal-sections.js");
-    portalMod.mountPortalSections?.("portal-panels-mount");
+    const sectionsMod = await import("./ui/portal-sections.js");
+    sectionsMod.mountPortalSections?.("portal-panels-mount");
   } catch (err) {
-    console.warn("[main] portal-sections module not yet available:", err);
+    console.warn("[main] portal-sections module not available:", err);
+  }
+
+  try {
+    portalMod = await import("./ui-portal.js");
+  } catch (err) {
+    console.warn("[main] ui-portal module failed to load:", err);
   }
 
   ensureLoginModalMounted();
@@ -121,14 +146,7 @@ async function initApp() {
 
   bindThreeTabNavigation();
   switchPrimaryTab("public");
-  renderFallbackChurchPortal();
-
-  try {
-    const publicView = await import("./ui/public-portal-view.js");
-    await publicView.renderPublicPortal?.();
-  } catch (err) {
-    console.warn("[main] public-portal-view fallback active:", err);
-  }
+  await loadPortalFeed(portalMod, null);
 
   els.btnOpenLogin?.addEventListener("click", () => els.modalLogin?.classList.remove("hidden"));
   els.btnCloseLogin?.addEventListener("click", () => els.modalLogin?.classList.add("hidden"));
@@ -138,7 +156,7 @@ async function initApp() {
     els.app?.classList.remove("hidden");
   }, BOOT_TIMEOUT_MS);
 
-  await bindAuthFlow(els, bootTimer);
+  await bindAuthFlow(els, portalMod, bootTimer);
 }
 
 initApp();
