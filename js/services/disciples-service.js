@@ -1,14 +1,12 @@
 // Nama Script: js/services/disciples-service.js
-// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js dan js/utils/format-utils.js; dipanggil oleh js/main.js atau modul layanan/UI.
-// Tujuan Script: Menangani kueri dan pembaruan data koleksi disciples di Firestore secara aman tanpa manipulasi DOM, dengan format tanggal dd/mm/yyyy dan mata uang NZD.
+// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js dan js/utils/format-utils.js; dipanggil oleh js/main.js.
+// Tujuan Script: Menangani kueri dan pembaruan data koleksi disciples di Firestore secara aman tanpa manipulasi DOM, mendukung skema field name maupun fullName.
 
 import {
   collection,
   doc,
   getDoc,
   getDocs,
-  orderBy,
-  query,
   serverTimestamp,
   setDoc,
   updateDoc
@@ -25,12 +23,8 @@ const MODULE_TAG = "[disciples-service]";
 const COLLECTION_NAME = "disciples";
 
 function ensureAuthenticated() {
-  if (!db) {
-    console.error(`${MODULE_TAG} Firestore database instance is not available.`);
-    return { ok: false, message: "Database service is unavailable." };
-  }
+  if (!db) return { ok: false, message: "Database service is unavailable." };
   if (!auth || !auth.currentUser) {
-    console.warn(`${MODULE_TAG} Blocked Firestore access because user is not signed in.`);
     return { ok: false, message: "Please sign in first to access disciples records." };
   }
   return { ok: true };
@@ -42,16 +36,17 @@ function normalizeDiscipleRecord(docId, raw = {}) {
       ? raw.joinedDate.trim()
       : getAucklandIsoDate(raw.createdAt || new Date());
   const numericPledge = typeof raw.pledgeAmount === "number" ? raw.pledgeAmount : 0;
+  const resolvedName = raw.fullName || raw.name || raw.displayName || "Unnamed Member";
 
   return {
     id: docId,
     uid: sanitizeText(raw.uid || ""),
-    fullName: sanitizeText(raw.fullName || raw.name || "Unnamed Member"),
+    fullName: sanitizeText(resolvedName),
     email: sanitizeText(raw.email || "").toLowerCase(),
-    phone: sanitizeText(raw.phone || ""),
+    phone: sanitizeText(raw.phone || raw.phoneNumber || raw.mobile || ""),
     role: sanitizeText(raw.role || "member").toLowerCase(),
-    departments: Array.isArray(raw.departments) ? raw.departments : [],
-    interests: sanitizeText(raw.interests || ""),
+    departments: Array.isArray(raw.departments) ? raw.departments : raw.department ? [raw.department] : [],
+    interests: sanitizeText(raw.interests || raw.ministryInterests || ""),
     joinedIsoDate: isoDate,
     joinedDateDisplay: formatDateAuckland(isoDate),
     pledgeAmount: numericPledge,
@@ -62,14 +57,13 @@ function normalizeDiscipleRecord(docId, raw = {}) {
 
 export async function fetchDisciplesList() {
   const guard = ensureAuthenticated();
-  if (!guard.ok) {
-    return { ok: false, items: [], error: guard.message };
-  }
+  if (!guard.ok) return { ok: false, items: [], error: guard.message };
 
   try {
-    const q = query(collection(db, COLLECTION_NAME), orderBy("fullName", "asc"));
-    const snapshot = await getDocs(q);
-    const items = snapshot.docs.map((snap) => normalizeDiscipleRecord(snap.id, snap.data()));
+    const snapshot = await getDocs(collection(db, COLLECTION_NAME));
+    const items = snapshot.docs
+      .map((snap) => normalizeDiscipleRecord(snap.id, snap.data()))
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
     return { ok: true, items, error: null };
   } catch (error) {
     console.error(`${MODULE_TAG} Failed to fetch disciples list:`, error);
@@ -79,53 +73,45 @@ export async function fetchDisciplesList() {
 
 export async function resolveDiscipleForCurrentUser() {
   const guard = ensureAuthenticated();
-  if (!guard.ok) {
-    return { ok: false, record: null, error: guard.message };
-  }
+  if (!guard.ok) return { ok: false, record: null, error: guard.message };
 
   const currentUser = auth.currentUser;
   try {
-    const directRef = doc(db, COLLECTION_NAME, currentUser.uid);
-    const directSnap = await getDoc(directRef);
+    const directSnap = await getDoc(doc(db, COLLECTION_NAME, currentUser.uid));
     if (directSnap.exists()) {
       return { ok: true, record: normalizeDiscipleRecord(directSnap.id, directSnap.data()), error: null };
     }
 
     const allResult = await fetchDisciplesList();
-    if (!allResult.ok) {
-      return { ok: false, record: null, error: allResult.error };
-    }
+    if (!allResult.ok) return { ok: false, record: null, error: allResult.error };
 
-    const emailMatch = (currentUser.email || "").toLowerCase();
+    const emailMatch = (currentUser.email || "").trim().toLowerCase();
     const matched = allResult.items.find(
       (item) => item.uid === currentUser.uid || (emailMatch && item.email === emailMatch)
     );
     return { ok: true, record: matched || null, error: null };
   } catch (error) {
-    console.error(`${MODULE_TAG} Failed to resolve disciple for user "${currentUser.uid}":`, error);
+    console.error(`${MODULE_TAG} Failed to resolve disciple:`, error);
     return { ok: false, record: null, error: error.message || "Failed to resolve member record." };
   }
 }
 
 export async function saveDiscipleContactAndInterests(docId, payload = {}) {
   const guard = ensureAuthenticated();
-  if (!guard.ok) {
-    return { ok: false, error: guard.message };
-  }
-  if (!sanitizeText(docId)) {
-    console.warn(`${MODULE_TAG} Missing document ID for disciple update.`);
-    return { ok: false, error: "Invalid member record ID." };
-  }
+  if (!guard.ok) return { ok: false, error: guard.message };
+  if (!sanitizeText(docId)) return { ok: false, error: "Invalid member record ID." };
 
   try {
-    const targetRef = doc(db, COLLECTION_NAME, docId);
-    const updatePayload = {
-      phone: sanitizeText(payload.phone || ""),
-      interests: sanitizeText(payload.interests || ""),
-      updatedAt: serverTimestamp(),
-      updatedBy: auth.currentUser.uid
-    };
-    await setDoc(targetRef, updatePayload, { merge: true });
+    await setDoc(
+      doc(db, COLLECTION_NAME, docId),
+      {
+        phone: sanitizeText(payload.phone || ""),
+        interests: sanitizeText(payload.interests || ""),
+        updatedAt: serverTimestamp(),
+        updatedBy: auth.currentUser.uid
+      },
+      { merge: true }
+    );
     return { ok: true, error: null };
   } catch (error) {
     console.error(`${MODULE_TAG} Failed to update disciple "${docId}":`, error);
@@ -133,20 +119,13 @@ export async function saveDiscipleContactAndInterests(docId, payload = {}) {
   }
 }
 
-// Menerapkan soft-delete (menonaktifkan field active) sesuai aturan Firestore disciples.
 export async function archiveDiscipleRecord(docId) {
   const guard = ensureAuthenticated();
-  if (!guard.ok) {
-    return { ok: false, error: guard.message };
-  }
-  if (!sanitizeText(docId)) {
-    console.warn(`${MODULE_TAG} Missing document ID for soft-archive.`);
-    return { ok: false, error: "Invalid member record ID." };
-  }
+  if (!guard.ok) return { ok: false, error: guard.message };
+  if (!sanitizeText(docId)) return { ok: false, error: "Invalid member record ID." };
 
   try {
-    const targetRef = doc(db, COLLECTION_NAME, docId);
-    await updateDoc(targetRef, {
+    await updateDoc(doc(db, COLLECTION_NAME, docId), {
       active: false,
       archivedAt: serverTimestamp(),
       archivedBy: auth.currentUser.uid
