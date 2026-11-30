@@ -1,14 +1,14 @@
 /**
  * Nama Script: js/main.js
- * File Terkoneksi / Dipakai: index.html, js/ui/portal-sections.js, js/ui/public-portal-fallback.js, js/ui/public-portal-view.js, js/auth.js
- * Tujuan Script: Entry point utama MyIFGFPalmy di bawah 200 baris aktif untuk me-mount panel & modal, merender Church Portal, serta menghubungkan auth.
+ * File Terkoneksi / Dipakai: index.html, js/ui/header-nav.js, js/ui/portal-sections.js, js/ui/public-portal-fallback.js, js/ui/public-portal-view.js, js/auth.js
+ * Tujuan Script: Entry point utama MyIFGFPalmy di bawah 200 baris aktif dengan navigasi 3 tab inti (Church Portal, My Portal, Sign In).
  */
 
 import { renderFallbackChurchPortal } from "./ui/public-portal-fallback.js";
+import { bindThreeTabNavigation, enforceThreeTabHeader, switchPrimaryTab } from "./ui/header-nav.js";
 
 const BOOT_TIMEOUT_MS = 15000;
 let isBootstrapped = false;
-let currentProfile = null;
 
 function ensureLoginModalMounted() {
   if (document.getElementById("modal-login")) return;
@@ -60,26 +60,6 @@ function getEls() {
   };
 }
 
-function switchPrimaryTab(tabName) {
-  const targetTab = tabName || "public";
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tab === targetTab);
-  });
-  document.querySelectorAll(".tab-panel").forEach((panel) => {
-    const isMatch = panel.id === `panel-${targetTab}`;
-    panel.classList.toggle("hidden", !isMatch);
-    panel.style.display = isMatch ? "block" : "none";
-  });
-}
-
-function bindNavigationOnce() {
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    if (btn.dataset.bound === "1") return;
-    btn.dataset.bound = "1";
-    btn.addEventListener("click", () => switchPrimaryTab(btn.dataset.tab));
-  });
-}
-
 async function bindAuthFlow(els, bootTimer) {
   try {
     const authMod = await import("./auth.js");
@@ -99,7 +79,6 @@ async function bindAuthFlow(els, bootTimer) {
     authMod.observeAuthState?.(
       (profile) => {
         window.clearTimeout(bootTimer);
-        currentProfile = profile;
         els.modalLogin?.classList.add("hidden");
         els.btnOpenLogin?.classList.add("hidden");
         els.headerUser?.classList.remove("hidden");
@@ -107,14 +86,15 @@ async function bindAuthFlow(els, bootTimer) {
         const role = String(profile?.accessLevel || profile?.role || "member").toUpperCase();
         if (els.userName) els.userName.textContent = profile?.displayName || profile?.email || "Member";
         if (els.userRole) els.userRole.textContent = role;
+        enforceThreeTabHeader();
       },
       () => {
         window.clearTimeout(bootTimer);
-        currentProfile = null;
         els.btnOpenLogin?.classList.remove("hidden");
         els.headerUser?.classList.add("hidden");
         els.navMyPortal?.classList.add("hidden");
         switchPrimaryTab("public");
+        enforceThreeTabHeader();
       }
     );
   } catch (err) {
@@ -139,7 +119,7 @@ async function initApp() {
   els.loading?.classList.add("hidden");
   els.app?.classList.remove("hidden");
 
-  bindNavigationOnce();
+  bindThreeTabNavigation();
   switchPrimaryTab("public");
   renderFallbackChurchPortal();
 
