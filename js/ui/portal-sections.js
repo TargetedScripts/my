@@ -1,12 +1,12 @@
 /**
  * Nama Script: js/ui/portal-sections.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/main.js; menyuplai elemen DOM untuk js/ui-portal.js dan sub-tab My Portal
- * Tujuan Script: Merender kerangka panel Church Portal dan My Portal (beserta sub-tab Departments & Service Roles, Curriculum, dan Media & Services).
+ * File Terkoneksi / Dipakai: Diimpor oleh js/main.js; menyuplai wadah DOM untuk Church Portal dan My Portal
+ * Tujuan Script: Merender kerangka bagian Church Portal dan My Portal (beserta sub-tab Departments & Service Roles, Curriculum, dan Media & Services).
  */
 
-let isRendered = false;
+let isPortalSectionsMounted = false;
 
-function buildPublicPortalHtml() {
+function buildPublicSectionHtml() {
   return `
     <section id="panel-public" class="tab-panel space-y-5">
       <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white p-6 rounded-2xl shadow-md grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
@@ -48,7 +48,7 @@ function buildPublicPortalHtml() {
   `;
 }
 
-function buildMyPortalHtml() {
+function buildMyPortalSectionHtml() {
   return `
     <section id="panel-myportal" class="tab-panel hidden space-y-4">
       <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-wrap gap-2">
@@ -147,16 +147,16 @@ export function mountPortalSections(mountId = "portal-panels-mount") {
     return false;
   }
 
-  if (isRendered && mountEl.querySelector("#panel-public") && mountEl.querySelector("#panel-myportal")) {
+  if (isPortalSectionsMounted && mountEl.querySelector("#panel-public") && mountEl.querySelector("#panel-myportal")) {
     return true;
   }
 
   try {
     const wrapper = document.createElement("div");
     wrapper.className = "space-y-4";
-    wrapper.innerHTML = `${buildPublicPortalHtml()}${buildMyPortalHtml()}`;
+    wrapper.innerHTML = `${buildPublicSectionHtml()}${buildMyPortalSectionHtml()}`;
     mountEl.appendChild(wrapper);
-    isRendered = true;
+    isPortalSectionsMounted = true;
     return true;
   } catch (err) {
     console.error("[portal-sections] Failed to mount portal sections:", err);
