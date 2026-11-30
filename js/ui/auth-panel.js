@@ -1,8 +1,8 @@
 // Nama Script: js/ui/auth-panel.js
 // File Terkoneksi / Dipakai: Mengimpor dari js/services/auth-service.js dan js/state/store.js; dipanggil oleh js/main.js.
-// Tujuan Script: Merender panel autentikasi dan status peran di #app-auth-panel serta mengikat event login/logout secara idempoten tanpa kueri database langsung.
+// Tujuan Script: Merender panel autentikasi (Email/Password dan Google Sign-In) serta status peran di #app-auth-panel secara idempoten tanpa kueri database langsung.
 
-import { loginWithEmail, logoutUser } from "../services/auth-service.js";
+import { loginWithEmail, loginWithGoogle, logoutUser } from "../services/auth-service.js";
 import { updateState } from "../state/store.js";
 
 const MODULE_TAG = "[ui-auth-panel]";
@@ -13,8 +13,7 @@ function renderSignedInView(container, authState) {
   const roleText = authState.role || "member";
   container.innerHTML = `
     <div class="auth-session-box">
-      <p><strong>Signed in:</strong> ${emailText}</p>
-      <p><strong>Role:</strong> ${roleText}</p>
+      <p><strong>Signed in:</strong> ${emailText} • <strong>Role:</strong> ${roleText}</p>
       <button type="button" id="auth-logout-btn" class="ui-btn-secondary">Sign Out</button>
     </div>
   `;
@@ -29,6 +28,7 @@ function renderSignedOutView(container, authState) {
     <div class="auth-login-box">
       <h2>Portal Sign In</h2>
       ${errorMarkup}
+      <p><button type="button" id="auth-google-btn" class="ui-btn-primary">Continue with Google</button></p>
       <form id="auth-email-form">
         <div>
           <label for="auth-email-input">Email</label><br />
@@ -38,13 +38,12 @@ function renderSignedOutView(container, authState) {
           <label for="auth-password-input">Password</label><br />
           <input id="auth-password-input" name="password" type="password" required placeholder="Enter password" />
         </div>
-        <button type="submit" id="auth-login-btn" class="ui-btn-primary">Sign In</button>
+        <button type="submit" id="auth-login-btn" class="ui-btn-secondary">Sign In with Email</button>
       </form>
     </div>
   `;
 }
 
-// Mengikat event lewat delegasi pada kontainer agar tidak menumpuk listener saat UI di-render ulang.
 function bindAuthEvents(container) {
   if (eventsBound) return;
   eventsBound = true;
@@ -54,28 +53,32 @@ function bindAuthEvents(container) {
     if (!form) return;
     event.preventDefault();
 
-    const emailInput = form.querySelector("#auth-email-input");
-    const passwordInput = form.querySelector("#auth-password-input");
-    const email = emailInput ? emailInput.value : "";
-    const password = passwordInput ? passwordInput.value : "";
+    const email = form.querySelector("#auth-email-input")?.value || "";
+    const password = form.querySelector("#auth-password-input")?.value || "";
 
     updateState({ ui: { loading: true }, auth: { error: null } });
     const result = await loginWithEmail(email, password);
     if (!result.ok) {
-      console.warn(`${MODULE_TAG} Login attempt rejected:`, result.error);
       updateState({ ui: { loading: false }, auth: { error: result.error } });
     }
   });
 
   container.addEventListener("click", async (event) => {
-    const logoutBtn = event.target.closest("#auth-logout-btn");
-    if (!logoutBtn) return;
+    if (event.target.closest("#auth-google-btn")) {
+      updateState({ ui: { loading: true }, auth: { error: null } });
+      const result = await loginWithGoogle();
+      if (!result.ok) {
+        updateState({ ui: { loading: false }, auth: { error: result.error } });
+      }
+      return;
+    }
 
-    updateState({ ui: { loading: true } });
-    const result = await logoutUser();
-    if (!result.ok) {
-      console.error(`${MODULE_TAG} Logout failed:`, result.error);
-      updateState({ ui: { loading: false }, auth: { error: result.error } });
+    if (event.target.closest("#auth-logout-btn")) {
+      updateState({ ui: { loading: true } });
+      const result = await logoutUser();
+      if (!result.ok) {
+        updateState({ ui: { loading: false }, auth: { error: result.error } });
+      }
     }
   });
 }
