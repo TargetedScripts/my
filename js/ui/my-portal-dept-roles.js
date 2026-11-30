@@ -1,9 +1,9 @@
 // Nama Script: js/ui/my-portal-dept-roles.js
 // File Terkoneksi / Dipakai: Mengimpor dari js/services/dept-role-access.js dan js/utils/format-utils.js; diimpor oleh js/ui/my-portal-view.js.
-// Tujuan Script: Merender kartu, form, dan tabel Departments & Service Roles di My Portal dalam bahasa Inggris dengan format dd/mm/yyyy dan mata uang NZD.
+// Tujuan Script: Merender kartu, form, dan tabel Departments & Service Roles di My Portal dalam bahasa Inggris tanpa kolom Lead, Budget, dan Allowance.
 
 import { canManageDeptOrRole } from "../services/dept-role-access.js";
-import { cleanText, formatCurrencyNZD, sanitizeText } from "../utils/format-utils.js";
+import { cleanText, sanitizeText } from "../utils/format-utils.js";
 
 function renderDepartmentTable(authState, departments = []) {
   const rows = departments.map((d) => {
@@ -18,20 +18,18 @@ function renderDepartmentTable(authState, departments = []) {
     return `
       <tr>
         <td>${sanitizeText(d.name)}</td>
-        <td>${sanitizeText(d.leadName || d.leadUid || "-")}</td>
-        <td>${sanitizeText(d.budgetDisplay || formatCurrencyNZD(d.budgetAmount || 0))}</td>
         <td>${sanitizeText(scopeTag)}</td>
         <td>${statusLabel}</td>
         <td>${actionCell}</td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="6">No departments configured yet.</td></tr>`;
+  }).join("") || `<tr><td colspan="4">No departments configured yet.</td></tr>`;
 
   return `
     <h4>Departments</h4>
     <div class="table-responsive">
       <table>
-        <thead><tr><th>Department</th><th>Lead</th><th>Budget (NZD)</th><th>Access</th><th>Status</th><th>Action</th></tr></thead>
+        <thead><tr><th>Department</th><th>Access</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
     </div>
@@ -48,17 +46,16 @@ function renderRoleTable(authState, roles = []) {
         <td>${sanitizeText(r.departmentName)}</td>
         <td>${Number(r.slotsRequired || 1)}</td>
         <td>${sanitizeText(r.minDjLevel || "COME")}</td>
-        <td>${sanitizeText(r.stipendDisplay || formatCurrencyNZD(r.stipendAmount || 0))}</td>
         <td>${statusLabel}${allowed ? "" : " (View Only)"}</td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="6">No service roles configured yet.</td></tr>`;
+  }).join("") || `<tr><td colspan="5">No service roles configured yet.</td></tr>`;
 
   return `
     <h4>Service Roles</h4>
     <div class="table-responsive">
       <table>
-        <thead><tr><th>Role</th><th>Department</th><th>Slots</th><th>Min DJ</th><th>Allowance (NZD)</th><th>Status</th></tr></thead>
+        <thead><tr><th>Role</th><th>Department</th><th>Slots</th><th>Min DJ</th><th>Status</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
     </div>
@@ -82,8 +79,6 @@ function renderManagementForms(authState, departments = []) {
         <h4>Add Department</h4>
         <label for="myp-dept-name">Department Name</label><br />
         <input id="myp-dept-name" name="deptName" type="text" required placeholder="e.g. Media & Production" /><br />
-        <label for="myp-dept-budget">Budget (NZD)</label><br />
-        <input id="myp-dept-budget" name="budget" type="number" step="0.01" min="0" value="0" /><br />
         <label for="myp-dept-desc">Description</label><br />
         <input id="myp-dept-desc" name="description" type="text" placeholder="Department scope or notes" /><br />
         <button type="submit" class="ui-btn-primary">Save Department</button>
@@ -96,8 +91,6 @@ function renderManagementForms(authState, departments = []) {
         <input id="myp-role-name" name="roleName" type="text" required placeholder="e.g. Sound Operator" /><br />
         <label for="myp-role-slots">Slots Needed</label><br />
         <input id="myp-role-slots" name="slots" type="number" min="1" value="1" /><br />
-        <label for="myp-role-stipend">Stipend / Allowance (NZD)</label><br />
-        <input id="myp-role-stipend" name="stipend" type="number" step="0.01" min="0" value="0" /><br />
         <button type="submit" class="ui-btn-primary">Save Service Role</button>
       </form>
     </div>
