@@ -6,8 +6,22 @@ import { ensureDeptRoleSession, toStringList } from "./dept-role-access.js";
 import { cleanText } from "../utils/format-utils.js";
 
 const FULL_ADMIN_ROLES = new Set(["super_admin", "admin", "system_admin", "church_coordinator", "coordinator"]);
-const MEDIA_EDITOR_ROLES = new Set(["media_editor", "content_editor", "editor", "media_lead", "communications_lead"]);
-const CURRICULUM_EDITOR_ROLES = new Set(["curriculum_lead", "curriculum_editor", "dj_coordinator", "pastoral_lead"]);
+const MEDIA_EDITOR_ROLES = new Set([
+  "media_editor",
+  "media_admin",
+  "content_editor",
+  "content_manager",
+  "editor",
+  "media_lead",
+  "communications_lead"
+]);
+const CURRICULUM_EDITOR_ROLES = new Set([
+  "curriculum_lead",
+  "curriculum_editor",
+  "curriculum_admin",
+  "dj_coordinator",
+  "pastoral_lead"
+]);
 
 function getNormalizedRole(authState = {}) {
   return cleanText(authState.role || authState.userRole || authState.accessRole || "").toLowerCase();
