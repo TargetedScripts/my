@@ -4,6 +4,12 @@ File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/servi
 Tujuan Script: Mengorkestrasi siklus hidup aplikasi MyIFGFPalmy, autentikasi, navigasi tab, dan perenderan tampilan utama dengan format dd/mm/yyyy serta mata uang NZD.
 */
 
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { auth, db } from "./config/firebase-config.js";
 import * as authService from "./services/auth-service.js";
 import { fetchPortalContentBundle } from "./services/content-service.js";
@@ -16,6 +22,7 @@ const appState = {
   activeTab: "overview",
   user: null,
   profile: null,
+  authBusy: false,
   contentBundle: {
     announcements: [],
     churchProfile: [],
@@ -59,6 +66,43 @@ function renderActiveView() {
   `;
 }
 
+async function triggerGoogleLogin() {
+  if (!auth || appState.authBusy) return;
+  appState.authBusy = true;
+  renderSessionBar();
+  try {
+    if (typeof authService.signInWithGoogle === "function") {
+      await authService.signInWithGoogle();
+    } else {
+      const provider = new GoogleAuthProvider();
+      await signInWithPopup(auth, provider);
+    }
+  } catch (error) {
+    console.error(`${MODULE_TAG} Google sign-in failed:`, error);
+  } finally {
+    appState.authBusy = false;
+    renderSessionBar();
+  }
+}
+
+async function triggerLogout() {
+  if (!auth || appState.authBusy) return;
+  appState.authBusy = true;
+  renderSessionBar();
+  try {
+    if (typeof authService.signOutUser === "function") {
+      await authService.signOutUser();
+    } else {
+      await signOut(auth);
+    }
+  } catch (error) {
+    console.error(`${MODULE_TAG} Sign-out failed:`, error);
+  } finally {
+    appState.authBusy = false;
+    renderSessionBar();
+  }
+}
+
 function renderSessionBar() {
   const host = document.getElementById("session-status-bar");
   if (!host) return;
@@ -74,32 +118,20 @@ function renderSessionBar() {
     host.innerHTML = `
       <div class="session-box">
         <p><strong>Signed in:</strong> ${email} • <strong>Role:</strong> ${role}</p>
-        <button type="button" id="btn-sign-out">Sign Out</button>
+        <button type="button" id="btn-sign-out" ${appState.authBusy ? "disabled" : ""}>Sign Out</button>
       </div>
     `;
-    document.getElementById("btn-sign-out")?.addEventListener("click", async () => {
-      if (typeof authService.signOutUser === "function") {
-        await authService.signOutUser();
-      }
-    });
+    document.getElementById("btn-sign-out")?.addEventListener("click", triggerLogout);
     return;
   }
 
   host.innerHTML = `
     <div class="session-box">
-      <p>Viewing public portal mode.</p>
-      <button type="button" id="btn-google-signin">Sign in with Google</button>
+      <p>${appState.authBusy ? "Signing in with Google..." : "Viewing public portal mode."}</p>
+      <button type="button" id="btn-google-signin" ${appState.authBusy ? "disabled" : ""}>Sign in with Google</button>
     </div>
   `;
-  document.getElementById("btn-google-signin")?.addEventListener("click", async () => {
-    try {
-      if (typeof authService.signInWithGoogle === "function") {
-        await authService.signInWithGoogle();
-      }
-    } catch (error) {
-      console.error(`${MODULE_TAG} Google sign-in failed:`, error);
-    }
-  });
+  document.getElementById("btn-google-signin")?.addEventListener("click", triggerGoogleLogin);
 }
 
 function bindTabNavigation() {
@@ -137,6 +169,18 @@ function attachAuthObserver() {
     authService.observeAuthState(async (payload = {}) => {
       appState.user = payload.user || null;
       appState.profile = payload.profile || null;
+      appState.authBusy = false;
+      renderSessionBar();
+      await loadPortalContent();
+    });
+    return;
+  }
+
+  if (auth) {
+    onAuthStateChanged(auth, async (firebaseUser) => {
+      appState.user = firebaseUser || null;
+      appState.profile = null;
+      appState.authBusy = false;
       renderSessionBar();
       await loadPortalContent();
     });
