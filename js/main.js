@@ -1,63 +1,31 @@
-/*
-Nama Script: js/main.js
-File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/services/auth-service.js, js/services/content-service.js, js/ui/content-view.js, dan js/utils/format-utils.js.
-Tujuan Script: Mengorkestrasi siklus hidup aplikasi MyIFGFPalmy, autentikasi, navigasi tab, dan perenderan tampilan utama dengan format dd/mm/yyyy serta mata uang NZD.
-*/
+// Nama Script: js/main.js
+// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/state/store.js, js/services/auth-service.js, js/services/content-service.js, js/ui/content-view.js, dan js/utils/format-utils.js.
+// Tujuan Script: Menjadi single entry point pengatur alur startup (Auth -> State -> Fetch Data -> Render UI), navigasi tab, dan aksi sesi pengguna MyIFGFPalmy.
 
-import {
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { auth, db } from "./config/firebase-config.js";
-import * as authService from "./services/auth-service.js";
+import { isFirebaseConfigured } from "./config/firebase-config.js";
+import { getState, subscribe, updateState } from "./state/store.js";
+import { loginWithGoogle, logoutUser, observeAuthState } from "./services/auth-service.js";
 import { fetchPortalContentBundle } from "./services/content-service.js";
 import { renderContentView } from "./ui/content-view.js";
 import { sanitizeText } from "./utils/format-utils.js";
 
 const MODULE_TAG = "[main]";
 
-const appState = {
-  activeTab: "overview",
-  user: null,
-  profile: null,
-  authBusy: false,
-  contentBundle: {
-    announcements: [],
-    churchProfile: [],
-    reflections: [],
-    archives: [],
-    djClasses: [],
-    snapshot: { activeDisciples: 0, departmentsCount: 0, rolesCount: 0 }
-  },
-  data: { ready: false, error: "" },
-  ui: { loading: true }
+let appBootstrapped = false;
+let tabListenersBound = false;
+let authBusy = false;
+let lastAuthKey = "";
+let contentBundle = {
+  announcements: [],
+  churchProfile: [],
+  reflections: [],
+  archives: [],
+  djClasses: [],
+  snapshot: { activeDisciples: 0, departmentsCount: 0, rolesCount: 0 }
 };
 
-function getStateSnapshot() {
-  return {
-    activeTab: appState.activeTab,
-    user: appState.user,
-    profile: appState.profile,
-    data: { ...appState.data },
-    ui: { ...appState.ui }
-  };
-}
-
-function renderActiveView() {
-  if (appState.activeTab === "overview") {
-    renderContentView(getStateSnapshot(), appState.contentBundle, "overview");
-    return;
-  }
-  if (appState.activeTab === "content") {
-    renderContentView(getStateSnapshot(), appState.contentBundle, "content");
-    return;
-  }
-
-  const container = document.getElementById("app-view-container");
-  if (!container) return;
-  const tabTitle = appState.activeTab === "roster" ? "Sunday Roster" : "Disciples (360°)";
+function renderPlaceholderView(container, activeTab) {
+  const tabTitle = activeTab === "roster" ? "Sunday Roster" : "Disciples (360°)";
   container.innerHTML = `
     <div class="content-card">
       <h3>${sanitizeText(tabTitle)}</h3>
@@ -66,137 +34,170 @@ function renderActiveView() {
   `;
 }
 
-async function triggerGoogleLogin() {
-  if (!auth || appState.authBusy) return;
-  appState.authBusy = true;
-  renderSessionBar();
+function renderActiveView(stateSnapshot = getState()) {
+  const activeTab = stateSnapshot.ui?.activeTab || "overview";
+  const viewModel = {
+    activeTab,
+    user: stateSnapshot.auth?.user || null,
+    profile: stateSnapshot.auth?.profile || null,
+    role: stateSnapshot.auth?.role || "guest",
+    data: {
+      ready: Boolean(stateSnapshot.data?.ready),
+      error: stateSnapshot.data?.error || ""
+    },
+    ui: {
+      loading: Boolean(stateSnapshot.ui?.loading)
+    }
+  };
+
+  if (activeTab === "overview" || activeTab === "content") {
+    renderContentView(viewModel, contentBundle, activeTab);
+    return;
+  }
+
+  const container = document.getElementById("app-view-container");
+  if (!container) return;
+  renderPlaceholderView(container, activeTab);
+}
+
+async function handleGoogleSignIn() {
+  if (authBusy) return;
+  authBusy = true;
+  renderSessionBar(getState());
   try {
-    if (typeof authService.signInWithGoogle === "function") {
-      await authService.signInWithGoogle();
-    } else {
-      const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
+    const result = await loginWithGoogle();
+    if (!result?.ok) {
+      updateState({ ui: { toast: result?.error || "Unable to sign in with Google." } });
     }
   } catch (error) {
     console.error(`${MODULE_TAG} Google sign-in failed:`, error);
   } finally {
-    appState.authBusy = false;
-    renderSessionBar();
+    authBusy = false;
+    renderSessionBar(getState());
   }
 }
 
-async function triggerLogout() {
-  if (!auth || appState.authBusy) return;
-  appState.authBusy = true;
-  renderSessionBar();
+async function handleSignOut() {
+  if (authBusy) return;
+  authBusy = true;
+  renderSessionBar(getState());
   try {
-    if (typeof authService.signOutUser === "function") {
-      await authService.signOutUser();
-    } else {
-      await signOut(auth);
+    const result = await logoutUser();
+    if (!result?.ok) {
+      updateState({ ui: { toast: result?.error || "Unable to sign out." } });
     }
   } catch (error) {
     console.error(`${MODULE_TAG} Sign-out failed:`, error);
   } finally {
-    appState.authBusy = false;
-    renderSessionBar();
+    authBusy = false;
+    renderSessionBar(getState());
   }
 }
 
-function renderSessionBar() {
+function renderSessionBar(stateSnapshot = getState()) {
   const host = document.getElementById("session-status-bar");
   if (!host) return;
 
-  if (!auth || !db) {
+  if (!isFirebaseConfigured) {
     host.innerHTML = `<p>Firebase configuration is missing. Please check <code>js/config/firebase-config.js</code>.</p>`;
     return;
   }
 
-  if (appState.user) {
-    const email = sanitizeText(appState.user.email || "Signed-in User");
-    const role = sanitizeText(appState.profile?.role || appState.profile?.accessLevel || "member");
+  const user = stateSnapshot.auth?.user || null;
+  const role = stateSnapshot.auth?.role || "guest";
+
+  if (user) {
+    const label = sanitizeText(user.displayName || user.email || "Signed-in User");
+    const safeRole = sanitizeText(role.toUpperCase());
     host.innerHTML = `
       <div class="session-box">
-        <p><strong>Signed in:</strong> ${email} • <strong>Role:</strong> ${role}</p>
-        <button type="button" id="btn-sign-out" ${appState.authBusy ? "disabled" : ""}>Sign Out</button>
+        <p><strong>Signed in:</strong> ${label} • <strong>Role:</strong> ${safeRole}</p>
+        <button type="button" id="btn-sign-out" ${authBusy ? "disabled" : ""}>Sign Out</button>
       </div>
     `;
-    document.getElementById("btn-sign-out")?.addEventListener("click", triggerLogout);
+    document.getElementById("btn-sign-out")?.addEventListener("click", handleSignOut, { once: true });
     return;
   }
 
   host.innerHTML = `
     <div class="session-box">
-      <p>${appState.authBusy ? "Signing in with Google..." : "Viewing public portal mode."}</p>
-      <button type="button" id="btn-google-signin" ${appState.authBusy ? "disabled" : ""}>Sign in with Google</button>
+      <p>${authBusy ? "Signing in with Google..." : "Viewing public portal mode."}</p>
+      <button type="button" id="btn-google-signin" ${authBusy ? "disabled" : ""}>Sign in with Google</button>
     </div>
   `;
-  document.getElementById("btn-google-signin")?.addEventListener("click", triggerGoogleLogin);
+  document.getElementById("btn-google-signin")?.addEventListener("click", handleGoogleSignIn, { once: true });
+}
+
+function syncActiveTabButtons(activeTab) {
+  const buttons = document.querySelectorAll("[data-tab]");
+  buttons.forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-tab") === activeTab);
+  });
 }
 
 function bindTabNavigation() {
+  if (tabListenersBound) return;
   const buttons = document.querySelectorAll("[data-tab]");
+  if (!buttons.length) return;
+
+  tabListenersBound = true;
   buttons.forEach((btn) => {
     btn.addEventListener("click", () => {
       const nextTab = btn.getAttribute("data-tab");
       if (!nextTab) return;
-      appState.activeTab = nextTab;
-      buttons.forEach((b) => b.classList.toggle("active", b.getAttribute("data-tab") === nextTab));
-      renderActiveView();
+      updateState({ ui: { activeTab: nextTab } });
     });
   });
 }
 
-async function loadPortalContent() {
-  appState.ui.loading = true;
-  renderActiveView();
+async function fetchAndStorePortalContent() {
+  updateState({ ui: { loading: true }, data: { error: null } });
   try {
     const bundle = await fetchPortalContentBundle();
-    appState.contentBundle = bundle;
-    appState.data.ready = true;
-    appState.data.error = "";
+    if (bundle && typeof bundle === "object") {
+      contentBundle = bundle;
+    }
+    updateState({
+      data: { ready: true, lastSyncedAt: new Date().toISOString(), error: null },
+      ui: { loading: false }
+    });
   } catch (error) {
     console.error(`${MODULE_TAG} Failed to load portal content:`, error);
-    appState.data.error = error?.message || "Unexpected error loading content.";
-  } finally {
-    appState.ui.loading = false;
-    renderActiveView();
-  }
-}
-
-function attachAuthObserver() {
-  if (typeof authService.observeAuthState === "function") {
-    authService.observeAuthState(async (payload = {}) => {
-      appState.user = payload.user || null;
-      appState.profile = payload.profile || null;
-      appState.authBusy = false;
-      renderSessionBar();
-      await loadPortalContent();
-    });
-    return;
-  }
-
-  if (auth) {
-    onAuthStateChanged(auth, async (firebaseUser) => {
-      appState.user = firebaseUser || null;
-      appState.profile = null;
-      appState.authBusy = false;
-      renderSessionBar();
-      await loadPortalContent();
+    updateState({
+      data: { ready: false, error: error?.message || "Unexpected error loading content." },
+      ui: { loading: false }
     });
   }
 }
 
-async function initApp() {
+function initApp() {
+  if (appBootstrapped) return;
+  appBootstrapped = true;
+
   bindTabNavigation();
-  renderSessionBar();
-  renderActiveView();
-  await loadPortalContent();
-  attachAuthObserver();
+  renderSessionBar(getState());
+  renderActiveView(getState());
+
+  subscribe((nextState) => {
+    syncActiveTabButtons(nextState.ui?.activeTab || "overview");
+    renderSessionBar(nextState);
+    renderActiveView(nextState);
+  });
+
+  // 1. Auth -> 2. State -> 3. Fetch Data -> 4. Render UI
+  observeAuthState(async (user, _profile, role) => {
+    const nextAuthKey = `${user ? user.uid : "guest"}:${role || "guest"}`;
+    if (nextAuthKey === lastAuthKey && getState().data?.ready) {
+      return;
+    }
+    lastAuthKey = nextAuthKey;
+    authBusy = false;
+    await fetchAndStorePortalContent();
+  });
 }
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initApp);
+  document.addEventListener("DOMContentLoaded", initApp, { once: true });
 } else {
   initApp();
 }
