@@ -3,7 +3,11 @@
 // Tujuan Script: Menginisialisasi Firebase App, Auth, dan Firestore untuk project myifgfpalmy serta mengunci zona waktu Pacific/Auckland, format tanggal dd/mm/yyyy (en-NZ), dan mata uang NZD.
 
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getAuth,
+  setPersistence,
+  browserLocalPersistence
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const MODULE_TAG = "[firebase-config]";
@@ -31,6 +35,11 @@ try {
   firebaseAppInstance = getApps().length > 0 ? getApp() : initializeApp(FIREBASE_CONFIG);
   authInstance = getAuth(firebaseAppInstance);
   dbInstance = getFirestore(firebaseAppInstance);
+
+  // Gunakan local persistence agar sesi login bertahan stabil lintas reload dan tab
+  setPersistence(authInstance, browserLocalPersistence).catch((persistError) => {
+    console.warn(`${MODULE_TAG} Unable to set local auth persistence:`, persistError);
+  });
 } catch (error) {
   console.error(`${MODULE_TAG} Failed to initialize Firebase for project "${FIREBASE_CONFIG.projectId}":`, error);
 }
@@ -38,9 +47,10 @@ try {
 export const firebaseApp = firebaseAppInstance;
 export const auth = authInstance;
 export const db = dbInstance;
+export const isFirebaseConfigured = Boolean(firebaseApp && auth && db);
 
 export function getFirebaseStatus() {
-  const ready = Boolean(firebaseApp && auth && db);
+  const ready = isFirebaseConfigured;
   if (!ready) {
     console.warn(`${MODULE_TAG} Firebase services are not fully initialized.`);
   }
