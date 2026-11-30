@@ -3,20 +3,27 @@
 // Tujuan Script: Merender daftar disciples dan form Update My Contact & Interests berbasis peran di UI berbahasa Inggris secara idempoten tanpa kueri database langsung.
 
 import { updateState } from "../state/store.js";
-import { formatDateAuckland, sanitizeText } from "../utils/format-utils.js";
+import { cleanText, formatDateAuckland, sanitizeText } from "../utils/format-utils.js";
 
 const MODULE_TAG = "[ui-disciples-view]";
 let eventsBound = false;
 let activeSaveHandler = null;
+let latestContext = {
+  stateSnapshot: null,
+  disciplesData: { items: [], currentMember: null },
+  notice: "",
+  isError: false
+};
 
 function renderContactForm(currentMember, statusMessage = "", isError = false) {
   const member = currentMember || {};
-  const phoneVal = sanitizeText(member.phone || "");
-  const interestsVal = sanitizeText(member.interests || "");
-  const recordId = sanitizeText(member.id || member.uid || "");
+  const phoneVal = sanitizeText(cleanText(member.phone || ""));
+  const interestsVal = sanitizeText(cleanText(member.interests || ""));
+  const recordId = sanitizeText(cleanText(member.id || member.uid || ""));
+  const safeNotice = sanitizeText(cleanText(statusMessage));
 
-  const noticeHtml = statusMessage
-    ? `<div class="${isError ? "ui-error-banner" : "ui-status-note"}" role="${isError ? "alert" : "status"}">${statusMessage}</div>`
+  const noticeHtml = safeNotice
+    ? `<div class="${isError ? "ui-error-banner" : "ui-status-note"}" role="${isError ? "alert" : "status"}">${safeNotice}</div>`
     : "";
 
   return `
@@ -48,16 +55,16 @@ function renderDisciplesTable(items, canViewDirectory) {
 
   const rowsHtml = items
     .map((item) => {
-      const joinedDisplay = item.joinedDateDisplay || formatDateAuckland(item.joinedIsoDate);
+      const joinedDisplay = sanitizeText(item.joinedDateDisplay || formatDateAuckland(item.joinedIsoDate) || "-");
       const statusBadge = item.active === false ? "Archived" : "Active";
       const deptText = Array.isArray(item.departments) && item.departments.length > 0
-        ? item.departments.join(", ")
+        ? item.departments.map((d) => sanitizeText(d)).join(", ")
         : "-";
       return `
         <tr>
-          <td>${sanitizeText(item.fullName)}</td>
+          <td>${sanitizeText(item.fullName || "Unnamed Member")}</td>
           <td>${sanitizeText(item.role || "member")}</td>
-          <td>${sanitizeText(deptText)}</td>
+          <td>${deptText}</td>
           <td>${joinedDisplay}</td>
           <td>${statusBadge}</td>
         </tr>
@@ -83,6 +90,43 @@ function renderDisciplesTable(items, canViewDirectory) {
   `;
 }
 
+function paintView(container) {
+  const { stateSnapshot, disciplesData, notice, isError } = latestContext;
+  const authState = stateSnapshot?.auth || {};
+  const isSignedIn = Boolean(authState.user);
+  const role = String(authState.role || "guest").toLowerCase();
+  const canViewDirectory =
+    isSignedIn && ["admin", "super_admin", "leader", "dept_head", "coordinator", "member"].includes(role);
+
+  if (!isSignedIn) {
+    container.innerHTML = `
+      <div class="disciples-guest-box">
+        <h2>Disciples</h2>
+        <p>Please sign in above to view disciples records and update your contact &amp; interests.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const items = Array.isArray(disciplesData?.items) ? disciplesData.items : [];
+  const currentMember = disciplesData?.currentMember || {
+    id: authState.user.uid,
+    phone: authState.profile?.phone || "",
+    interests: authState.profile?.interests || ""
+  };
+
+  container.innerHTML = `
+    <div class="disciples-module">
+      <h2>Disciples</h2>
+      ${renderContactForm(currentMember, notice, isError)}
+      <section class="disciples-directory-card" aria-label="Disciples Directory">
+        <h3>Directory</h3>
+        ${renderDisciplesTable(items, canViewDirectory)}
+      </section>
+    </div>
+  `;
+}
+
 // Mengikat event submit secara idempoten melalui delegasi pada kontainer utama.
 function bindDisciplesEvents(container) {
   if (eventsBound) return;
@@ -98,12 +142,12 @@ function bindDisciplesEvents(container) {
       return;
     }
 
-    const docId = sanitizeText(form.getAttribute("data-doc-id") || "");
+    const docId = cleanText(form.getAttribute("data-doc-id") || "");
     const phoneInput = form.querySelector("#disciple-phone-input");
     const interestsInput = form.querySelector("#disciple-interests-input");
     const payload = {
-      phone: phoneInput ? phoneInput.value : "",
-      interests: interestsInput ? interestsInput.value : ""
+      phone: cleanText(phoneInput ? phoneInput.value : ""),
+      interests: cleanText(interestsInput ? interestsInput.value : "")
     };
 
     updateState({ ui: { loading: true } });
@@ -113,19 +157,29 @@ function bindDisciplesEvents(container) {
     if (!result || !result.ok) {
       const errMsg = result?.error || "Failed to save contact & interests.";
       console.error(`${MODULE_TAG} Save failed:`, errMsg);
-      renderDisciplesView(
-        window.__myifgfStateSnapshot || { auth: { user: { uid: docId } }, role: "member" },
-        { items: window.__myifgfDisciplesCache || [], currentMember: { id: docId, ...payload } },
-        { onSaveContactAndInterests: activeSaveHandler, notice: errMsg, isError: true }
-      );
+      latestContext = {
+        ...latestContext,
+        disciplesData: {
+          ...latestContext.disciplesData,
+          currentMember: { ...(latestContext.disciplesData?.currentMember || {}), id: docId, ...payload }
+        },
+        notice: errMsg,
+        isError: true
+      };
+      paintView(container);
       return;
     }
 
-    renderDisciplesView(
-      window.__myifgfStateSnapshot || { auth: { user: { uid: docId } }, role: "member" },
-      { items: window.__myifgfDisciplesCache || [], currentMember: { id: docId, ...payload } },
-      { onSaveContactAndInterests: activeSaveHandler, notice: "Contact & interests updated.", isError: false }
-    );
+    latestContext = {
+      ...latestContext,
+      disciplesData: {
+        ...latestContext.disciplesData,
+        currentMember: { ...(latestContext.disciplesData?.currentMember || {}), id: docId, ...payload }
+      },
+      notice: "Contact & interests updated.",
+      isError: false
+    };
+    paintView(container);
   });
 }
 
@@ -136,39 +190,20 @@ export function renderDisciplesView(stateSnapshot, disciplesData = {}, options =
     return;
   }
 
-  activeSaveHandler = options.onSaveContactAndInterests || activeSaveHandler;
-  bindDisciplesEvents(container);
-
-  const authState = stateSnapshot?.auth || {};
-  const isSignedIn = Boolean(authState.user);
-  const role = (authState.role || "guest").toLowerCase();
-  const canViewDirectory = isSignedIn && ["admin", "super_admin", "leader", "dept_head", "coordinator", "member"].includes(role);
-
-  if (!isSignedIn) {
-    container.innerHTML = `
-      <div class="disciples-guest-box">
-        <h2>Disciples</h2>
-        <p>Please sign in above to view disciples records and update your contact &amp; interests.</p>
-      </div>
-    `;
-    return;
+  if (typeof options.onSaveContactAndInterests === "function") {
+    activeSaveHandler = options.onSaveContactAndInterests;
   }
 
-  const items = Array.isArray(disciplesData.items) ? disciplesData.items : [];
-  const currentMember = disciplesData.currentMember || {
-    id: authState.user.uid,
-    phone: authState.profile?.phone || "",
-    interests: authState.profile?.interests || ""
+  latestContext = {
+    stateSnapshot,
+    disciplesData: {
+      items: Array.isArray(disciplesData.items) ? disciplesData.items : [],
+      currentMember: disciplesData.currentMember || null
+    },
+    notice: options.notice || "",
+    isError: Boolean(options.isError)
   };
 
-  container.innerHTML = `
-    <div class="disciples-module">
-      <h2>Disciples</h2>
-      ${renderContactForm(currentMember, options.notice || "", Boolean(options.isError))}
-      <section class="disciples-directory-card" aria-label="Disciples Directory">
-        <h3>Directory</h3>
-        ${renderDisciplesTable(items, canViewDirectory)}
-      </section>
-    </div>
-  `;
+  bindDisciplesEvents(container);
+  paintView(container);
 }
