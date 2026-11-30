@@ -1,6 +1,6 @@
 // Nama Script: js/main.js
-// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/state/store.js, js/services/auth-service.js, js/services/disciples-service.js, js/ui/auth-panel.js, js/ui/disciples-view.js, js/ui/portal-shell.js, dan js/utils/format-utils.js.
-// Tujuan Script: Menjadi single entry point startup aplikasi dengan urutan Auth -> State -> Fetch Data -> Render UI secara idempoten dengan jumlah baris ringkas.
+// File Terkoneksi / Dipakai: Mengimpor dari js/config/firebase-config.js, js/state/store.js, js/services/auth-service.js, js/services/disciples-service.js, js/services/roster-service.js, js/ui/auth-panel.js, js/ui/disciples-view.js, js/ui/roster-view.js, js/ui/portal-shell.js, dan js/utils/format-utils.js.
+// Tujuan Script: Menjadi single entry point startup aplikasi dengan urutan Auth -> State -> Fetch Data -> Render UI secara idempoten dan di bawah 200 baris aktif.
 
 import { getFirebaseStatus } from "./config/firebase-config.js";
 import { getState, subscribe, updateState } from "./state/store.js";
@@ -10,8 +10,14 @@ import {
   resolveDiscipleForCurrentUser,
   saveDiscipleContactAndInterests
 } from "./services/disciples-service.js";
+import {
+  addUnavailableDate,
+  fetchRosterBundle,
+  removeUnavailableDate
+} from "./services/roster-service.js";
 import { renderAuthPanel } from "./ui/auth-panel.js";
 import { renderDisciplesView } from "./ui/disciples-view.js";
+import { renderRosterView } from "./ui/roster-view.js";
 import {
   bindTabNavigation,
   renderPlaceholderView,
@@ -24,16 +30,21 @@ const MODULE_TAG = "[main]";
 let bootstrapStarted = false;
 let unsubscribeStore = null;
 let disciplesCache = { items: [], currentMember: null };
+let rosterCache = { assignments: [], unavailability: [], departments: [] };
 
-async function syncDisciplesCache(user, profile, fallbackPayload = null) {
+async function refreshDataCache(user, profile, fallbackPayload = null) {
   if (!user) {
     disciplesCache = { items: [], currentMember: null };
+    rosterCache = { assignments: [], unavailability: [], departments: [] };
     return;
   }
-  const [listRes, memberRes] = await Promise.all([
+
+  const [listRes, memberRes, rosterRes] = await Promise.all([
     fetchDisciplesList(),
-    resolveDiscipleForCurrentUser()
+    resolveDiscipleForCurrentUser(),
+    fetchRosterBundle()
   ]);
+
   disciplesCache = {
     items: listRes.ok ? listRes.items : disciplesCache.items,
     currentMember: memberRes.ok && memberRes.record
@@ -45,13 +56,21 @@ async function syncDisciplesCache(user, profile, fallbackPayload = null) {
           interests: fallbackPayload?.interests ?? profile?.interests ?? ""
         }
   };
+
+  if (rosterRes.ok) {
+    rosterCache = {
+      assignments: rosterRes.assignments || [],
+      unavailability: rosterRes.unavailability || [],
+      departments: rosterRes.departments || []
+    };
+  }
 }
 
 // Tahap 3 (Fetch Data): Menjalankan kueri internal hanya setelah Auth siap untuk menghormati aturan Firestore.
 async function fetchInitialData(user, profile) {
   updateState({ data: { ready: false, error: null } });
   try {
-    await syncDisciplesCache(user, profile);
+    await refreshDataCache(user, profile);
     updateState({
       data: { ready: true, lastSyncedAt: `${getAucklandIsoDate()}T00:00:00+13:00`, error: null }
     });
@@ -66,9 +85,27 @@ async function fetchInitialData(user, profile) {
 async function handleSaveContactAndInterests(docId, payload) {
   const saveResult = await saveDiscipleContactAndInterests(docId, payload);
   if (!saveResult.ok) return saveResult;
-
   const currentState = getState();
-  await syncDisciplesCache(currentState.auth?.user, currentState.auth?.profile, payload);
+  await refreshDataCache(currentState.auth?.user, currentState.auth?.profile, payload);
+  renderAppShell(getState());
+  return { ok: true, error: null };
+}
+
+async function handleAddUnavailable(isoDate, reason) {
+  const res = await addUnavailableDate(isoDate, reason);
+  if (!res.ok) return res;
+  const currentState = getState();
+  await refreshDataCache(currentState.auth?.user, currentState.auth?.profile);
+  renderAppShell(getState());
+  return { ok: true, error: null };
+}
+
+async function handleRemoveUnavailable(docId) {
+  const res = await removeUnavailableDate(docId);
+  if (!res.ok) return res;
+  const currentState = getState();
+  await refreshDataCache(currentState.auth?.user, currentState.auth?.profile);
+  renderAppShell(getState());
   return { ok: true, error: null };
 }
 
@@ -78,10 +115,23 @@ function renderAppShell(stateSnapshot) {
   syncNavActiveState(stateSnapshot?.ui?.activeTab || "overview");
   renderAuthPanel(stateSnapshot);
 
-  if ((stateSnapshot?.ui?.activeTab || "overview") === "disciples") {
+  const activeTab = stateSnapshot?.ui?.activeTab || "overview";
+  if (activeTab === "disciples") {
     renderDisciplesView(stateSnapshot, disciplesCache, {
       onSaveContactAndInterests: handleSaveContactAndInterests
     });
+    return;
+  }
+  if (activeTab === "roster") {
+    renderRosterView(
+      stateSnapshot,
+      { ...rosterCache, currentMember: disciplesCache.currentMember },
+      {
+        onAddUnavailable: handleAddUnavailable,
+        onRemoveUnavailable: handleRemoveUnavailable,
+        onSaveContactAndInterests: handleSaveContactAndInterests
+      }
+    );
     return;
   }
   renderPlaceholderView(stateSnapshot);
