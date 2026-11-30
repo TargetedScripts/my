@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/portal-public-sections.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ../utils/format-helpers.js dan ../db-dj-class.js
- * Tujuan Script: Merender bagian publik Church Portal (banner, pengumuman, kelas DJ, jadwal ibadah, refleksi, dan snapshot hub) dengan format dd/mm/yyyy dan pesan error jujur.
+ * Tujuan Script: Merender bagian publik Church Portal (banner bersih tanpa tombol edit Church Info, pengumuman, kelas DJ, jadwal ibadah, refleksi, dan snapshot hub).
  */
 
 import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
@@ -141,7 +141,7 @@ export function renderPublicDjClasses({ djOfferings = [], allDjEnrollments = [],
   `;
 }
 
-export function renderPublicFeedSections({ state, isManager, isEditorOpen }) {
+export function renderPublicFeedSections({ state, isManager }) {
   const panel = document.getElementById("panel-public");
   if (!panel) return;
   const todayISO = getAucklandTodayISO();
@@ -153,7 +153,6 @@ export function renderPublicFeedSections({ state, isManager, isEditorOpen }) {
   const normalizedRef = state.reflections.map(d => ({ ...d, _date: d.reflection_date || d.devotion_date || d.id || "" })).sort((a, b) => a._date.localeCompare(b._date));
   const todayRef = normalizedRef.find(d => d._date === todayISO) || normalizedRef.find(d => d._date >= todayISO) || normalizedRef[normalizedRef.length - 1] || null;
   const snap = state.snapshot;
-  const editorCls = isEditorOpen ? "" : "hidden";
   const nextServiceDate = formatDateAuckland(nextService?.service_date, "-");
   const todayRefDate = formatDateAuckland(todayRef?._date || todayISO, "-");
 
@@ -170,20 +169,8 @@ export function renderPublicFeedSections({ state, isManager, isEditorOpen }) {
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
           <a href="${escapeHtml(cp.website_url || "https://ifgfpalmy.org")}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white border border-white/15 rounded-xl text-xs font-semibold transition">Public Website (ifgfpalmy.org) ↗</a>
-          ${isManager ? `<button type="button" id="btn-toggle-church-profile" class="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-bold transition">Church Info</button>` : ""}
         </div>
       </div>
-      ${isManager ? `
-        <div id="church-profile-editor" class="${editorCls} bg-slate-950/70 border border-white/15 rounded-xl p-4 text-xs">
-          <form id="form-church-profile" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-end">
-            <div><label class="text-slate-300 font-semibold">Church Name</label><input type="text" id="cp-name" value="${escapeHtml(cp.name)}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white mt-1" /></div>
-            <div><label class="text-slate-300 font-semibold">Service Day</label><input type="text" id="cp-day" value="${escapeHtml(cp.service_day)}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white mt-1" /></div>
-            <div><label class="text-slate-300 font-semibold">Service Time</label><input type="text" id="cp-time" value="${escapeHtml(cp.service_time)}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white mt-1" /></div>
-            <div><label class="text-slate-300 font-semibold">Address</label><input type="text" id="cp-address" value="${escapeHtml(cp.address)}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white mt-1" /></div>
-            <div class="flex gap-2"><div class="flex-1"><label class="text-slate-300 font-semibold">Website URL</label><input type="url" id="cp-website" value="${escapeHtml(cp.website_url)}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white mt-1" /></div><button type="submit" class="self-end px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg">Save</button></div>
-          </form>
-        </div>
-      ` : ""}
     </div>
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <div class="lg:col-span-2 space-y-4">
