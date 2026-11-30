@@ -13,21 +13,34 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { auth, db } from "../config/firebase-config.js";
 import {
+  cleanText,
   formatCurrencyNZD,
   formatDateAuckland,
-  getAucklandIsoDate,
-  sanitizeText
+  getAucklandIsoDate
 } from "../utils/format-utils.js";
 
 const MODULE_TAG = "[disciples-service]";
 const COLLECTION_NAME = "disciples";
 
 function ensureAuthenticated() {
-  if (!db) return { ok: false, message: "Database service is unavailable." };
+  if (!db) {
+    console.error(`${MODULE_TAG} Firestore instance is not available.`);
+    return { ok: false, message: "Database service is unavailable." };
+  }
   if (!auth || !auth.currentUser) {
+    console.warn(`${MODULE_TAG} Blocked Firestore access because user is not signed in.`);
     return { ok: false, message: "Please sign in first to access disciples records." };
   }
   return { ok: true };
+}
+
+function normalizeDepartments(raw = {}) {
+  const sourceList = Array.isArray(raw.departments)
+    ? raw.departments
+    : raw.department
+      ? [raw.department]
+      : [];
+  return sourceList.map((entry) => cleanText(entry)).filter(Boolean);
 }
 
 function normalizeDiscipleRecord(docId, raw = {}) {
@@ -35,18 +48,19 @@ function normalizeDiscipleRecord(docId, raw = {}) {
     typeof raw.joinedDate === "string" && raw.joinedDate.trim()
       ? raw.joinedDate.trim()
       : getAucklandIsoDate(raw.createdAt || new Date());
-  const numericPledge = typeof raw.pledgeAmount === "number" ? raw.pledgeAmount : 0;
+  const numericPledge =
+    typeof raw.pledgeAmount === "number" && Number.isFinite(raw.pledgeAmount) ? raw.pledgeAmount : 0;
   const resolvedName = raw.fullName || raw.name || raw.displayName || "Unnamed Member";
 
   return {
     id: docId,
-    uid: sanitizeText(raw.uid || ""),
-    fullName: sanitizeText(resolvedName),
-    email: sanitizeText(raw.email || "").toLowerCase(),
-    phone: sanitizeText(raw.phone || raw.phoneNumber || raw.mobile || ""),
-    role: sanitizeText(raw.role || "member").toLowerCase(),
-    departments: Array.isArray(raw.departments) ? raw.departments : raw.department ? [raw.department] : [],
-    interests: sanitizeText(raw.interests || raw.ministryInterests || ""),
+    uid: cleanText(raw.uid || ""),
+    fullName: cleanText(resolvedName),
+    email: cleanText(raw.email || "").toLowerCase(),
+    phone: cleanText(raw.phone || raw.phoneNumber || raw.mobile || ""),
+    role: cleanText(raw.role || "member").toLowerCase(),
+    departments: normalizeDepartments(raw),
+    interests: cleanText(raw.interests || raw.ministryInterests || ""),
     joinedIsoDate: isoDate,
     joinedDateDisplay: formatDateAuckland(isoDate),
     pledgeAmount: numericPledge,
@@ -99,14 +113,15 @@ export async function resolveDiscipleForCurrentUser() {
 export async function saveDiscipleContactAndInterests(docId, payload = {}) {
   const guard = ensureAuthenticated();
   if (!guard.ok) return { ok: false, error: guard.message };
-  if (!sanitizeText(docId)) return { ok: false, error: "Invalid member record ID." };
+  const cleanId = cleanText(docId);
+  if (!cleanId) return { ok: false, error: "Invalid member record ID." };
 
   try {
     await setDoc(
-      doc(db, COLLECTION_NAME, docId),
+      doc(db, COLLECTION_NAME, cleanId),
       {
-        phone: sanitizeText(payload.phone || ""),
-        interests: sanitizeText(payload.interests || ""),
+        phone: cleanText(payload.phone || ""),
+        interests: cleanText(payload.interests || ""),
         updatedAt: serverTimestamp(),
         updatedBy: auth.currentUser.uid
       },
@@ -114,7 +129,7 @@ export async function saveDiscipleContactAndInterests(docId, payload = {}) {
     );
     return { ok: true, error: null };
   } catch (error) {
-    console.error(`${MODULE_TAG} Failed to update disciple "${docId}":`, error);
+    console.error(`${MODULE_TAG} Failed to update disciple "${cleanId}":`, error);
     return { ok: false, error: error.message || "Failed to save contact details." };
   }
 }
@@ -122,17 +137,18 @@ export async function saveDiscipleContactAndInterests(docId, payload = {}) {
 export async function archiveDiscipleRecord(docId) {
   const guard = ensureAuthenticated();
   if (!guard.ok) return { ok: false, error: guard.message };
-  if (!sanitizeText(docId)) return { ok: false, error: "Invalid member record ID." };
+  const cleanId = cleanText(docId);
+  if (!cleanId) return { ok: false, error: "Invalid member record ID." };
 
   try {
-    await updateDoc(doc(db, COLLECTION_NAME, docId), {
+    await updateDoc(doc(db, COLLECTION_NAME, cleanId), {
       active: false,
       archivedAt: serverTimestamp(),
       archivedBy: auth.currentUser.uid
     });
     return { ok: true, error: null };
   } catch (error) {
-    console.error(`${MODULE_TAG} Failed to archive disciple "${docId}":`, error);
+    console.error(`${MODULE_TAG} Failed to archive disciple "${cleanId}":`, error);
     return { ok: false, error: error.message || "Failed to archive record." };
   }
 }
