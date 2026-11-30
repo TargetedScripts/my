@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/firebase-config.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/auth.js dan modul layanan Firestore di repositori my
- * Tujuan Script: Menginisialisasi Firebase App, Auth, dan Firestore secara tunggal untuk project myifgfpalmy (Pacific/Auckland).
+ * File Terkoneksi / Dipakai: Diimpor oleh js/auth.js dan layanan Firestore di repositori my
+ * Tujuan Script: Menginisialisasi Firebase App, Auth, dan Firestore secara tunggal untuk project myifgfpalmy (Pacific/Auckland, NZD).
  */
 
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -11,20 +11,20 @@ import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebas
 export const APP_TIMEZONE = "Pacific/Auckland";
 export const APP_CURRENCY = "NZD";
 
-// Ganti nilai di bawah ini dengan konfigurasi Web App asli dari Firebase Console project "myifgfpalmy"
+// Konfigurasi Web App resmi untuk project Firebase "myifgfpalmy"
 const FIREBASE_CONFIG = {
-  apiKey: "PASTE_REAL_API_KEY_FROM_FIREBASE_CONSOLE",
+  apiKey: "AIzaSyDw5SzfnC2aE7e3cvFjbPT4OtxE_-Pw_Fs",
   authDomain: "myifgfpalmy.firebaseapp.com",
   projectId: "myifgfpalmy",
   storageBucket: "myifgfpalmy.firebasestorage.app",
-  messagingSenderId: "PASTE_REAL_MESSAGING_SENDER_ID",
-  appId: "PASTE_REAL_APP_ID"
+  messagingSenderId: "848090209235",
+  appId: "1:848090209235:web:9fd2266a9f08a9e13d6d26",
+  measurementId: "G-JK9DNP3KXD"
 };
 
 export const isFirebaseConfigured = Boolean(
   FIREBASE_CONFIG.apiKey &&
-  !FIREBASE_CONFIG.apiKey.startsWith("PASTE_REAL_") &&
-  !FIREBASE_CONFIG.apiKey.startsWith("REPLACE_WITH_") &&
+  FIREBASE_CONFIG.apiKey.startsWith("AIza") &&
   FIREBASE_CONFIG.projectId === "myifgfpalmy"
 );
 
@@ -41,5 +41,5 @@ function getOrCreateFirebaseApp() {
 }
 
 export const firebaseApp = getOrCreateFirebaseApp();
-export const auth = getAuth(firebaseApp);
-export const db = getFirestore(firebaseApp);
+export const auth = firebaseApp ? getAuth(firebaseApp) : null;
+export const db = firebaseApp ? getFirestore(firebaseApp) : null;
