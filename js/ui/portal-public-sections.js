@@ -1,6 +1,6 @@
 /**
  * Nama Script: js/ui/portal-public-sections.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ../utils/format-helpers.js dan ./db-dj-class.js
+ * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ../utils/format-helpers.js dan ../db-dj-class.js
  * Tujuan Script: Merender bagian publik Church Portal (banner, pengumuman, kelas DJ, jadwal ibadah, refleksi, dan snapshot hub) dengan format dd/mm/yyyy dan pesan error jujur.
  */
 
@@ -12,7 +12,7 @@ import {
   isDjOfferingDisabled,
   isDjOfferingHidden,
   isRegistrationOpen
-} from "./db-dj-class.js";
+} from "../db-dj-class.js";
 
 function getAnnouncementBadgeClass(category) {
   const c = String(category || "General").toLowerCase();
