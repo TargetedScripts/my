@@ -32,6 +32,7 @@ function ensureSubtabHost() {
 function renderChurchInfoPanel(portalState) {
   const cp = portalState.churchProfile || {};
   const canEdit = canManageChurchPortal(portalState.profile);
+  const scheduleLabel = cp.service_time || cp.service_day || "-";
   const editorHtml = canEdit ? `
     <form id="form-church-profile" class="mt-4 pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
       <div><label class="block font-semibold text-slate-700 mb-1">Church Name</label><input id="cp-name" type="text" value="${escText(cp.name || "")}" class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>
@@ -51,7 +52,7 @@ function renderChurchInfoPanel(portalState) {
       </div>
       <p class="text-slate-800 font-semibold">${escText(cp.name || "IFGF Palmerston North")}</p>
       <p class="text-slate-600">${escText(cp.address || "Palmerston North, New Zealand")}</p>
-      <p class="text-slate-600">Schedule: <strong>${escText(cp.service_day || "-")}</strong> • <strong>${escText(cp.service_time || "-")}</strong></p>
+      <p class="text-slate-600">Schedule: <strong>${escText(scheduleLabel)}</strong></p>
       <p class="text-slate-600">Website: <strong>${escText(cp.website_url || "https://ifgfpalmy.org")}</strong></p>
       ${editorHtml}
     </div>
