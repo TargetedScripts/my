@@ -1,24 +1,19 @@
 /**
  * Nama Script: js/ui/portal-admin-subtabs.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui/portal-member-view.js dan js/ui-portal.js; memakai ../utils/format-helpers.js dan ../db-dj-class.js
- * Tujuan Script: Merender subtab Church Info & Announcements serta mengeksekusi aksi Add/Edit/Delete khusus pengguna berhak dengan format dd/mm/yyyy.
+ * Tujuan Script: Merender subtab Church Info & Announcements, menghapus bar subtab ganda lama, serta mengeksekusi aksi Add/Edit/Delete khusus pengguna berhak dengan format dd/mm/yyyy.
  */
 
 import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
 import { getAucklandTodayISO } from "../db-dj-class.js";
 
-function removeDuplicateSingleProfileBar(container, activeSubtabBarId) {
+function removeLegacySubtabBar(container, activeSubtabBarId) {
   const roots = [container?.parentElement, container?.parentElement?.parentElement, document.getElementById("panel-myportal")].filter(Boolean);
   roots.forEach(root => {
     root.querySelectorAll("div, section, nav").forEach(box => {
       if (box.id === activeSubtabBarId || box.contains(document.getElementById(activeSubtabBarId))) return;
-      const buttons = Array.from(box.querySelectorAll("button, a"));
-      const controls = box.querySelectorAll("button, a, input, select, textarea");
-      if (buttons.length === 1 && controls.length === 1) {
-        const txt = String(buttons[0].textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
-        if (txt === "my profile & duties") {
-          box.remove();
-        }
+      if (box.querySelector(".myportal-subtab, [data-myportal-subtab]")) {
+        box.remove();
       }
     });
   });
@@ -99,7 +94,7 @@ export function renderAdminSubtabs({ selfBody, churchProfile, announcements = []
     bar.className = "flex flex-wrap items-center gap-2 bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm mb-4";
     host.insertBefore(bar, selfBody);
   }
-  removeDuplicateSingleProfileBar(bar, bar.id);
+  removeLegacySubtabBar(bar, bar.id);
 
   let churchPanel = document.getElementById("my-subpanel-church-info");
   if (!churchPanel) {
