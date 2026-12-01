@@ -1,10 +1,10 @@
 /**
  * Nama Script: js/ui/portal-public-sections.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ./portal-public-dj.js dan ../utils/format-helpers.js
- * Tujuan Script: Merender bagian publik Church Portal (banner bersih, pengumuman, jadwal ibadah, Today's Reflection dengan tanggal & nama hari sistem Pacific/Auckland dd/mm/yyyy, dan snapshot hub).
+ * Tujuan Script: Merender bagian publik Church Portal (banner bersih, pengumuman, jadwal ibadah, Today's Reflection dengan nama hari + tanggal sistem Pacific/Auckland dd/mm/yyyy, dan snapshot hub).
  */
 
-import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
+import { escapeHtml, formatDateAuckland, toIsoDateAuckland } from "../utils/format-helpers.js";
 import { renderPublicDjClasses } from "./portal-public-dj.js";
 
 function getAnnouncementBadgeClass(category) {
@@ -16,22 +16,22 @@ function getAnnouncementBadgeClass(category) {
 }
 
 function getSystemAucklandTodayISO() {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" });
+  return toIsoDateAuckland(new Date()) || new Date().toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" });
 }
 
-function formatSystemWeekdayDateLabel() {
-  const now = new Date();
-  const iso = now.toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" });
-  const weekday = now.toLocaleDateString("en-NZ", { weekday: "short", timeZone: "Pacific/Auckland" });
-  const [yyyy, mm, dd] = iso.split("-");
-  return `${weekday}, ${dd}/${mm}/${yyyy}`;
+function formatSystemWeekdayDateLabel(todayISO) {
+  const formatted = formatDateAuckland(todayISO, todayISO);
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(todayISO || ""));
+  if (!parts) return formatted;
+  const noonUtc = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), 12, 0, 0));
+  const weekday = new Intl.DateTimeFormat("en-NZ", { weekday: "short", timeZone: "Pacific/Auckland" }).format(noonUtc);
+  return `${weekday}, ${formatted}`;
 }
 
 function extractReflectionDateISO(item) {
   const raw = item?.reflection_date || item?.devotion_date || item?.date || item?.id || "";
-  if (raw && typeof raw.toDate === "function") {
-    return raw.toDate().toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" });
-  }
+  const isoFromHelper = toIsoDateAuckland(raw);
+  if (isoFromHelper) return isoFromHelper;
   const match = String(raw).match(/\d{4}-\d{2}-\d{2}/);
   return match ? match[0] : "";
 }
@@ -77,7 +77,7 @@ export function renderPublicFeedSections({ state, isManager }) {
   const todayRef = normalizedRef.find(d => d._date === todayISO) || normalizedRef.find(d => d._date >= todayISO) || normalizedRef[normalizedRef.length - 1] || null;
   const snap = state.snapshot;
   const nextServiceDate = formatDateAuckland(nextService?.service_date, "-");
-  const todayRefDate = formatSystemWeekdayDateLabel();
+  const todayRefDate = formatSystemWeekdayDateLabel(todayISO);
 
   panel.innerHTML = `
     <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white p-5 rounded-2xl shadow-md space-y-4">
