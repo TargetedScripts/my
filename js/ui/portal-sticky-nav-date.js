@@ -10,19 +10,30 @@ function findPrimaryNavBar() {
   const explicitNav = document.querySelector('nav[aria-label="Primary Navigation"]');
   if (explicitNav) return explicitNav;
 
-  const allNavs = Array.from(document.querySelectorAll("nav, header + div, div"));
-  return allNavs.find(el => {
+  const candidates = Array.from(document.querySelectorAll("nav, header + div, main > div, div"));
+  return candidates.find(el => {
     const txt = String(el.textContent || "");
-    const hasButtons = el.querySelectorAll("button, a").length >= 2;
-    return hasButtons && txt.includes("Church Portal") && txt.includes("My Portal") && el.offsetHeight > 0 && el.offsetHeight < 140;
+    const btnCount = el.querySelectorAll("button, a").length;
+    return btnCount >= 2 && txt.includes("Church Portal") && txt.includes("My Portal") && el.offsetHeight > 0 && el.offsetHeight < 140;
   }) || null;
+}
+
+function getTopOffsetPx() {
+  const header = document.querySelector("header");
+  if (!header || header.offsetHeight <= 0 || header.offsetHeight > 120) return 0;
+  const style = window.getComputedStyle(header);
+  return style.position === "sticky" || style.position === "fixed" ? header.offsetHeight : 0;
 }
 
 export function syncStickyNavWithToday() {
   const nav = findPrimaryNavBar();
-  if (!nav) return;
+  if (!nav) return false;
 
-  nav.classList.add("sticky", "top-0", "z-30", "flex", "items-center", "gap-2");
+  const topOffset = getTopOffsetPx();
+  nav.style.position = "sticky";
+  nav.style.top = `${topOffset}px`;
+  nav.style.zIndex = "30";
+  nav.classList.add("flex", "items-center", "gap-2");
 
   const todayISO = toIsoDateAuckland(new Date()) || new Date().toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" });
   const todayLabel = formatDateAuckland(todayISO, todayISO);
@@ -38,4 +49,19 @@ export function syncStickyNavWithToday() {
   }
 
   dateBadge.textContent = escapeHtml(todayLabel);
+  return true;
+}
+
+function watchNavMount() {
+  if (syncStickyNavWithToday() || typeof MutationObserver === "undefined") return;
+  const observer = new MutationObserver(() => {
+    if (syncStickyNavWithToday()) observer.disconnect();
+  });
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", watchNavMount, { once: true });
+} else {
+  watchNavMount();
 }
