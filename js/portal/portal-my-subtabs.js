@@ -1,12 +1,13 @@
 /*
 Nama Script: js/portal/portal-my-subtabs.js
-File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-member-events.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/db-dj-class.js
-Tujuan Script: Merender subtab Church Info dan Announcement Board di dalam My Portal dengan menampilkan gabungan Service Day + ", " + Service Time apa adanya.
+File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-member-events.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-my-curriculum.js, js/db-dj-class.js
+Tujuan Script: Merender subtab Church Info, Announcement Board, dan Curriculum di dalam My Portal beserta panel kontrolnya.
 */
 
 import { getAucklandTodayISO } from "../db-dj-class.js";
 import { canManageChurchPortal, canManageAnnouncements } from "./portal-helpers.js";
 import { renderAnnouncementBoard } from "./portal-public-ui.js";
+import { renderCurriculumSubtabPanel } from "./portal-my-curriculum.js";
 
 function escText(val) {
   return String(val ?? "")
@@ -117,6 +118,13 @@ function toggleMemberSectionsForSubtab(activeSubtab) {
   });
 }
 
+function renderSubtabContent(portalState, active) {
+  if (active === "church-info") return renderChurchInfoPanel(portalState);
+  if (active === "announcements") return renderAnnouncementBoardPanel(portalState);
+  if (active === "curriculum") return renderCurriculumSubtabPanel(portalState);
+  return "";
+}
+
 export function renderMyPortalSubtabs(portalState) {
   const host = ensureSubtabHost();
   if (!host) return;
@@ -130,8 +138,9 @@ export function renderMyPortalSubtabs(portalState) {
       <button type="button" data-my-subtab="profile" class="${tabBtnCls("profile")}">My Profile &amp; Duties</button>
       <button type="button" data-my-subtab="church-info" class="${tabBtnCls("church-info")}">Church Info</button>
       <button type="button" data-my-subtab="announcements" class="${tabBtnCls("announcements")}">Announcement Board</button>
+      <button type="button" data-my-subtab="curriculum" class="${tabBtnCls("curriculum")}">Curriculum</button>
     </div>
-    <div id="myportal-subtab-content">${active === "church-info" ? renderChurchInfoPanel(portalState) : active === "announcements" ? renderAnnouncementBoardPanel(portalState) : ""}</div>
+    <div id="myportal-subtab-content">${renderSubtabContent(portalState, active)}</div>
   `;
 
   toggleMemberSectionsForSubtab(active);
