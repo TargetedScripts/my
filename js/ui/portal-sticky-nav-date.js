@@ -1,7 +1,7 @@
 /*
 Nama Script: js/ui/portal-sticky-nav-date.js
 File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js
-Tujuan Script: Menjadikan bar tab Church Portal & My Portal sticky saat scroll dan menampilkan hari serta tanggal hari ini (format "Wed, 2 Dec 2026", Pacific/Auckland) di paling kanan dengan font lebih besar.
+Tujuan Script: Menjadikan bar tab Church Portal & My Portal sticky saat scroll dan menampilkan hari serta tanggal hari ini (format "Wed, 2 Dec 2026", Pacific/Auckland) di paling kanan sebagai teks polos tanpa box/background dengan font lebih besar.
 */
 
 function getAucklandDayAndDateLabel() {
@@ -70,11 +70,12 @@ export function syncStickyNavWithToday() {
   if (!dateEl) {
     dateEl = document.createElement("span");
     dateEl.id = "nav-today-date";
-    dateEl.className = "ml-auto px-4 py-1.5 rounded-xl bg-amber-100 text-amber-950 border border-amber-300 text-base sm:text-lg font-bold tracking-tight shrink-0";
+    dateEl.className = "ml-auto px-1 py-0.5 text-slate-900 text-base sm:text-lg font-bold tracking-tight shrink-0 bg-transparent border-0 shadow-none rounded-none";
     tabBar.appendChild(dateEl);
   } else if (dateEl.parentElement !== tabBar) {
     tabBar.appendChild(dateEl);
   }
+  dateEl.className = "ml-auto px-1 py-0.5 text-slate-900 text-base sm:text-lg font-bold tracking-tight shrink-0 bg-transparent border-0 shadow-none rounded-none";
   dateEl.textContent = label;
   return true;
 }
