@@ -22,7 +22,7 @@ import { getMyAssignments, getMyUnavailability } from "./db-portal.js";
 import { getUnavailability } from "./db-roster.js";
 import { getDepartments, getDisciples } from "./db-master.js";
 import { getAucklandTodayISO, getAllDjOfferings, getAllDjEnrollments, registerDiscipleToDjClass } from "./db-dj-class.js";
-
+import { syncStickyNavWithToday } from "./ui/portal-sticky-nav-date.js";
 const portalState = {
   profile: null,
   currentDiscipleDoc: null,
