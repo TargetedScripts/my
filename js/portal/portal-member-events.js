@@ -1,6 +1,6 @@
 /*
 Nama Script: js/portal/portal-member-events.js
-File Terkoneksi / Dipakai: js/ui-portal.js, js/firebase-config.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js
+File Terkoneksi / Dipakai: js/ui-portal.js, js/firebase-config.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js
 Tujuan Script: Menangani event submit dan aksi pada My Portal (pengumuman, pembuatan kelas DJ, blockout tanggal, dan profil kontak).
 */
 
@@ -12,7 +12,8 @@ import { normalizeDjKey, getAucklandTodayISO, getAllDjOfferings, createDjClassOf
 import { canManageAnnouncements, canManageDjClasses, fetchAnnouncements } from "./portal-helpers.js";
 import { renderAnnouncementBoard, renderPublicDjClasses } from "./portal-public-ui.js";
 import { applyMemberPortalLayoutOrder, renderMyDjClassesSection } from "./portal-member-ui.js";
-import { renderAnnouncementManagerInMyPortal, renderDjFacilitatorTeachingPanel, loadSelectedDjEnrollmentsIntoState } from "./portal-staff-panels.js";
+import { renderDjFacilitatorTeachingPanel, loadSelectedDjEnrollmentsIntoState } from "./portal-staff-panels.js";
+import { renderMyPortalSubtabs } from "./portal-my-subtabs.js";
 
 export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
   if (portalState.memberEventsBound) return;
@@ -41,8 +42,8 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
           });
           e.target.reset();
           portalState.announcements = await fetchAnnouncements();
-          renderAnnouncementBoard(portalState);
-          renderAnnouncementManagerInMyPortal(portalState);
+          renderAnnouncementBoard({ announcements: portalState.announcements });
+          renderMyPortalSubtabs(portalState);
         } catch (err) { alert("Failed to post announcement: " + (err?.message || err)); }
         finally { if (btn) btn.disabled = false; }
       } else if (e.target.id === "form-create-dj-offering") {
@@ -87,8 +88,8 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
       try {
         await deleteDoc(doc(db, "announcements", annId));
         portalState.announcements = portalState.announcements.filter(a => a.id !== annId);
-        renderAnnouncementBoard(portalState);
-        renderAnnouncementManagerInMyPortal(portalState);
+        renderAnnouncementBoard({ announcements: portalState.announcements });
+        renderMyPortalSubtabs(portalState);
       } catch (err) { delBtn.disabled = false; alert("Failed to delete announcement: " + (err?.message || err)); }
     });
   }
