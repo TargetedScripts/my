@@ -1,7 +1,7 @@
 /*
 Nama Script: js/ui-portal.js
-File Terkoneksi / Dipakai: js/firebase-config.js, js/db-portal.js, js/db-content.js, js/db-roster.js, js/db-master.js, js/db-dj-class.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js, js/portal/portal-member-events.js, js/ui/portal-sticky-nav-date.js
-Tujuan Script: Mengkoordinasikan state portal jemaat & My Portal, memuat data Firestore, mengikat event utama, dan mengaktifkan sticky tab serta tanggal kanan.
+File Terkoneksi / Dipakai: js/firebase-config.js, js/db-portal.js, js/db-content.js, js/db-roster.js, js/db-master.js, js/db-dj-class.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js, js/portal/portal-member-events.js, js/portal/portal-my-subtabs.js, js/ui/portal-sticky-nav-date.js
+Tujuan Script: Mengkoordinasikan state portal jemaat & My Portal, memuat data Firestore, mengikat event utama, serta mengaktifkan subtab My Portal dan sticky tab.
 */
 
 import { db } from "./firebase-config.js";
@@ -14,8 +14,9 @@ import { normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOffering
 import { DEFAULT_CHURCH_PROFILE, canManageChurchPortal, canManageDjClasses, resolveManagedDepartments, resolveDiscipleForCurrentUser, fetchSelectableMinistryRoles, fetchChurchProfile, fetchAnnouncements, fetchHubSnapshotCounts } from "./portal/portal-helpers.js";
 import { renderPublicDjClasses, renderPublicFeed } from "./portal/portal-public-ui.js";
 import { applyMemberPortalLayoutOrder, renderMyInterestsChecklist, renderMyProfileHeader, renderMyDjClassesSection, renderMyDuties, renderMyBlockouts, registerMemberPortalWindowHandlers } from "./portal/portal-member-ui.js";
-import { renderAnnouncementManagerInMyPortal, renderDepartmentRosterManagerInMyPortal, renderDjFacilitatorTeachingPanel, registerStaffPanelWindowHandlers, loadSelectedDjEnrollmentsIntoState } from "./portal/portal-staff-panels.js";
+import { renderDepartmentRosterManagerInMyPortal, renderDjFacilitatorTeachingPanel, registerStaffPanelWindowHandlers, loadSelectedDjEnrollmentsIntoState } from "./portal/portal-staff-panels.js";
 import { bindMemberPortalEvents } from "./portal/portal-member-events.js";
+import { renderMyPortalSubtabs, bindMyPortalSubtabEvents } from "./portal/portal-my-subtabs.js";
 import { syncStickyNavWithToday } from "./ui/portal-sticky-nav-date.js";
 
 const { getPublicMonthlyThemes, getPublicWeeklyInsights, getMyAssignments, getMyUnavailability } = dbPortal;
@@ -33,8 +34,31 @@ const portalState = {
   allDjEnrollments: [], selectedDjOfferingId: "", selectedDjEnrollments: [], djEditModeOpen: false,
   myDuties: [], myBlockouts: [], allDepartments: [], allRoles: [], allDisciples: [],
   allUnavailability: [], managedDepartments: [], selectedRosterDate: "", dateAssignments: [],
-  publicEventsBound: false, memberEventsBound: false
+  activeMySubtab: "profile", publicEventsBound: false, memberEventsBound: false
 };
+
+async function saveChurchProfileFromForm(formEl) {
+  if (!canManageChurchPortal(portalState.profile)) return;
+  const payload = {
+    church_id: "ifgf_palmy",
+    name: document.getElementById("cp-name")?.value.trim() || "IFGF Palmerston North",
+    service_day: document.getElementById("cp-day")?.value.trim() || "Sunday",
+    service_time: document.getElementById("cp-time")?.value.trim() || "4:30 PM",
+    address: document.getElementById("cp-address")?.value.trim() || "Palmerston North, New Zealand",
+    website_url: document.getElementById("cp-website")?.value.trim() || "https://ifgfpalmy.org",
+    timezone: "Pacific/Auckland", updated_at: serverTimestamp()
+  };
+  try {
+    await setDoc(doc(db, "church_profile", "ifgf_palmy"), payload, { merge: true });
+    portalState.churchProfile = { ...portalState.churchProfile, ...payload };
+    document.getElementById("church-profile-editor")?.classList.add("hidden");
+    renderPublicFeed(portalState);
+    renderMyPortalSubtabs(portalState);
+    syncStickyNavWithToday();
+    if (portalState.profile?.discipleDoc) renderMyDuties(portalState);
+    if (formEl) alert("Church Info saved.");
+  } catch (err) { alert("Failed to save church profile: " + (err?.message || err)); }
+}
 
 export async function initPublicPortal() {
   try {
@@ -59,25 +83,9 @@ function bindPublicPortalEvents() {
   if (!panel) return;
 
   panel.addEventListener("submit", async e => {
-    if (e.target.id !== "form-church-profile" || !canManageChurchPortal(portalState.profile)) return;
+    if (e.target.id !== "form-church-profile") return;
     e.preventDefault();
-    const payload = {
-      church_id: "ifgf_palmy",
-      name: document.getElementById("cp-name")?.value.trim() || "IFGF Palmerston North",
-      service_day: document.getElementById("cp-day")?.value.trim() || "Sunday",
-      service_time: document.getElementById("cp-time")?.value.trim() || "4:30 PM",
-      address: document.getElementById("cp-address")?.value.trim() || "Palmerston North, New Zealand",
-      website_url: document.getElementById("cp-website")?.value.trim() || "https://ifgfpalmy.org",
-      timezone: "Pacific/Auckland", updated_at: serverTimestamp()
-    };
-    try {
-      await setDoc(doc(db, "church_profile", "ifgf_palmy"), payload, { merge: true });
-      portalState.churchProfile = { ...portalState.churchProfile, ...payload };
-      document.getElementById("church-profile-editor")?.classList.add("hidden");
-      renderPublicFeed(portalState);
-      syncStickyNavWithToday();
-      if (portalState.profile?.discipleDoc) renderMyDuties(portalState);
-    } catch (err) { alert("Failed to save church profile: " + (err?.message || err)); }
+    await saveChurchProfileFromForm(e.target);
   });
 
   panel.addEventListener("click", async e => {
@@ -113,7 +121,17 @@ export async function initMemberSelfService(profile) {
   portalState.profile = profile;
   registerMemberPortalWindowHandlers(portalState, refreshMemberSelfService);
   registerStaffPanelWindowHandlers(portalState, () => loadSelectedDjEnrollmentsIntoState(portalState), null);
+  bindMyPortalSubtabEvents(portalState);
   bindMemberPortalEvents(portalState, refreshMemberSelfService);
+  const memberBody = document.getElementById("member-selfservice-body");
+  if (memberBody && !memberBody.dataset.churchProfileSubmitBound) {
+    memberBody.dataset.churchProfileSubmitBound = "true";
+    memberBody.addEventListener("submit", async e => {
+      if (e.target.id !== "form-church-profile") return;
+      e.preventDefault();
+      await saveChurchProfileFromForm(e.target);
+    });
+  }
   await refreshMemberSelfService();
   renderPublicFeed(portalState);
   syncStickyNavWithToday();
@@ -163,6 +181,7 @@ async function refreshMemberSelfService() {
   if (document.getElementById("my-address-input")) document.getElementById("my-address-input").value = discipleDoc.address || "";
   renderMyInterestsChecklist(portalState, discipleDoc.ministry_interests || []);
   renderMyDuties(portalState); renderMyBlockouts(portalState); renderMyDjClassesSection(portalState);
-  renderDepartmentRosterManagerInMyPortal(portalState); renderAnnouncementManagerInMyPortal(portalState); renderDjFacilitatorTeachingPanel(portalState);
+  renderDepartmentRosterManagerInMyPortal(portalState); renderDjFacilitatorTeachingPanel(portalState);
   applyMemberPortalLayoutOrder(portalState);
+  renderMyPortalSubtabs(portalState);
 }
