@@ -1,11 +1,13 @@
 /*
 Nama Script: js/portal/portal-my-subtabs.js
 File Terkoneksi / Dipakai: js/portal/portal-member-events.js, js/ui-portal.js, js/portal/portal-my-curriculum.js
-Tujuan Script: Memastikan bar sub-tab utama My Portal selalu tersedia di DOM, merender sub-tab tanpa duplikasi, dan membersihkan bar tunggal duplikat.
+Tujuan Script: Merender satu bar sub-tab My Portal tanpa duplikasi, menghapus bar duplikat di luar host, dan menangani klik sub-tab tanpa error.
 */
 
 const SUBTAB_ITEMS = [
   { key: "profile", label: "My Profile & Duties", alwaysVisible: true },
+  { key: "church-info", label: "Church Info", alwaysVisible: true },
+  { key: "announcements", label: "Announcement Board", alwaysVisible: true },
   { key: "dept-roles", label: "Departments & Service Roles", requiresLeader: true },
   { key: "curriculum", label: "Curriculum", requiresLeader: true },
   { key: "media-services", label: "Media & Services", requiresMedia: true }
@@ -18,38 +20,52 @@ function canShowSubtab(item, { isLeader, isMedia }) {
   return false;
 }
 
-function findMyPortalContainer() {
-  // Cari area konten My Portal yang memuat kartu profil anggota (misalnya "Tedy Sutedja").
-  const profileBtn = Array.from(document.querySelectorAll("button"))
-    .find(btn => btn.textContent.trim() === "My Profile & Duties" && !btn.dataset.myportalSubtab);
-
-  if (profileBtn) {
-    const standaloneBox = profileBtn.closest("div.bg-white");
-    const container = standaloneBox?.parentElement;
-    if (container) {
-      // Hapus kotak tombol tunggal duplikat yang berdiri sendiri di atas konten profil.
-      standaloneBox.remove();
-      return container;
-    }
+function isDuplicateSubtabBox(box, host) {
+  if (!box || (host && (host === box || host.contains(box) || box.contains(host)))) {
+    return false;
   }
+  const hasProfileBtn = Array.from(box.querySelectorAll("button")).some(
+    btn => btn.textContent.trim() === "My Profile & Duties"
+  );
+  if (!hasProfileBtn) return false;
+  // Bar sub-tab duplikat biasanya berupa panel kecil berbaris tombol sub-tab di atas/bawah host.
+  return box.offsetHeight > 0 && box.offsetHeight < 140;
+}
 
-  return document.getElementById("member-selfservice-body")
-    || document.getElementById("panel-my")
-    || document.querySelector("[data-tab-panel='my']")
-    || null;
+function cleanupDuplicateSubtabBars(host) {
+  const roots = [
+    host?.parentElement,
+    document.getElementById("member-selfservice-body"),
+    document.getElementById("panel-my"),
+    document.body
+  ].filter(Boolean);
+
+  roots.forEach(root => {
+    Array.from(root.querySelectorAll("div.bg-white, div.rounded-xl, div.rounded-2xl")).forEach(box => {
+      if (isDuplicateSubtabBox(box, host)) {
+        // Hapus bar sub-tab ganda yang dirender di luar #myportal-subtabs-host.
+        box.remove();
+      }
+    });
+  });
 }
 
 function ensureSubtabHost(hostId = "myportal-subtabs-host") {
   let host = document.getElementById(hostId);
-  if (host) return host;
+  if (!host) {
+    const profileCard = Array.from(document.querySelectorAll("div.bg-white")).find(el =>
+      el.textContent.includes("IFGF0001") || el.textContent.includes("Upcoming Duties")
+    );
+    const parent = profileCard?.parentElement || document.getElementById("member-selfservice-body") || document.getElementById("panel-my");
+    if (!parent) return null;
 
-  const container = findMyPortalContainer();
-  if (!container) return null;
+    host = document.createElement("div");
+    host.id = hostId;
+    host.className = "mb-3";
+    parent.insertBefore(host, profileCard || parent.firstChild);
+  }
 
-  host = document.createElement("div");
-  host.id = hostId;
-  host.className = "mb-3";
-  container.prepend(host);
+  cleanupDuplicateSubtabBars(host);
   return host;
 }
 
@@ -69,7 +85,7 @@ export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}
       ? "myportal-subtab bg-slate-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold"
       : "myportal-subtab bg-slate-100 text-slate-700 hover:bg-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold";
     const hiddenAttr = visible ? "" : " hidden";
-    const idAttr = item.key === "profile" ? "" : ` id="subtab-btn-${item.key}"`;
+    const idAttr = ["dept-roles", "curriculum", "media-services"].includes(item.key) ? ` id="subtab-btn-${item.key}"` : "";
 
     return `<button type="button"${idAttr} class="${classes}" data-myportal-subtab="${item.key}"${hiddenAttr}>${item.label}</button>`;
   }).join("\n        ");
@@ -85,8 +101,9 @@ export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}
     host.dataset.isLeader = String(isLeader);
     host.dataset.isMedia = String(isMedia);
     host.innerHTML = html;
+    cleanupDuplicateSubtabBars(host);
   } else {
-    console.warn("[portal-my-subtabs] Could not create or locate host:", hostId);
+    console.warn("[portal-my-subtabs] Host not available:", hostId);
   }
 
   return html;
@@ -101,7 +118,7 @@ export function syncMyPortalSubtabs({ activeSubtab = "profile", isLeader = true,
   host.querySelectorAll("[data-my-subtab]").forEach(el => el.remove());
 
   const existingButtons = host.querySelectorAll("button[data-myportal-subtab]");
-  if (!existingButtons.length) {
+  if (existingButtons.length < SUBTAB_ITEMS.length) {
     renderMyPortalSubtabs(hostId, { activeSubtab, isLeader, isMedia });
     return;
   }
@@ -122,6 +139,8 @@ export function syncMyPortalSubtabs({ activeSubtab = "profile", isLeader = true,
     btn.classList.toggle("text-slate-700", !isActive);
     btn.classList.toggle("hover:bg-slate-200", !isActive);
   });
+
+  cleanupDuplicateSubtabBars(host);
 }
 
 export function bindMyPortalSubtabEvents(onSelectSubtab) {
