@@ -44,7 +44,7 @@ const portalState = {
   loadErrors: [],
   publicBound: false
 };
-
+syncStickyNavWithToday();
 function hasAdminBadgeInDom() {
   const profileArea = document.getElementById("myportal-subpanel-profile") || document.body;
   const txt = String(profileArea?.textContent || "").toUpperCase();
