@@ -1,32 +1,38 @@
 /**
  * Nama Script: js/ui/portal-sticky-nav-date.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js
- * Tujuan Script: Menjadikan bar navigasi utama sticky saat scroll dan menampilkan tanggal sistem TODAY() (dd/mm/yyyy, Pacific/Auckland) di sebelah paling kanan sejajar tab.
+ * Tujuan Script: Menjadikan bar tab utama (Church Portal & My Portal) sticky saat scroll dan menampilkan hari serta tanggal hari ini (format "Wed, 2 Dec 2026", Pacific/Auckland) di paling kanan dengan font lebih besar.
  */
 
-function getAucklandTodayParts() {
+function getAucklandTodayFormatted() {
   const parts = new Intl.DateTimeFormat("en-NZ", {
     timeZone: "Pacific/Auckland",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric"
   }).formatToParts(new Date());
   const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
-  return {
-    iso: `${map.year}-${map.month}-${map.day}`,
-    dmy: `${map.day}/${map.month}/${map.year}`
-  };
+  return `${map.weekday}, ${map.day} ${map.month} ${map.year}`;
 }
 
-function findPrimaryNavBar() {
+function findPrimaryTabBar() {
   const explicitNav = document.querySelector('nav[aria-label="Primary Navigation"]');
   if (explicitNav) return explicitNav;
-  const candidates = Array.from(document.querySelectorAll("nav, header + div, main > div, div"));
-  return candidates.find(el => {
-    const txt = String(el.textContent || "");
-    const btnCount = el.querySelectorAll("button, a").length;
-    return btnCount >= 2 && txt.includes("Church Portal") && el.offsetHeight > 0 && el.offsetHeight < 140;
-  }) || null;
+
+  const buttons = Array.from(document.querySelectorAll("button, a"));
+  const churchBtn = buttons.find(el => String(el.textContent || "").includes("Church Portal"));
+  const myBtn = buttons.find(el => String(el.textContent || "").includes("My Portal"));
+  if (churchBtn && myBtn) {
+    let parent = churchBtn.parentElement;
+    while (parent && parent !== document.body) {
+      if (parent.contains(myBtn) && parent.offsetHeight > 0 && parent.offsetHeight < 120) {
+        return parent;
+      }
+      parent = parent.parentElement;
+    }
+  }
+  return null;
 }
 
 function getTopOffsetPx() {
@@ -37,25 +43,25 @@ function getTopOffsetPx() {
 }
 
 export function syncStickyNavWithToday() {
-  const nav = findPrimaryNavBar();
+  const nav = findPrimaryTabBar();
   if (!nav) return false;
 
   nav.style.position = "sticky";
-  nav.style.top = `${getTopOffsetPx()}px`;
+  nav.style.top = `${getTopOffsetPx() + 8}px`;
   nav.style.zIndex = "30";
-  nav.classList.add("flex", "items-center", "gap-2");
+  nav.classList.add("flex", "flex-wrap", "items-center", "gap-2", "bg-white/95", "backdrop-blur", "shadow-sm");
 
-  const { dmy } = getAucklandTodayParts();
+  const label = getAucklandTodayFormatted();
   let dateBadge = document.getElementById("nav-today-date");
   if (!dateBadge) {
     dateBadge = document.createElement("span");
     dateBadge.id = "nav-today-date";
-    dateBadge.className = "ml-auto px-3 py-1.5 rounded-lg bg-amber-100 text-amber-950 font-mono text-xs font-bold shrink-0";
+    dateBadge.className = "ml-auto px-3.5 py-1.5 rounded-xl bg-amber-100 text-amber-950 border border-amber-200 text-sm sm:text-base font-bold tracking-tight shrink-0";
     nav.appendChild(dateBadge);
   } else if (dateBadge.parentElement !== nav) {
     nav.appendChild(dateBadge);
   }
-  dateBadge.textContent = dmy;
+  dateBadge.textContent = label;
   return true;
 }
 
