@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/portal-member-view.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ../utils/format-helpers.js, ../db-portal.js, ../db-roster.js, dan ../db-dj-class.js
- * Tujuan Script: Merender dan menangani Member Self-Service (duties, blockouts, profil, DJ, serta subtab Church Info & Announcements yang hanya menampilkan tombol/panel jika berhak) dengan format dd/mm/yyyy.
+ * Tujuan Script: Merender dan menangani Member Self-Service di #myportal-subpanel-profile (duties, blockouts, profil, DJ, serta subtab Church Info & Announcements khusus role berhak) dengan format dd/mm/yyyy.
  */
 
 import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
@@ -24,6 +24,14 @@ function formatDateRangeLabel(start, end) {
   const sLabel = start ? formatDateAuckland(start, start) : "-";
   if (!end || start === end) return sLabel;
   return `${sLabel} → ${formatDateAuckland(end, end)}`;
+}
+
+function getProfileSubpanelEl() {
+  return (
+    document.getElementById("myportal-subpanel-profile") ||
+    document.getElementById("member-selfservice-body") ||
+    null
+  );
 }
 
 export function renderMyProfileHeader(discipleDoc, myDuties, isSysAdmin, managedDepts) {
@@ -167,7 +175,7 @@ export function renderMyBlockouts(myBlockouts, onReload) {
 }
 
 export function renderMyDjClassesSection({ discipleDoc, djOfferings, allDjEnrollments, onEnrollDone }) {
-  const bodyEl = document.getElementById("member-selfservice-body");
+  const bodyEl = getProfileSubpanelEl();
   if (!bodyEl) return;
   let container = document.getElementById("my-portal-dj-classes-card");
   if (!container) {
@@ -232,38 +240,40 @@ export function renderMyDjClassesSection({ discipleDoc, djOfferings, allDjEnroll
   });
 }
 
-function isEmptyWrapperElement(el) {
+function isEmptyBoxElement(el) {
   if (!el || el.nodeType !== 1) return false;
-  const tag = el.tagName;
-  if (!["DIV", "SECTION", "ARTICLE", "ASIDE", "HEADER", "FOOTER"].includes(tag)) return false;
-  if (el.id === "member-unregistered-notice" || el.id === "panel-myportal" || el.id === "panel-public") return false;
-  const hasVisibleText = String(el.textContent || "").trim().length > 0;
-  const hasInteractiveOrMedia = el.querySelectorAll("input, select, textarea, button, a, img, svg, video, table, canvas, iframe").length > 0;
-  return !hasVisibleText && !hasInteractiveOrMedia;
+  if (!["DIV", "SECTION", "ARTICLE", "ASIDE", "P"].includes(el.tagName)) return false;
+  if (["member-unregistered-notice", "panel-myportal", "panel-public", "myportal-subpanel-profile", "my-portal-subtabs-bar", "my-subpanel-church-info", "my-subpanel-announcements"].includes(el.id)) return false;
+  const textLen = String(el.textContent || "").replace(/\s+/g, "").length;
+  const hasRealChild = el.querySelectorAll("input, select, textarea, button, a, img, svg, video, table, canvas, iframe, h1, h2, h3, h4, h5, h6, label").length > 0;
+  return textLen === 0 && !hasRealChild;
 }
 
-function cleanEmptyBoxesAroundBar(panel, bar) {
-  panel.querySelectorAll("button, a").forEach(el => {
-    if (bar.contains(el) || el.hasAttribute("data-my-subtab")) return;
-    const label = String(el.textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
-    if (label === "my profile & duties") {
-      const parent = el.parentElement;
-      el.remove();
-      if (parent && !parent.contains(bar) && isEmptyWrapperElement(parent)) {
-        parent.remove();
-      }
-    }
-  });
+function cleanEmptyBoxesAboveProfile(profileEl, bar) {
+  const nameEl = document.getElementById("my-profile-name");
+  const profileCard = nameEl?.closest("div.rounded-xl, div.rounded-2xl, div.bg-white, section, article") || null;
 
-  // Bersihkan elemen pembungkus kosong di sekitar bar maupun tepat di atas #panel-myportal
-  const roots = [panel, panel.parentElement, panel.parentElement?.parentElement].filter(Boolean);
-  roots.forEach(root => {
-    Array.from(root.children).forEach(child => {
-      if (child === bar || child.contains(bar) || child.contains(panel)) return;
-      if (isEmptyWrapperElement(child)) {
-        child.remove();
+  const candidates = [];
+  if (profileEl) {
+    Array.from(profileEl.children).forEach(ch => {
+      if (ch === profileCard || ch.contains(nameEl)) return;
+      if (!profileCard || (ch.compareDocumentPosition(profileCard) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+        candidates.push(ch);
       }
     });
+    const hostPanel = profileEl.parentElement;
+    if (hostPanel) {
+      Array.from(hostPanel.children).forEach(ch => {
+        if (ch === bar || ch.contains(bar) || ch === profileEl || ch.contains(profileEl)) return;
+        candidates.push(ch);
+      });
+    }
+  }
+
+  candidates.forEach(el => {
+    if (isEmptyBoxElement(el)) {
+      el.remove();
+    }
   });
 }
 
@@ -312,27 +322,26 @@ function buildAnnouncementsSubpanelHtml(announcements, editingAnn) {
 }
 
 export function renderMyPortalSubtabs({ churchProfile, announcements = [], editingAnnouncement = null, canManage = false, activeSubtab = "profile" }) {
-  const panel = document.getElementById("panel-myportal");
-  if (!panel) return;
-  const selfBody = document.getElementById("member-selfservice-body");
-  if (!selfBody) return;
+  const selfBody = getProfileSubpanelEl();
+  if (!selfBody || !selfBody.parentNode) return;
+  const hostContainer = selfBody.parentNode;
 
   let bar = document.getElementById("my-portal-subtabs-bar");
   if (!bar) {
     bar = document.createElement("div");
     bar.id = "my-portal-subtabs-bar";
     bar.className = "flex flex-wrap items-center gap-2 bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm mb-4";
-    selfBody.parentNode.insertBefore(bar, selfBody);
+    hostContainer.insertBefore(bar, selfBody);
   }
 
-  cleanEmptyBoxesAroundBar(panel, bar);
+  cleanEmptyBoxesAboveProfile(selfBody, bar);
 
   let churchPanel = document.getElementById("my-subpanel-church-info");
   if (!churchPanel) {
     churchPanel = document.createElement("div");
     churchPanel.id = "my-subpanel-church-info";
     churchPanel.className = "hidden bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4";
-    selfBody.parentNode.insertBefore(churchPanel, selfBody.nextSibling);
+    hostContainer.insertBefore(churchPanel, selfBody.nextSibling);
   }
 
   let annPanel = document.getElementById("my-subpanel-announcements");
@@ -340,10 +349,10 @@ export function renderMyPortalSubtabs({ churchProfile, announcements = [], editi
     annPanel = document.createElement("div");
     annPanel.id = "my-subpanel-announcements";
     annPanel.className = "hidden bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4";
-    churchPanel.parentNode.insertBefore(annPanel, churchPanel.nextSibling);
+    hostContainer.insertBefore(annPanel, churchPanel.nextSibling);
   }
 
-  // Jika user tidak punya hak, tombol dan panel Church Info & Announcements tidak ditampilkan
+  // Jika user tidak punya hak, tombol/subtab dan panel pengelolaan tidak ditampilkan
   if (!canManage) {
     bar.classList.add("hidden");
     bar.innerHTML = "";
@@ -393,10 +402,10 @@ export function renderMyPortalSubtabs({ churchProfile, announcements = [], editi
 }
 
 export function bindMemberSelfServiceForms({ getProfile, onReload, onSelectSubtab, onSaveChurchInfo, onSaveAnnouncement, onEditAnnouncement, onDeleteAnnouncement }) {
-  const panel = document.getElementById("panel-myportal");
-  if (panel && panel.dataset.subtabBound !== "1") {
-    panel.dataset.subtabBound = "1";
-    panel.addEventListener("click", async (e) => {
+  const hostEl = getProfileSubpanelEl()?.parentElement || document.getElementById("panel-myportal") || document.body;
+  if (hostEl && hostEl.dataset.subtabBound !== "1") {
+    hostEl.dataset.subtabBound = "1";
+    hostEl.addEventListener("click", async (e) => {
       const tabBtn = e.target.closest("button[data-my-subtab]");
       if (tabBtn && typeof onSelectSubtab === "function") {
         onSelectSubtab(tabBtn.dataset.mySubtab);
@@ -417,7 +426,7 @@ export function bindMemberSelfServiceForms({ getProfile, onReload, onSelectSubta
       }
     });
 
-    panel.addEventListener("submit", async (e) => {
+    hostEl.addEventListener("submit", async (e) => {
       if (e.target.id === "form-my-church-info" && typeof onSaveChurchInfo === "function") {
         e.preventDefault();
         await onSaveChurchInfo({
