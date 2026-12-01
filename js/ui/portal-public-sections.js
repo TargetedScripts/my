@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/portal-public-sections.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ./portal-public-dj.js dan ../utils/format-helpers.js
- * Tujuan Script: Merender bagian publik Church Portal (banner bersih mengikuti Church Info tanpa duplikasi "Sunday", pengumuman, jadwal ibadah, Today's Reflection akurat tanggal Auckland tanpa tampilan tanggal, dan snapshot hub).
+ * Tujuan Script: Merender bagian publik Church Portal (banner bersih tanpa hardcode "Sunday", pengumuman, jadwal ibadah, Today's Reflection akurat tanggal Auckland tanpa tampilan tanggal, dan snapshot hub).
  */
 
 import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
@@ -41,13 +41,20 @@ function getAnnouncementBadgeClass(category) {
   return "bg-slate-100 text-slate-700 border-slate-200";
 }
 
+function stripHardcodedSunday(text) {
+  return String(text || "")
+    .replace(/\bsunday\b\s*[:\-•]?\s*/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 function formatChurchScheduleBadge(cp) {
-  const day = String(cp?.service_day || "").trim();
-  const time = String(cp?.service_time || "").trim();
-  if (!day) return time;
-  if (!time) return day;
-  if (time.toLowerCase().startsWith(day.toLowerCase())) return time;
-  return `${day} • ${time}`;
+  const rawDay = stripHardcodedSunday(cp?.service_day);
+  const rawTime = stripHardcodedSunday(cp?.service_time);
+  if (!rawDay) return rawTime;
+  if (!rawTime) return rawDay;
+  if (rawTime.toLowerCase().startsWith(rawDay.toLowerCase())) return rawTime;
+  return `${rawDay} • ${rawTime}`;
 }
 
 function pickTodayReflection(reflections, todayISO) {
@@ -126,14 +133,14 @@ export function renderPublicFeedSections({ state, isManager }) {
         </div>
         <div id="public-dj-classes-section"></div>
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-bold text-sm text-slate-900">Next Sunday Service</h3>${activeMonth ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">${escapeHtml(activeMonth.month_key)} • ${escapeHtml(activeMonth.title)}</span>` : ""}</div>
+          <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-bold text-sm text-slate-900">Next Service</h3>${activeMonth ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">${escapeHtml(activeMonth.month_key)} • ${escapeHtml(activeMonth.title)}</span>` : ""}</div>
           ${nextService ? `
             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
               <div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded">${escapeHtml(formatDateAuckland(nextService.service_date, "-"))}</span>${scheduleBadge ? `<span class="font-semibold text-slate-700">${escapeHtml(scheduleBadge)}</span>` : ""}</div>${nextService.speaker ? `<span class="font-bold px-2.5 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded-full">${escapeHtml(nextService.speaker)}</span>` : ""}</div>
               <h4 class="font-bold text-base text-slate-900">${escapeHtml(nextService.title)}</h4>
               ${nextService.scripture_reading || nextService.key_verse ? `<p class="text-slate-600">${escapeHtml(nextService.scripture_reading || "")}${nextService.key_verse ? ` • ${escapeHtml(nextService.key_verse)}` : ""}</p>` : ""}
             </div>
-          ` : `<p class="text-xs text-slate-500">No upcoming Sunday service scheduled yet.</p>`}
+          ` : `<p class="text-xs text-slate-500">No upcoming service scheduled yet.</p>`}
         </div>
       </div>
       <div class="space-y-4">
@@ -155,7 +162,7 @@ export function renderPublicFeedSections({ state, isManager }) {
             <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><p class="text-lg font-extrabold text-slate-900">${snap.departmentsCount}</p><p class="text-[10px] font-semibold text-slate-500 uppercase">Departments</p></div>
             <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><p class="text-lg font-extrabold text-slate-900">${snap.rolesCount}</p><p class="text-[10px] font-semibold text-slate-500 uppercase">Ministry Roles</p></div>
           </div>
-          ${isManager ? `<div class="grid grid-cols-2 gap-2 pt-1 text-xs"><button type="button" data-jump-tab="roster" class="px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-center">Sunday Roster</button><button type="button" data-jump-tab="disciples" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-xl text-center">Disciples (360°)</button></div>` : ""}
+          ${isManager ? `<div class="grid grid-cols-2 gap-2 pt-1 text-xs"><button type="button" data-jump-tab="roster" class="px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-center">Ministry Roster</button><button type="button" data-jump-tab="disciples" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-xl text-center">Disciples (360°)</button></div>` : ""}
         </div>
       </div>
     </div>`;
