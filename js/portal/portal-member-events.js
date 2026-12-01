@@ -1,0 +1,129 @@
+/*
+Nama Script: js/portal/portal-member-events.js
+File Terkoneksi / Dipakai: js/ui-portal.js, js/firebase-config.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js
+Tujuan Script: Menangani event submit dan aksi pada My Portal (pengumuman, pembuatan kelas DJ, blockout tanggal, dan profil kontak).
+*/
+
+import { db } from "../firebase-config.js";
+import { collection, doc, addDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { updateMyContactProfile } from "../db-portal.js";
+import { addUnavailability } from "../db-roster.js";
+import { normalizeDjKey, getAucklandTodayISO, getAllDjOfferings, createDjClassOffering } from "../db-dj-class.js";
+import { canManageAnnouncements, canManageDjClasses, fetchAnnouncements } from "./portal-helpers.js";
+import { renderAnnouncementBoard, renderPublicDjClasses } from "./portal-public-ui.js";
+import { applyMemberPortalLayoutOrder, renderMyDjClassesSection } from "./portal-member-ui.js";
+import { renderAnnouncementManagerInMyPortal, renderDjFacilitatorTeachingPanel, loadSelectedDjEnrollmentsIntoState } from "./portal-staff-panels.js";
+
+export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
+  if (portalState.memberEventsBound) return;
+  portalState.memberEventsBound = true;
+  const memberBody = document.getElementById("member-selfservice-body");
+
+  if (memberBody && !memberBody.dataset.portalActionsBound) {
+    memberBody.dataset.portalActionsBound = "true";
+    memberBody.addEventListener("submit", async e => {
+      if (e.target.id === "form-announcement") {
+        e.preventDefault();
+        if (!canManageAnnouncements(portalState.profile)) return alert("You do not have Announcement Board posting access.");
+        const title = document.getElementById("ann-title")?.value.trim() || "";
+        const body = document.getElementById("ann-body")?.value.trim() || "";
+        if (!title || !body) return;
+        const btn = e.target.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+          await addDoc(collection(db, "announcements"), {
+            church_id: portalState.churchProfile.church_id || "ifgf_palmy", title,
+            category: document.getElementById("ann-category")?.value || "General", body,
+            pinned: Boolean(document.getElementById("ann-pinned")?.checked),
+            announcement_date: getAucklandTodayISO(),
+            author_name: portalState.profile?.discipleDoc?.full_name || portalState.profile?.displayName || "Admin",
+            is_active: true, created_at: serverTimestamp()
+          });
+          e.target.reset();
+          portalState.announcements = await fetchAnnouncements();
+          renderAnnouncementBoard(portalState);
+          renderAnnouncementManagerInMyPortal(portalState);
+        } catch (err) { alert("Failed to post announcement: " + (err?.message || err)); }
+        finally { if (btn) btn.disabled = false; }
+      } else if (e.target.id === "form-create-dj-offering") {
+        e.preventDefault();
+        if (!canManageDjClasses(portalState.profile)) return alert("Only DJ Facilitators or System Admins can open a new DJ class.");
+        const classKey = normalizeDjKey(document.getElementById("dj-new-level")?.value || "come");
+        const btn = e.target.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+          const created = await createDjClassOffering({
+            class_key: classKey, class_name: classKey.charAt(0).toUpperCase() + classKey.slice(1),
+            class_title: document.getElementById("dj-new-title")?.value.trim() || "",
+            facilitator_id: portalState.profile?.discipleDoc?.id || portalState.profile?.uid || "",
+            facilitator_name: portalState.profile?.discipleDoc?.full_name || portalState.profile?.displayName || "Facilitator",
+            facilitator_email: portalState.profile?.discipleDoc?.email || portalState.profile?.email || "",
+            registration_open_date: document.getElementById("dj-new-open")?.value || getAucklandTodayISO(),
+            registration_close_date: document.getElementById("dj-new-close")?.value || "",
+            is_hidden: Boolean(document.getElementById("dj-new-hidden")?.checked)
+          });
+          e.target.reset();
+          if (document.getElementById("dj-new-open")) document.getElementById("dj-new-open").value = getAucklandTodayISO();
+          portalState.djOfferings = await getAllDjOfferings().catch(() => []);
+          if (created?.id) portalState.selectedDjOfferingId = created.id;
+          renderPublicDjClasses(portalState);
+          if (portalState.profile?.discipleDoc) {
+            await loadSelectedDjEnrollmentsIntoState(portalState);
+            renderMyDjClassesSection(portalState);
+            renderDjFacilitatorTeachingPanel(portalState);
+            applyMemberPortalLayoutOrder(portalState);
+          }
+        } catch (err) { alert("Failed to create DJ class: " + (err?.message || err)); }
+        finally { if (btn) btn.disabled = false; }
+      }
+    });
+
+    memberBody.addEventListener("click", async e => {
+      const delBtn = e.target.closest("button[data-delete-ann]");
+      if (!delBtn || !canManageAnnouncements(portalState.profile)) return;
+      const annId = delBtn.dataset.deleteAnn;
+      if (!annId || !confirm("Delete this announcement?")) return;
+      delBtn.disabled = true;
+      try {
+        await deleteDoc(doc(db, "announcements", annId));
+        portalState.announcements = portalState.announcements.filter(a => a.id !== annId);
+        renderAnnouncementBoard(portalState);
+        renderAnnouncementManagerInMyPortal(portalState);
+      } catch (err) { delBtn.disabled = false; alert("Failed to delete announcement: " + (err?.message || err)); }
+    });
+  }
+
+  document.getElementById("form-my-blockout")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const dDoc = portalState.profile?.discipleDoc;
+    if (!dDoc || dDoc._isAdminFallback) return;
+    const fromDate = document.getElementById("my-blockout-from").value;
+    const toDate = document.getElementById("my-blockout-to").value || fromDate;
+    const reason = document.getElementById("my-blockout-reason").value.trim();
+    if (!fromDate) return;
+    if (toDate < fromDate) return alert("'To Date' cannot be earlier than 'From Date'.");
+    const btn = e.target.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try { await addUnavailability({ disciple_id: dDoc.id, disciple_name: dDoc.full_name, start_date: fromDate, end_date: toDate, reason }); e.target.reset(); await refreshMemberSelfService(); }
+    catch (err) { alert("Failed to save unavailable date: " + (err?.message || err)); }
+    finally { if (btn) btn.disabled = false; }
+  });
+
+  document.getElementById("form-my-profile")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const dDoc = portalState.profile?.discipleDoc;
+    if (!dDoc || dDoc._isAdminFallback) return;
+    const phone = document.getElementById("my-phone-input").value.trim();
+    const address = document.getElementById("my-address-input").value.trim();
+    const interests = Array.from(document.querySelectorAll('input[name="my-interest-role"]:checked')).map(cb => cb.value.trim()).filter(Boolean);
+    const btn = e.target.querySelector('button[type="submit"]');
+    const orig = btn?.textContent || "Save Changes";
+    if (btn) { btn.disabled = true; btn.textContent = "Saving..."; }
+    try {
+      await updateMyContactProfile(dDoc.id, { phone, address, ministry_interests: interests });
+      Object.assign(portalState.profile.discipleDoc, { phone, address, ministry_interests: interests });
+      if (btn) { btn.textContent = "✅ Saved!"; setTimeout(() => { btn.textContent = orig; }, 2000); }
+    } catch (err) { if (btn) btn.textContent = orig; alert("Failed to update profile: " + (err?.message || err)); }
+    finally { if (btn) btn.disabled = false; }
+  });
+}
