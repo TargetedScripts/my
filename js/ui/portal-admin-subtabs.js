@@ -8,14 +8,15 @@ import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
 import { getAucklandTodayISO } from "../db-dj-class.js";
 
 function removeDuplicateSingleProfileBar(container, activeSubtabBarId) {
-  const roots = [container?.parentElement, container?.parentElement?.parentElement].filter(Boolean);
+  const roots = [container?.parentElement, container?.parentElement?.parentElement, document.getElementById("panel-myportal")].filter(Boolean);
   roots.forEach(root => {
     root.querySelectorAll("div, section, nav").forEach(box => {
       if (box.id === activeSubtabBarId || box.contains(document.getElementById(activeSubtabBarId))) return;
       const buttons = Array.from(box.querySelectorAll("button, a"));
-      if (buttons.length === 1) {
+      const controls = box.querySelectorAll("button, a, input, select, textarea");
+      if (buttons.length === 1 && controls.length === 1) {
         const txt = String(buttons[0].textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
-        if (txt === "my profile & duties" && buttons.length === box.querySelectorAll("button, a, input, select, textarea").length) {
+        if (txt === "my profile & duties") {
           box.remove();
         }
       }
