@@ -23,8 +23,8 @@ function formatSystemWeekdayDateLabel() {
   const now = new Date();
   const iso = now.toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" });
   const weekday = now.toLocaleDateString("en-NZ", { weekday: "short", timeZone: "Pacific/Auckland" });
-  const formatted = formatDateAuckland(iso, iso);
-  return `${weekday}, ${formatted}`;
+  const [yyyy, mm, dd] = iso.split("-");
+  return `${weekday}, ${dd}/${mm}/${yyyy}`;
 }
 
 function extractReflectionDateISO(item) {
