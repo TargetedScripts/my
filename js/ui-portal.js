@@ -1,7 +1,7 @@
 /*
 Nama Script: js/ui-portal.js
-File Terkoneksi / Dipakai: js/firebase-config.js, js/db-portal.js, js/db-content.js, js/db-roster.js, js/db-master.js, js/db-dj-class.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js, js/portal/portal-member-events.js
-Tujuan Script: Mengkoordinasikan state portal jemaat & My Portal, memuat data Firestore, dan mengikat event utama.
+File Terkoneksi / Dipakai: js/firebase-config.js, js/db-portal.js, js/db-content.js, js/db-roster.js, js/db-master.js, js/db-dj-class.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js, js/portal/portal-member-events.js, js/ui/portal-sticky-nav-date.js
+Tujuan Script: Mengkoordinasikan state portal jemaat & My Portal, memuat data Firestore, mengikat event utama, dan mengaktifkan sticky tab serta tanggal kanan.
 */
 
 import { db } from "./firebase-config.js";
@@ -16,6 +16,7 @@ import { renderPublicDjClasses, renderPublicFeed } from "./portal/portal-public-
 import { applyMemberPortalLayoutOrder, renderMyInterestsChecklist, renderMyProfileHeader, renderMyDjClassesSection, renderMyDuties, renderMyBlockouts, registerMemberPortalWindowHandlers } from "./portal/portal-member-ui.js";
 import { renderAnnouncementManagerInMyPortal, renderDepartmentRosterManagerInMyPortal, renderDjFacilitatorTeachingPanel, registerStaffPanelWindowHandlers, loadSelectedDjEnrollmentsIntoState } from "./portal/portal-staff-panels.js";
 import { bindMemberPortalEvents } from "./portal/portal-member-events.js";
+import { syncStickyNavWithToday } from "./ui/portal-sticky-nav-date.js";
 
 const { getPublicMonthlyThemes, getPublicWeeklyInsights, getMyAssignments, getMyUnavailability } = dbPortal;
 
@@ -47,6 +48,7 @@ export async function initPublicPortal() {
     Object.assign(portalState, { churchProfile, announcements, snapshot, months, weeks, reflections, djOfferings, allDjEnrollments });
     bindPublicPortalEvents();
     renderPublicFeed(portalState);
+    syncStickyNavWithToday();
   } catch (err) { console.error("Church portal load error:", err); }
 }
 
@@ -73,6 +75,7 @@ function bindPublicPortalEvents() {
       portalState.churchProfile = { ...portalState.churchProfile, ...payload };
       document.getElementById("church-profile-editor")?.classList.add("hidden");
       renderPublicFeed(portalState);
+      syncStickyNavWithToday();
       if (portalState.profile?.discipleDoc) renderMyDuties(portalState);
     } catch (err) { alert("Failed to save church profile: " + (err?.message || err)); }
   });
@@ -113,6 +116,7 @@ export async function initMemberSelfService(profile) {
   bindMemberPortalEvents(portalState, refreshMemberSelfService);
   await refreshMemberSelfService();
   renderPublicFeed(portalState);
+  syncStickyNavWithToday();
 }
 
 async function refreshMemberSelfService() {
