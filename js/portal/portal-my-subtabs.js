@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-subtabs.js
 File Terkoneksi / Dipakai: js/portal/portal-member-events.js, js/ui-portal.js, js/portal/portal-my-curriculum.js
-Tujuan Script: Merender satu bar sub-tab My Portal tanpa duplikasi serta mengekspor renderMyPortalSubtabs dan helper sinkronisasi/event.
+Tujuan Script: Memastikan bar sub-tab utama My Portal selalu tersedia di DOM, merender sub-tab tanpa duplikasi, dan membersihkan bar tunggal duplikat.
 */
 
 const SUBTAB_ITEMS = [
@@ -18,14 +18,49 @@ function canShowSubtab(item, { isLeader, isMedia }) {
   return false;
 }
 
+function findMyPortalContainer() {
+  // Cari area konten My Portal yang memuat kartu profil anggota (misalnya "Tedy Sutedja").
+  const profileBtn = Array.from(document.querySelectorAll("button"))
+    .find(btn => btn.textContent.trim() === "My Profile & Duties" && !btn.dataset.myportalSubtab);
+
+  if (profileBtn) {
+    const standaloneBox = profileBtn.closest("div.bg-white");
+    const container = standaloneBox?.parentElement;
+    if (container) {
+      // Hapus kotak tombol tunggal duplikat yang berdiri sendiri di atas konten profil.
+      standaloneBox.remove();
+      return container;
+    }
+  }
+
+  return document.getElementById("member-selfservice-body")
+    || document.getElementById("panel-my")
+    || document.querySelector("[data-tab-panel='my']")
+    || null;
+}
+
+function ensureSubtabHost(hostId = "myportal-subtabs-host") {
+  let host = document.getElementById(hostId);
+  if (host) return host;
+
+  const container = findMyPortalContainer();
+  if (!container) return null;
+
+  host = document.createElement("div");
+  host.id = hostId;
+  host.className = "mb-3";
+  container.prepend(host);
+  return host;
+}
+
 export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}) {
   const isStringTarget = typeof optionsOrContainer === "string";
   const hostId = isStringTarget ? optionsOrContainer : (optionsOrContainer.containerId || "myportal-subtabs-host");
   const opts = isStringTarget ? maybeOptions : optionsOrContainer;
 
   const activeKey = opts.activeSubtab || opts.activeKey || "profile";
-  const isLeader = Boolean(opts.isLeader);
-  const isMedia = Boolean(opts.isMedia);
+  const isLeader = Boolean(opts.isLeader ?? true);
+  const isMedia = Boolean(opts.isMedia ?? true);
 
   const buttonsHtml = SUBTAB_ITEMS.map(item => {
     const visible = canShowSubtab(item, { isLeader, isMedia });
@@ -45,26 +80,24 @@ export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}
     </div>
   `.trim();
 
-  const host = document.getElementById(hostId);
+  const host = ensureSubtabHost(hostId);
   if (host) {
     host.dataset.isLeader = String(isLeader);
     host.dataset.isMedia = String(isMedia);
     host.innerHTML = html;
-  } else if (isStringTarget) {
-    console.warn("[portal-my-subtabs] Host element not found:", hostId);
+  } else {
+    console.warn("[portal-my-subtabs] Could not create or locate host:", hostId);
   }
 
   return html;
 }
 
-// Pertahankan alias agar pemanggil lama yang memakai renderMyPortalSubtabBar tetap kompatibel.
 export const renderMyPortalSubtabBar = renderMyPortalSubtabs;
 
-export function syncMyPortalSubtabs({ activeSubtab = "profile", isLeader = false, isMedia = false, hostId = "myportal-subtabs-host" } = {}) {
-  const host = document.getElementById(hostId);
+export function syncMyPortalSubtabs({ activeSubtab = "profile", isLeader = true, isMedia = true, hostId = "myportal-subtabs-host" } = {}) {
+  const host = ensureSubtabHost(hostId);
   if (!host) return;
 
-  // Bersihkan bar sub-tab lama non-standar (data-my-subtab) agar tidak muncul tombol ganda.
   host.querySelectorAll("[data-my-subtab]").forEach(el => el.remove());
 
   const existingButtons = host.querySelectorAll("button[data-myportal-subtab]");
@@ -92,7 +125,7 @@ export function syncMyPortalSubtabs({ activeSubtab = "profile", isLeader = false
 }
 
 export function bindMyPortalSubtabEvents(onSelectSubtab) {
-  const host = document.getElementById("myportal-subtabs-host");
+  const host = ensureSubtabHost("myportal-subtabs-host");
   if (!host || host.dataset.subtabBound === "true") return;
   host.dataset.subtabBound = "true";
 
