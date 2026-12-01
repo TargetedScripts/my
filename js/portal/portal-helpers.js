@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-helpers.js
-File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-member-views.js, js/portal/portal-dj-dept.js
-Tujuan Script: Menyediakan helper aman HTML, format tanggal dd/mm/yyyy untuk tampilan, serta pemetaan level DJ dan departemen portal.
+File Terkoneksi / Dipakai: js/ui-portal.js
+Tujuan Script: Helper aman HTML, format tanggal dd/mm/yyyy untuk tampilan, dan pemetaan label DJ/departemen portal.
 */
 
 export function escPortal(str = "") {
@@ -20,13 +20,13 @@ export function formatPortalDate(dateStr = "") {
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
-export function getDjBadgeClass(status = "") {
+export function getDjStatusClass(status = "") {
   const s = String(status || "").toLowerCase();
   if (s.includes("complet") || s.includes("done")) return "bg-emerald-100 text-emerald-800";
   if (s.includes("progress") || s.includes("active")) return "bg-amber-100 text-amber-800";
   return "bg-slate-100 text-slate-600";
 }
 
-export function getPortalDeptName(departments = [], deptId = "") {
+export function getDeptTitle(departments = [], deptId = "") {
   return departments.find(d => d.id === deptId)?.name || deptId || "General";
 }
