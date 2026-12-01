@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/portal-public-sections.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ./portal-public-dj.js dan ../utils/format-helpers.js
- * Tujuan Script: Merender bagian publik Church Portal (banner bersih, pengumuman, jadwal ibadah, Today's Reflection dengan tanggal & nama hari sistem Pacific/Auckland dd/mm/yyyy, dan snapshot hub).
+ * Tujuan Script: Merender bagian publik Church Portal (banner bersih, pengumuman, jadwal ibadah, Today's Reflection dengan nama hari + tanggal sistem Pacific/Auckland dd/mm/yyyy tepat di bawah judul, dan snapshot hub).
  */
 
 import { escapeHtml, formatDateAuckland, toIsoDateAuckland } from "../utils/format-helpers.js";
@@ -115,7 +115,7 @@ export function renderPublicFeedSections({ state, isManager }) {
       </div>
       <div class="space-y-4">
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
-          <div class="flex items-center justify-between gap-2"><h3 class="font-bold text-sm text-slate-900">Today's Reflection</h3><span class="text-[10px] font-extrabold px-2 py-0.5 bg-amber-400 text-slate-950 rounded-full">${escapeHtml(todayRefDate)}</span></div>
+          <div class="space-y-1"><h3 class="font-bold text-sm text-slate-900">Today's Reflection</h3><p class="text-[11px] font-mono font-semibold text-slate-500">${escapeHtml(todayRefDate)}</p></div>
           ${todayRef ? `
             <div class="space-y-1.5 text-xs">
               ${todayRef.scripture ? `<p class="font-bold text-amber-800">${escapeHtml(todayRef.scripture)}</p>` : ""}
