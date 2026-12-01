@@ -1,11 +1,10 @@
 /**
  * Nama Script: js/ui/portal-public-sections.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ./portal-public-dj.js, ../utils/format-helpers.js, dan ../db-dj-class.js
- * Tujuan Script: Merender bagian publik Church Portal (banner bersih, pengumuman, jadwal ibadah, Today's Reflection dengan nama hari + tanggal sistem Pacific/Auckland dd/mm/yyyy, dan snapshot hub).
+ * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ./portal-public-dj.js dan ../utils/format-helpers.js
+ * Tujuan Script: Merender bagian publik Church Portal (banner bersih, pengumuman, jadwal ibadah, Today's Reflection dengan tanggal & nama hari sistem Pacific/Auckland dd/mm/yyyy, dan snapshot hub).
  */
 
 import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
-import { getAucklandTodayISO } from "../db-dj-class.js";
 import { renderPublicDjClasses } from "./portal-public-dj.js";
 
 function getAnnouncementBadgeClass(category) {
@@ -16,6 +15,18 @@ function getAnnouncementBadgeClass(category) {
   return "bg-slate-100 text-slate-700 border-slate-200";
 }
 
+function getSystemAucklandTodayISO() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" });
+}
+
+function formatSystemWeekdayDateLabel() {
+  const now = new Date();
+  const iso = now.toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" });
+  const weekday = now.toLocaleDateString("en-NZ", { weekday: "short", timeZone: "Pacific/Auckland" });
+  const formatted = formatDateAuckland(iso, iso);
+  return `${weekday}, ${formatted}`;
+}
+
 function extractReflectionDateISO(item) {
   const raw = item?.reflection_date || item?.devotion_date || item?.date || item?.id || "";
   if (raw && typeof raw.toDate === "function") {
@@ -23,15 +34,6 @@ function extractReflectionDateISO(item) {
   }
   const match = String(raw).match(/\d{4}-\d{2}-\d{2}/);
   return match ? match[0] : "";
-}
-
-function formatWeekdayAucklandDate(isoDate) {
-  const fallbackDate = formatDateAuckland(isoDate, "-");
-  if (!isoDate) return fallbackDate;
-  const parsed = new Date(`${String(isoDate).slice(0, 10)}T12:00:00+13:00`);
-  if (Number.isNaN(parsed.getTime())) return fallbackDate;
-  const weekday = parsed.toLocaleDateString("en-NZ", { weekday: "short", timeZone: "Pacific/Auckland" });
-  return `${weekday}, ${fallbackDate}`;
 }
 
 export function renderAnnouncementBoard(announcements, errorMessage = "") {
@@ -65,7 +67,7 @@ export function renderAnnouncementBoard(announcements, errorMessage = "") {
 export function renderPublicFeedSections({ state, isManager }) {
   const panel = document.getElementById("panel-public");
   if (!panel) return;
-  const todayISO = getAucklandTodayISO();
+  const todayISO = getSystemAucklandTodayISO();
   const currentMonthKey = todayISO.slice(0, 7);
   const cp = state.churchProfile;
   const activeMonth = state.months.find(m => m.month_key === currentMonthKey) || state.months.find(m => m.month_key >= currentMonthKey) || state.months[0];
@@ -75,7 +77,7 @@ export function renderPublicFeedSections({ state, isManager }) {
   const todayRef = normalizedRef.find(d => d._date === todayISO) || normalizedRef.find(d => d._date >= todayISO) || normalizedRef[normalizedRef.length - 1] || null;
   const snap = state.snapshot;
   const nextServiceDate = formatDateAuckland(nextService?.service_date, "-");
-  const todayRefDate = formatWeekdayAucklandDate(todayISO);
+  const todayRefDate = formatSystemWeekdayDateLabel();
 
   panel.innerHTML = `
     <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white p-5 rounded-2xl shadow-md space-y-4">
