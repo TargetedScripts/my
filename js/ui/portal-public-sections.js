@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/portal-public-sections.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ../utils/format-helpers.js dan ../db-dj-class.js
- * Tujuan Script: Merender bagian publik Church Portal (banner bersih tanpa tombol edit Church Info, pengumuman, kelas DJ, jadwal ibadah, refleksi, dan snapshot hub).
+ * Tujuan Script: Merender bagian publik Church Portal (banner bersih tanpa tombol edit Church Info, pengumuman, kelas DJ, jadwal ibadah, refleksi dengan tanggal sistem Pacific/Auckland dd/mm/yyyy, dan snapshot hub).
  */
 
 import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
@@ -44,6 +44,15 @@ function getFacilitatorName(offering, allDisciples) {
     d => (facId && d.id === facId) || (facEmail && String(d.email || "").trim().toLowerCase() === facEmail)
   );
   return matched?.full_name || facEmail || "TBA";
+}
+
+function extractReflectionDateISO(item) {
+  const raw = item?.reflection_date || item?.devotion_date || item?.date || item?.id || "";
+  if (raw && typeof raw.toDate === "function") {
+    return raw.toDate().toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" });
+  }
+  const match = String(raw).match(/\d{4}-\d{2}-\d{2}/);
+  return match ? match[0] : "";
 }
 
 export function renderAnnouncementBoard(announcements, errorMessage = "") {
@@ -150,11 +159,11 @@ export function renderPublicFeedSections({ state, isManager }) {
   const activeMonth = state.months.find(m => m.month_key === currentMonthKey) || state.months.find(m => m.month_key >= currentMonthKey) || state.months[0];
   const sortedWeeks = [...state.weeks].sort((a, b) => String(a.service_date || "").localeCompare(String(b.service_date || "")));
   const nextService = sortedWeeks.find(w => (w.service_date || "") >= todayISO) || sortedWeeks[sortedWeeks.length - 1] || null;
-  const normalizedRef = state.reflections.map(d => ({ ...d, _date: d.reflection_date || d.devotion_date || d.id || "" })).sort((a, b) => a._date.localeCompare(b._date));
+  const normalizedRef = state.reflections.map(d => ({ ...d, _date: extractReflectionDateISO(d) })).sort((a, b) => a._date.localeCompare(b._date));
   const todayRef = normalizedRef.find(d => d._date === todayISO) || normalizedRef.find(d => d._date >= todayISO) || normalizedRef[normalizedRef.length - 1] || null;
   const snap = state.snapshot;
   const nextServiceDate = formatDateAuckland(nextService?.service_date, "-");
-  const todayRefDate = formatDateAuckland(todayRef?._date || todayISO, "-");
+  const todayRefDate = formatDateAuckland(todayISO, "-");
 
   panel.innerHTML = `
     <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white p-5 rounded-2xl shadow-md space-y-4">
