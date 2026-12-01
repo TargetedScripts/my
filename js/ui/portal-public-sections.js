@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/portal-public-sections.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ./portal-public-dj.js dan ../utils/format-helpers.js
- * Tujuan Script: Merender bagian publik Church Portal (banner bersih mengikuti Church Info tanpa duplikasi "Sunday", pengumuman, jadwal ibadah, Today's Reflection akurat tanggal Auckland tanpa tampilan tanggal, dan snapshot hub).
+ * Tujuan Script: Merender bagian publik Church Portal (banner bersih mengikuti Church Info, pengumuman, jadwal ibadah, Today's Reflection penuh tanpa tautan website eksternal, dan snapshot hub).
  */
 
 import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
@@ -101,6 +101,8 @@ export function renderPublicFeedSections({ state, isManager }) {
   const todayRef = pickTodayReflection(state.reflections, todayISO);
   const snap = state.snapshot || { activeDisciples: 0, departmentsCount: 0, rolesCount: 0 };
   const scheduleBadge = formatChurchScheduleBadge(cp);
+  const fullReflectionText = todayRef?.reflection || todayRef?.body || todayRef?.content || "";
+  const extraReflectionNotes = [todayRef?.question || todayRef?.reflection_question || "", todayRef?.prayer || ""].filter(Boolean).join("\n\n");
 
   panel.innerHTML = `
     <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white p-5 rounded-2xl shadow-md space-y-4">
@@ -140,11 +142,12 @@ export function renderPublicFeedSections({ state, isManager }) {
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
           <h3 class="font-bold text-sm text-slate-900">Today's Reflection</h3>
           ${todayRef ? `
-            <div class="space-y-1.5 text-xs">
+            <div class="space-y-2 text-xs">
               ${todayRef.scripture ? `<p class="font-bold text-amber-800">${escapeHtml(todayRef.scripture)}</p>` : ""}
               <h4 class="font-bold text-sm text-slate-900">${escapeHtml(todayRef.title)}</h4>
-              <p class="text-slate-700 line-clamp-5 leading-relaxed">${escapeHtml(todayRef.reflection)}</p>
-              <div class="pt-1 flex items-center justify-between text-[11px]"><a href="${escapeHtml(cp.website_url || "https://ifgfpalmy.org")}" target="_blank" rel="noopener noreferrer" class="font-semibold text-blue-700 hover:underline">Read full on website ↗</a>${isManager ? `<button type="button" data-jump-tab="curriculum" class="font-semibold text-slate-700 hover:underline">Manage →</button>` : ""}</div>
+              <p class="text-slate-700 whitespace-pre-line leading-relaxed">${escapeHtml(fullReflectionText)}</p>
+              ${extraReflectionNotes ? `<p class="text-slate-600 whitespace-pre-line leading-relaxed pt-1 border-t border-slate-100">${escapeHtml(extraReflectionNotes)}</p>` : ""}
+              ${isManager ? `<div class="pt-1 flex justify-end text-[11px]"><button type="button" data-jump-tab="curriculum" class="font-semibold text-slate-700 hover:underline">Manage →</button></div>` : ""}
             </div>
           ` : `<p class="text-xs text-slate-500">Daily reflection will be published soon.</p>`}
         </div>
