@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/portal-admin-subtabs.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui/portal-member-view.js dan js/ui-portal.js; memakai ../utils/format-helpers.js dan ../db-dj-class.js
- * Tujuan Script: Merender subtab Church Info & Announcements, menghapus bar subtab ganda lama, serta mengeksekusi aksi Add/Edit/Delete khusus pengguna berhak dengan format dd/mm/yyyy.
+ * Tujuan Script: Merender subtab My Portal (termasuk Media & Services dan Curriculum khusus System Admin & Church Coordinator pada tahap awal), menyembunyikan tab ganda di nav atas, serta menangani aksi CRUD Announcements & Church Info.
  */
 
 import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
@@ -17,6 +17,48 @@ function removeLegacySubtabBar(container, activeSubtabBarId) {
       }
     });
   });
+}
+
+function hideTopNavDuplicateTabs() {
+  document.querySelectorAll('.tab-btn[data-tab="media"], .tab-btn[data-tab="curriculum"], a[data-tab="media"], a[data-tab="curriculum"], button[data-tab="media"], button[data-tab="curriculum"]').forEach(el => {
+    if (!el.closest("#my-portal-subtabs-bar")) {
+      el.classList.add("hidden");
+    }
+  });
+}
+
+function syncEmbeddedPanel(subtabName, isActive, canManage) {
+  const map = {
+    "media-services": ["panel-media", "panel-media-services"],
+    "curriculum": ["panel-curriculum"]
+  };
+  const ids = map[subtabName] || [];
+  let targetEl = null;
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) targetEl = el;
+  });
+
+  if (!canManage || !isActive) {
+    ids.forEach(id => document.getElementById(id)?.classList.add("hidden"));
+    return null;
+  }
+
+  if (targetEl) {
+    const host = document.getElementById("my-subpanel-embedded-module");
+    if (host && targetEl.parentNode !== host) {
+      host.appendChild(targetEl);
+    }
+    targetEl.classList.remove("hidden");
+    return "";
+  }
+
+  return `
+    <div class="space-y-2">
+      <h3 class="font-bold text-sm text-slate-900">${subtabName === "media-services" ? "Media & Services" : "Curriculum"}</h3>
+      <p class="text-xs text-slate-500">Module panel (#${ids.join(" / #")}) will mount here once loaded by the portal view.</p>
+    </div>
+  `;
 }
 
 function buildAnnouncementsHtml(announcements, editingAnn) {
@@ -86,6 +128,7 @@ function buildChurchInfoHtml(cp) {
 export function renderAdminSubtabs({ selfBody, churchProfile, announcements = [], editingAnnouncement = null, canManage = false, activeSubtab = "profile" }) {
   if (!selfBody || !selfBody.parentNode) return;
   const host = selfBody.parentNode;
+  hideTopNavDuplicateTabs();
 
   let bar = document.getElementById("my-portal-subtabs-bar");
   if (!bar) {
@@ -112,13 +155,21 @@ export function renderAdminSubtabs({ selfBody, churchProfile, announcements = []
     host.insertBefore(annPanel, churchPanel.nextSibling);
   }
 
+  let embeddedPanel = document.getElementById("my-subpanel-embedded-module");
+  if (!embeddedPanel) {
+    embeddedPanel = document.createElement("div");
+    embeddedPanel.id = "my-subpanel-embedded-module";
+    embeddedPanel.className = "hidden bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4";
+    host.insertBefore(embeddedPanel, annPanel.nextSibling);
+  }
+
+  const isRestrictedTab = activeSubtab === "media-services" || activeSubtab === "curriculum";
   if (!canManage) {
     bar.classList.add("hidden");
     bar.innerHTML = "";
-    churchPanel.classList.add("hidden");
-    churchPanel.innerHTML = "";
-    annPanel.classList.add("hidden");
-    annPanel.innerHTML = "";
+    [churchPanel, annPanel, embeddedPanel].forEach(p => { p.classList.add("hidden"); p.innerHTML = ""; });
+    syncEmbeddedPanel("media-services", false, false);
+    syncEmbeddedPanel("curriculum", false, false);
     selfBody.classList.remove("hidden");
     return;
   }
@@ -126,20 +177,37 @@ export function renderAdminSubtabs({ selfBody, churchProfile, announcements = []
   bar.classList.remove("hidden");
   const showChurch = activeSubtab === "church-info";
   const showAnn = activeSubtab === "announcements";
-  const showProfile = !showChurch && !showAnn;
+  const showMedia = activeSubtab === "media-services";
+  const showCurr = activeSubtab === "curriculum";
+  const showProfile = !showChurch && !showAnn && !showMedia && !showCurr;
   const cls = (active) => active ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200";
 
   bar.innerHTML = `
     <button type="button" data-my-subtab="profile" class="px-3.5 py-2 rounded-lg text-xs font-bold transition ${cls(showProfile)}">My Profile &amp; Duties</button>
     <button type="button" data-my-subtab="church-info" class="px-3.5 py-2 rounded-lg text-xs font-bold transition ${cls(showChurch)}">Church Info</button>
     <button type="button" data-my-subtab="announcements" class="px-3.5 py-2 rounded-lg text-xs font-bold transition ${cls(showAnn)}">Announcements</button>
+    <button type="button" data-my-subtab="media-services" class="px-3.5 py-2 rounded-lg text-xs font-bold transition ${cls(showMedia)}">Media &amp; Services</button>
+    <button type="button" data-my-subtab="curriculum" class="px-3.5 py-2 rounded-lg text-xs font-bold transition ${cls(showCurr)}">Curriculum</button>
   `;
 
   selfBody.classList.toggle("hidden", !showProfile);
   churchPanel.classList.toggle("hidden", !showChurch);
   annPanel.classList.toggle("hidden", !showAnn);
-  churchPanel.innerHTML = buildChurchInfoHtml(churchProfile || {});
-  annPanel.innerHTML = buildAnnouncementsHtml(announcements, editingAnnouncement);
+  churchPanel.innerHTML = showChurch ? buildChurchInfoHtml(churchProfile || {}) : "";
+  annPanel.innerHTML = showAnn ? buildAnnouncementsHtml(announcements, editingAnnouncement) : "";
+
+  if (isRestrictedTab) {
+    const activeKey = showMedia ? "media-services" : "curriculum";
+    syncEmbeddedPanel(showMedia ? "curriculum" : "media-services", false, true);
+    const placeholderHtml = syncEmbeddedPanel(activeKey, true, true);
+    embeddedPanel.classList.remove("hidden");
+    if (placeholderHtml !== null) embeddedPanel.innerHTML = placeholderHtml;
+  } else {
+    embeddedPanel.classList.add("hidden");
+    embeddedPanel.innerHTML = "";
+    syncEmbeddedPanel("media-services", false, false);
+    syncEmbeddedPanel("curriculum", false, false);
+  }
 }
 
 export function bindAdminSubtabEvents(hostEl, handlers = {}) {
