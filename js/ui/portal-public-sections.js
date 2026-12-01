@@ -1,11 +1,37 @@
 /**
  * Nama Script: js/ui/portal-public-sections.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ./portal-public-dj.js dan ../utils/format-helpers.js
- * Tujuan Script: Merender bagian publik Church Portal (banner bersih mengikuti data Church Info tanpa hardcode "Sunday", pengumuman, jadwal ibadah, Today's Reflection tanpa tanggal, dan snapshot hub).
+ * Tujuan Script: Merender bagian publik Church Portal (banner bersih mengikuti Church Info tanpa duplikasi "Sunday", pengumuman, jadwal ibadah, Today's Reflection akurat tanggal Auckland tanpa tampilan tanggal, dan snapshot hub).
  */
 
-import { escapeHtml, formatDateAuckland, toIsoDateAuckland } from "../utils/format-helpers.js";
+import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
 import { renderPublicDjClasses } from "./portal-public-dj.js";
+
+function getAucklandTodayISO() {
+  const parts = new Intl.DateTimeFormat("en-NZ", {
+    timeZone: "Pacific/Auckland",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+  const m = Object.fromEntries(parts.map(p => [p.type, p.value]));
+  return `${m.year}-${m.month}-${m.day}`;
+}
+
+function extractIsoDate(raw) {
+  if (!raw) return "";
+  if (typeof raw?.toDate === "function") raw = raw.toDate();
+  if (raw instanceof Date) {
+    const parts = new Intl.DateTimeFormat("en-NZ", { timeZone: "Pacific/Auckland", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(raw);
+    const m = Object.fromEntries(parts.map(p => [p.type, p.value]));
+    return `${m.year}-${m.month}-${m.day}`;
+  }
+  const str = String(raw).trim();
+  const isoMatch = str.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  const dmyMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  return dmyMatch ? `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}` : "";
+}
 
 function getAnnouncementBadgeClass(category) {
   const c = String(category || "General").toLowerCase();
@@ -15,15 +41,25 @@ function getAnnouncementBadgeClass(category) {
   return "bg-slate-100 text-slate-700 border-slate-200";
 }
 
-function getSystemAucklandTodayISO() {
-  return toIsoDateAuckland(new Date()) || new Date().toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" });
-}
-
 function formatChurchScheduleBadge(cp) {
   const day = String(cp?.service_day || "").trim();
   const time = String(cp?.service_time || "").trim();
-  if (day && time) return `${day} • ${time}`;
-  return day || time || "";
+  if (!day) return time;
+  if (!time) return day;
+  if (time.toLowerCase().startsWith(day.toLowerCase())) return time;
+  return `${day} • ${time}`;
+}
+
+function pickTodayReflection(reflections, todayISO) {
+  const list = (reflections || []).map(item => ({
+    item,
+    iso: extractIsoDate(item?.reflection_date || item?.devotion_date || item?.date || item?.id)
+  }));
+  const exact = list.find(x => x.iso === todayISO);
+  if (exact) return exact.item;
+  const pastOrToday = list.filter(x => x.iso && x.iso <= todayISO).sort((a, b) => b.iso.localeCompare(a.iso));
+  if (pastOrToday.length) return pastOrToday[0].item;
+  return list[0]?.item || null;
 }
 
 export function renderAnnouncementBoard(announcements, errorMessage = "") {
@@ -49,25 +85,21 @@ export function renderAnnouncementBoard(announcements, errorMessage = "") {
         <h4 class="font-bold text-sm text-slate-900">${escapeHtml(a.title || "")}</h4>
         <p class="text-slate-700 whitespace-pre-line leading-relaxed">${escapeHtml(a.body || "")}</p>
         ${a.author_name ? `<p class="text-[11px] text-slate-400">Posted by ${escapeHtml(a.author_name)}</p>` : ""}
-      </div>
-    `;
+      </div>`;
   }).join("");
 }
 
 export function renderPublicFeedSections({ state, isManager }) {
   const panel = document.getElementById("panel-public");
   if (!panel) return;
-  const todayISO = getSystemAucklandTodayISO();
+  const todayISO = getAucklandTodayISO();
   const currentMonthKey = todayISO.slice(0, 7);
   const cp = state.churchProfile || {};
   const activeMonth = state.months.find(m => m.month_key === currentMonthKey) || state.months.find(m => m.month_key >= currentMonthKey) || state.months[0];
   const sortedWeeks = [...state.weeks].sort((a, b) => String(a.service_date || "").localeCompare(String(b.service_date || "")));
   const nextService = sortedWeeks.find(w => (w.service_date || "") >= todayISO) || sortedWeeks[sortedWeeks.length - 1] || null;
-  const todayRef = (state.reflections || []).find(d => toIsoDateAuckland(d?.reflection_date || d?.devotion_date || d?.date || d?.id) === todayISO)
-    || (state.reflections || [])[(state.reflections || []).length - 1]
-    || null;
+  const todayRef = pickTodayReflection(state.reflections, todayISO);
   const snap = state.snapshot || { activeDisciples: 0, departmentsCount: 0, rolesCount: 0 };
-  const nextServiceDate = formatDateAuckland(nextService?.service_date, "-");
   const scheduleBadge = formatChurchScheduleBadge(cp);
 
   panel.innerHTML = `
@@ -97,7 +129,7 @@ export function renderPublicFeedSections({ state, isManager }) {
           <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-bold text-sm text-slate-900">Next Sunday Service</h3>${activeMonth ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">${escapeHtml(activeMonth.month_key)} • ${escapeHtml(activeMonth.title)}</span>` : ""}</div>
           ${nextService ? `
             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
-              <div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded">${escapeHtml(nextServiceDate)}</span>${scheduleBadge ? `<span class="font-semibold text-slate-700">${escapeHtml(scheduleBadge)}</span>` : ""}</div>${nextService.speaker ? `<span class="font-bold px-2.5 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded-full">${escapeHtml(nextService.speaker)}</span>` : ""}</div>
+              <div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded">${escapeHtml(formatDateAuckland(nextService.service_date, "-"))}</span>${scheduleBadge ? `<span class="font-semibold text-slate-700">${escapeHtml(scheduleBadge)}</span>` : ""}</div>${nextService.speaker ? `<span class="font-bold px-2.5 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded-full">${escapeHtml(nextService.speaker)}</span>` : ""}</div>
               <h4 class="font-bold text-base text-slate-900">${escapeHtml(nextService.title)}</h4>
               ${nextService.scripture_reading || nextService.key_verse ? `<p class="text-slate-600">${escapeHtml(nextService.scripture_reading || "")}${nextService.key_verse ? ` • ${escapeHtml(nextService.key_verse)}` : ""}</p>` : ""}
             </div>
@@ -126,8 +158,7 @@ export function renderPublicFeedSections({ state, isManager }) {
           ${isManager ? `<div class="grid grid-cols-2 gap-2 pt-1 text-xs"><button type="button" data-jump-tab="roster" class="px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-center">Sunday Roster</button><button type="button" data-jump-tab="disciples" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-xl text-center">Disciples (360°)</button></div>` : ""}
         </div>
       </div>
-    </div>
-  `;
+    </div>`;
 }
 
 export { renderPublicDjClasses };
