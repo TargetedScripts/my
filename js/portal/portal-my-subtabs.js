@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-subtabs.js
-File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-my-curriculum.js
-Tujuan Script: Merender satu bar sub-tab My Portal yang bersih di #myportal-subtabs-host tanpa duplikasi bar tombol My Profile & Duties.
+File Terkoneksi / Dipakai: js/portal/portal-member-events.js, js/ui-portal.js, js/portal/portal-my-curriculum.js
+Tujuan Script: Merender satu bar sub-tab My Portal tanpa duplikasi serta mengekspor renderMyPortalSubtabs dan helper sinkronisasi/event.
 */
 
 const SUBTAB_ITEMS = [
@@ -18,16 +18,14 @@ function canShowSubtab(item, { isLeader, isMedia }) {
   return false;
 }
 
-export function renderMyPortalSubtabBar(containerId = "myportal-subtabs-host", options = {}) {
-  const host = document.getElementById(containerId);
-  if (!host) {
-    console.warn("[portal-my-subtabs] Host element not found:", containerId);
-    return;
-  }
+export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}) {
+  const isStringTarget = typeof optionsOrContainer === "string";
+  const hostId = isStringTarget ? optionsOrContainer : (optionsOrContainer.containerId || "myportal-subtabs-host");
+  const opts = isStringTarget ? maybeOptions : optionsOrContainer;
 
-  const activeKey = options.activeSubtab || "profile";
-  const isLeader = Boolean(options.isLeader);
-  const isMedia = Boolean(options.isMedia);
+  const activeKey = opts.activeSubtab || opts.activeKey || "profile";
+  const isLeader = Boolean(opts.isLeader);
+  const isMedia = Boolean(opts.isMedia);
 
   const buttonsHtml = SUBTAB_ITEMS.map(item => {
     const visible = canShowSubtab(item, { isLeader, isMedia });
@@ -38,34 +36,50 @@ export function renderMyPortalSubtabBar(containerId = "myportal-subtabs-host", o
     const hiddenAttr = visible ? "" : " hidden";
     const idAttr = item.key === "profile" ? "" : ` id="subtab-btn-${item.key}"`;
 
-    // Hindari render ganda tombol "My Profile & Duties" terpisah di luar bar utama.
     return `<button type="button"${idAttr} class="${classes}" data-myportal-subtab="${item.key}"${hiddenAttr}>${item.label}</button>`;
   }).join("\n        ");
 
-  host.innerHTML = `
+  const html = `
     <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-wrap gap-2">
         ${buttonsHtml}
     </div>
   `.trim();
+
+  const host = document.getElementById(hostId);
+  if (host) {
+    host.dataset.isLeader = String(isLeader);
+    host.dataset.isMedia = String(isMedia);
+    host.innerHTML = html;
+  } else if (isStringTarget) {
+    console.warn("[portal-my-subtabs] Host element not found:", hostId);
+  }
+
+  return html;
 }
+
+// Pertahankan alias agar pemanggil lama yang memakai renderMyPortalSubtabBar tetap kompatibel.
+export const renderMyPortalSubtabBar = renderMyPortalSubtabs;
 
 export function syncMyPortalSubtabs({ activeSubtab = "profile", isLeader = false, isMedia = false, hostId = "myportal-subtabs-host" } = {}) {
   const host = document.getElementById(hostId);
   if (!host) return;
 
-  // Bersihkan sisa elemen lama non-standar (seperti data-my-subtab) jika ada di dalam host.
+  // Bersihkan bar sub-tab lama non-standar (data-my-subtab) agar tidak muncul tombol ganda.
   host.querySelectorAll("[data-my-subtab]").forEach(el => el.remove());
 
   const existingButtons = host.querySelectorAll("button[data-myportal-subtab]");
   if (!existingButtons.length) {
-    renderMyPortalSubtabBar(hostId, { activeSubtab, isLeader, isMedia });
+    renderMyPortalSubtabs(hostId, { activeSubtab, isLeader, isMedia });
     return;
   }
+
+  host.dataset.isLeader = String(Boolean(isLeader));
+  host.dataset.isMedia = String(Boolean(isMedia));
 
   SUBTAB_ITEMS.forEach(item => {
     const btn = host.querySelector(`button[data-myportal-subtab="${item.key}"]`);
     if (!btn) return;
-    const visible = canShowSubtab(item, { isLeader, isMedia });
+    const visible = canShowSubtab(item, { isLeader: Boolean(isLeader), isMedia: Boolean(isMedia) });
     btn.classList.toggle("hidden", !visible);
 
     const isActive = item.key === activeSubtab;
