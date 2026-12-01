@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/portal-public-sections.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ./portal-public-dj.js dan ../utils/format-helpers.js
- * Tujuan Script: Merender bagian publik Church Portal (banner bersih, pengumuman, jadwal ibadah, Today's Reflection dengan nama hari + tanggal sistem Pacific/Auckland dd/mm/yyyy, dan snapshot hub).
+ * Tujuan Script: Merender bagian publik Church Portal (banner bersih, pengumuman, jadwal ibadah, Today's Reflection dengan tanggal & nama hari sistem Pacific/Auckland dd/mm/yyyy, dan snapshot hub).
  */
 
 import { escapeHtml, formatDateAuckland, toIsoDateAuckland } from "../utils/format-helpers.js";
