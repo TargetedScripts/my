@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui/portal-public-sections.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/ui-portal.js; memakai ./portal-public-dj.js dan ../utils/format-helpers.js
- * Tujuan Script: Merender bagian publik Church Portal (banner bersih, pengumuman, jadwal ibadah, Today's Reflection dengan nama hari & tanggal sistem Pacific/Auckland dd/mm/yyyy tepat di bawah judul, dan snapshot hub).
+ * Tujuan Script: Merender bagian publik Church Portal (banner bersih mengikuti data Church Info tanpa hardcode "Sunday", pengumuman, jadwal ibadah, Today's Reflection tanpa tanggal, dan snapshot hub).
  */
 
 import { escapeHtml, formatDateAuckland, toIsoDateAuckland } from "../utils/format-helpers.js";
@@ -19,21 +19,11 @@ function getSystemAucklandTodayISO() {
   return toIsoDateAuckland(new Date()) || new Date().toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" });
 }
 
-function formatSystemWeekdayDateLabel(todayISO) {
-  const formatted = formatDateAuckland(todayISO, todayISO);
-  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(todayISO || ""));
-  if (!parts) return formatted;
-  const noonUtc = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), 12, 0, 0));
-  const weekday = new Intl.DateTimeFormat("en-NZ", { weekday: "short", timeZone: "Pacific/Auckland" }).format(noonUtc);
-  return `${weekday}, ${formatted}`;
-}
-
-function extractReflectionDateISO(item) {
-  const raw = item?.reflection_date || item?.devotion_date || item?.date || item?.id || "";
-  const isoFromHelper = toIsoDateAuckland(raw);
-  if (isoFromHelper) return isoFromHelper;
-  const match = String(raw).match(/\d{4}-\d{2}-\d{2}/);
-  return match ? match[0] : "";
+function formatChurchScheduleBadge(cp) {
+  const day = String(cp?.service_day || "").trim();
+  const time = String(cp?.service_time || "").trim();
+  if (day && time) return `${day} • ${time}`;
+  return day || time || "";
 }
 
 export function renderAnnouncementBoard(announcements, errorMessage = "") {
@@ -69,26 +59,27 @@ export function renderPublicFeedSections({ state, isManager }) {
   if (!panel) return;
   const todayISO = getSystemAucklandTodayISO();
   const currentMonthKey = todayISO.slice(0, 7);
-  const cp = state.churchProfile;
+  const cp = state.churchProfile || {};
   const activeMonth = state.months.find(m => m.month_key === currentMonthKey) || state.months.find(m => m.month_key >= currentMonthKey) || state.months[0];
   const sortedWeeks = [...state.weeks].sort((a, b) => String(a.service_date || "").localeCompare(String(b.service_date || "")));
   const nextService = sortedWeeks.find(w => (w.service_date || "") >= todayISO) || sortedWeeks[sortedWeeks.length - 1] || null;
-  const normalizedRef = state.reflections.map(d => ({ ...d, _date: extractReflectionDateISO(d) })).sort((a, b) => a._date.localeCompare(b._date));
-  const todayRef = normalizedRef.find(d => d._date === todayISO) || normalizedRef.find(d => d._date >= todayISO) || normalizedRef[normalizedRef.length - 1] || null;
-  const snap = state.snapshot;
+  const todayRef = (state.reflections || []).find(d => toIsoDateAuckland(d?.reflection_date || d?.devotion_date || d?.date || d?.id) === todayISO)
+    || (state.reflections || [])[(state.reflections || []).length - 1]
+    || null;
+  const snap = state.snapshot || { activeDisciples: 0, departmentsCount: 0, rolesCount: 0 };
   const nextServiceDate = formatDateAuckland(nextService?.service_date, "-");
-  const todayRefDate = formatSystemWeekdayDateLabel(todayISO);
+  const scheduleBadge = formatChurchScheduleBadge(cp);
 
   panel.innerHTML = `
     <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white p-5 rounded-2xl shadow-md space-y-4">
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div class="space-y-1.5">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="inline-block text-[10px] uppercase tracking-widest px-2.5 py-1 bg-amber-500 text-slate-950 font-extrabold rounded-full">${escapeHtml(cp.name)}</span>
-            <span class="text-[11px] font-mono text-slate-300 bg-white/10 px-2.5 py-0.5 rounded-full">${escapeHtml(cp.service_day)} • ${escapeHtml(cp.service_time)}</span>
+            ${cp.name ? `<span class="inline-block text-[10px] uppercase tracking-widest px-2.5 py-1 bg-amber-500 text-slate-950 font-extrabold rounded-full">${escapeHtml(cp.name)}</span>` : ""}
+            ${scheduleBadge ? `<span class="text-[11px] font-mono text-slate-300 bg-white/10 px-2.5 py-0.5 rounded-full">${escapeHtml(scheduleBadge)}</span>` : ""}
           </div>
           <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Church Portal &amp; Internal Hub</h2>
-          <p class="text-xs text-slate-300">${escapeHtml(cp.address)}</p>
+          ${cp.address ? `<p class="text-xs text-slate-300">${escapeHtml(cp.address)}</p>` : ""}
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
           <a href="${escapeHtml(cp.website_url || "https://ifgfpalmy.org")}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white border border-white/15 rounded-xl text-xs font-semibold transition">Public Website (ifgfpalmy.org) ↗</a>
@@ -106,7 +97,7 @@ export function renderPublicFeedSections({ state, isManager }) {
           <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-bold text-sm text-slate-900">Next Sunday Service</h3>${activeMonth ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">${escapeHtml(activeMonth.month_key)} • ${escapeHtml(activeMonth.title)}</span>` : ""}</div>
           ${nextService ? `
             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
-              <div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded">${escapeHtml(nextServiceDate)}</span><span class="font-semibold text-slate-700">${escapeHtml(cp.service_time)}</span></div>${nextService.speaker ? `<span class="font-bold px-2.5 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded-full">${escapeHtml(nextService.speaker)}</span>` : ""}</div>
+              <div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded">${escapeHtml(nextServiceDate)}</span>${scheduleBadge ? `<span class="font-semibold text-slate-700">${escapeHtml(scheduleBadge)}</span>` : ""}</div>${nextService.speaker ? `<span class="font-bold px-2.5 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded-full">${escapeHtml(nextService.speaker)}</span>` : ""}</div>
               <h4 class="font-bold text-base text-slate-900">${escapeHtml(nextService.title)}</h4>
               ${nextService.scripture_reading || nextService.key_verse ? `<p class="text-slate-600">${escapeHtml(nextService.scripture_reading || "")}${nextService.key_verse ? ` • ${escapeHtml(nextService.key_verse)}` : ""}</p>` : ""}
             </div>
@@ -115,7 +106,7 @@ export function renderPublicFeedSections({ state, isManager }) {
       </div>
       <div class="space-y-4">
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
-          <div class="space-y-1"><h3 class="font-bold text-sm text-slate-900">Today's Reflection</h3><p class="text-[11px] font-mono font-semibold text-slate-500">${escapeHtml(todayRefDate)}</p></div>
+          <h3 class="font-bold text-sm text-slate-900">Today's Reflection</h3>
           ${todayRef ? `
             <div class="space-y-1.5 text-xs">
               ${todayRef.scripture ? `<p class="font-bold text-amber-800">${escapeHtml(todayRef.scripture)}</p>` : ""}
