@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui-portal.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/main.js; memakai ./services/portal-feed-service.js, ./ui/portal-public-sections.js, ./ui/portal-member-view.js, ./firebase-config.js, ./db-portal.js, ./db-roster.js, ./db-master.js, dan ./db-dj-class.js
- * Tujuan Script: Mengkoordinasikan pemuatan data portal, tampilan publik, Member Self-Service, serta subtab Church Info & Announcements dengan validasi hak akses.
+ * File Terkoneksi / Dipakai: Diimpor oleh js/main.js; memakai ./services/portal-feed-service.js, ./ui/portal-public-sections.js, ./ui/portal-member-view.js, ./ui/portal-sticky-nav-date.js, ./firebase-config.js, ./db-portal.js, ./db-roster.js, ./db-master.js, dan ./db-dj-class.js
+ * Tujuan Script: Mengkoordinasikan pemuatan data portal, tampilan publik, bar navigasi sticky beserta tanggal TODAY(), Member Self-Service, serta subtab Church Info & Announcements dengan validasi hak akses.
  */
 
 import { db } from "./firebase-config.js";
@@ -23,6 +23,7 @@ import { getUnavailability } from "./db-roster.js";
 import { getDepartments, getDisciples } from "./db-master.js";
 import { getAucklandTodayISO, getAllDjOfferings, getAllDjEnrollments, registerDiscipleToDjClass } from "./db-dj-class.js";
 import { syncStickyNavWithToday } from "./ui/portal-sticky-nav-date.js";
+
 const portalState = {
   profile: null,
   currentDiscipleDoc: null,
@@ -44,7 +45,7 @@ const portalState = {
   loadErrors: [],
   publicBound: false
 };
-syncStickyNavWithToday();
+
 function hasAdminBadgeInDom() {
   const profileArea = document.getElementById("myportal-subpanel-profile") || document.body;
   const txt = String(profileArea?.textContent || "").toUpperCase();
@@ -54,10 +55,7 @@ function hasAdminBadgeInDom() {
 function canManageChurchPortal() {
   const combinedProfile = {
     ...(portalState.profile || {}),
-    discipleDoc: {
-      ...((portalState.profile && portalState.profile.discipleDoc) || {}),
-      ...(portalState.currentDiscipleDoc || {})
-    }
+    discipleDoc: { ...((portalState.profile && portalState.profile.discipleDoc) || {}), ...(portalState.currentDiscipleDoc || {}) }
   };
   return hasPortalManagementRight(combinedProfile) || hasAdminBadgeInDom();
 }
@@ -91,9 +89,7 @@ async function resolveDiscipleForCurrentUser(profile) {
 
 function syncSubtabsView() {
   const allowed = canManageChurchPortal();
-  const editingAnn = portalState.editingAnnouncementId
-    ? portalState.announcements.find(a => a.id === portalState.editingAnnouncementId) || null
-    : null;
+  const editingAnn = portalState.editingAnnouncementId ? portalState.announcements.find(a => a.id === portalState.editingAnnouncementId) || null : null;
   renderMyPortalSubtabs({
     churchProfile: portalState.churchProfile,
     announcements: portalState.announcements,
@@ -174,21 +170,25 @@ async function handleDeleteAnnouncement(announcementId) {
 export async function initPublicPortal() {
   try {
     const bundle = await fetchPortalBundle();
-    portalState.churchProfile = bundle.churchProfile;
-    portalState.announcements = bundle.announcements;
-    portalState.snapshot = bundle.snapshot;
-    portalState.months = bundle.months;
-    portalState.weeks = bundle.weeks;
-    portalState.reflections = bundle.reflections;
-    portalState.djOfferings = bundle.djOfferings;
-    portalState.allDjEnrollments = bundle.allDjEnrollments;
-    portalState.loadErrors = bundle.errors || [];
+    Object.assign(portalState, {
+      churchProfile: bundle.churchProfile,
+      announcements: bundle.announcements,
+      snapshot: bundle.snapshot,
+      months: bundle.months,
+      weeks: bundle.weeks,
+      reflections: bundle.reflections,
+      djOfferings: bundle.djOfferings,
+      allDjEnrollments: bundle.allDjEnrollments,
+      loadErrors: bundle.errors || []
+    });
     bindPublicPortalEvents();
     renderPublicFeed();
+    syncStickyNavWithToday();
   } catch (err) {
     console.error("[ui-portal] Church portal load error:", err);
     renderAnnouncementBoard([], err?.message || String(err));
     renderPublicDjClasses({ errorMessage: err?.message || String(err) });
+    syncStickyNavWithToday();
   }
 }
 
@@ -209,106 +209,7 @@ function bindPublicPortalEvents() {
   portalState.publicBound = true;
   const panel = document.getElementById("panel-public");
   if (!panel) return;
-
   panel.addEventListener("click", async (e) => {
     const jumpBtn = e.target.closest("button[data-jump-tab]");
     if (jumpBtn) {
-      document.querySelector(`.tab-btn[data-tab="${jumpBtn.dataset.jumpTab}"]`)?.click();
-      return;
-    }
-    const enrollBtn = e.target.closest("button[data-enroll-dj]");
-    if (!enrollBtn) return;
-    const discipleDoc = portalState.currentDiscipleDoc || portalState.profile?.discipleDoc;
-    const offering = portalState.djOfferings.find(o => o.id === enrollBtn.dataset.enrollDj);
-    if (!discipleDoc?.id || !offering) {
-      alert("Error: Please sign in with a registered member account to enroll.");
-      return;
-    }
-    try {
-      await registerDiscipleToDjClass({ offering, disciple: discipleDoc, allEnrollments: portalState.allDjEnrollments });
-      portalState.allDjEnrollments = await getAllDjEnrollments().catch(() => []);
-      renderPublicDjClasses({ djOfferings: portalState.djOfferings, allDjEnrollments: portalState.allDjEnrollments, allDisciples: portalState.allDisciples, discipleDoc });
-      renderMyDjClassesSection({ discipleDoc, djOfferings: portalState.djOfferings, allDjEnrollments: portalState.allDjEnrollments, onEnrollDone: refreshMemberSelfService });
-    } catch (err) {
-      console.error("[ui-portal] Failed to enroll in DJ class:", err);
-      alert(`Error: Failed to enroll in DJ class (${err?.message || err})`);
-    }
-  });
-}
-
-export async function initMemberSelfService(profile) {
-  portalState.profile = profile;
-  bindMemberSelfServiceForms({
-    getProfile: () => ({ ...(portalState.profile || {}), discipleDoc: portalState.currentDiscipleDoc || portalState.profile?.discipleDoc }),
-    onReload: refreshMemberSelfService,
-    onSelectSubtab: (tabName) => {
-      if (!canManageChurchPortal() && tabName !== "profile") {
-        portalState.activeMySubtab = "profile";
-      } else {
-        portalState.activeMySubtab = tabName;
-      }
-      syncSubtabsView();
-    },
-    onSaveChurchInfo: saveChurchInfoToFirestore,
-    onSaveAnnouncement: handleSaveAnnouncement,
-    onEditAnnouncement: (id) => {
-      portalState.editingAnnouncementId = id || null;
-      syncSubtabsView();
-    },
-    onDeleteAnnouncement: handleDeleteAnnouncement
-  });
-  await refreshMemberSelfService();
-  renderPublicFeed();
-}
-
-async function refreshMemberSelfService() {
-  const discipleDoc = await resolveDiscipleForCurrentUser(portalState.profile);
-  const unregBanner = document.getElementById("member-unregistered-notice");
-  const selfBody = document.getElementById("myportal-subpanel-profile") || document.getElementById("member-selfservice-body");
-  if (!discipleDoc) {
-    unregBanner?.classList.remove("hidden");
-    selfBody?.classList.add("hidden");
-    return;
-  }
-  portalState.currentDiscipleDoc = discipleDoc;
-  portalState.profile = { ...portalState.profile, discipleDoc };
-  unregBanner?.classList.add("hidden");
-  selfBody?.classList.remove("hidden");
-
-  const [duties, blockouts, rolesRes, allDepartments, allDisciples, djOfferings, allDjEnrollments] = await Promise.all([
-    getMyAssignments(discipleDoc.id).catch(() => []),
-    getMyUnavailability(discipleDoc.id).catch(() => []),
-    fetchSelectableMinistryRoles(),
-    getDepartments().catch(() => []),
-    getDisciples().catch(() => []),
-    getAllDjOfferings().catch(() => []),
-    getAllDjEnrollments().catch(() => [])
-  ]);
-
-  const todayISO = getAucklandTodayISO();
-  portalState.myDuties = duties.sort((a, b) => String(a.service_date || "").localeCompare(String(b.service_date || "")));
-  portalState.myBlockouts = blockouts.filter(b => (b.end_date || b.start_date || "") >= todayISO).sort((a, b) => String(a.start_date || "").localeCompare(String(b.start_date || "")));
-  portalState.selectableRoles = rolesRes.items;
-  portalState.allDepartments = allDepartments;
-  portalState.allDisciples = allDisciples.filter(d => (d.status || "Active") === "Active");
-  portalState.djOfferings = djOfferings;
-  portalState.allDjEnrollments = allDjEnrollments;
-
-  const managedDepts = resolveManagedDepartments(discipleDoc, allDepartments);
-  renderMyProfileHeader(discipleDoc, portalState.myDuties, canManageChurchPortal(), managedDepts);
-  if (document.getElementById("my-phone-input")) document.getElementById("my-phone-input").value = discipleDoc.phone || "";
-  if (document.getElementById("my-address-input")) document.getElementById("my-address-input").value = discipleDoc.address || "";
-  renderMyInterestsChecklist(portalState.selectableRoles, discipleDoc.ministry_interests || []);
-  renderMyDuties(portalState.myDuties, portalState.weeks, portalState.churchProfile?.service_time, refreshMemberSelfService);
-  renderMyBlockouts(portalState.myBlockouts, refreshMemberSelfService);
-  renderMyDjClassesSection({ discipleDoc, djOfferings, allDjEnrollments, onEnrollDone: refreshMemberSelfService });
-
-  const isManager = canManageChurchPortal();
-  if (!isManager) {
-    portalState.activeMySubtab = "profile";
-    portalState.editingAnnouncementId = null;
-  }
-  syncSubtabsView();
-}
-
-export { addDoc, deleteDoc, getUnavailability, isLeadershipRoleName, fetchAnnouncements };
+      document.query
