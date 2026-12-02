@@ -15,7 +15,7 @@ import { DEFAULT_CHURCH_PROFILE, canManageChurchPortal, canManageDjClasses, reso
 import { renderPublicDjClasses, renderPublicFeed } from "./portal/portal-public-ui.js";
 import { applyMemberPortalLayoutOrder, renderMyInterestsChecklist, renderMyProfileHeader, renderMyDjClassesSection, renderMyDuties, renderMyBlockouts, registerMemberPortalWindowHandlers } from "./portal/portal-member-ui.js";
 import { renderDepartmentRosterManagerInMyPortal, renderDjFacilitatorTeachingPanel, registerStaffPanelWindowHandlers, loadSelectedDjEnrollmentsIntoState } from "./portal/portal-staff-panels.js";
-import { bindMemberPortalEvents } from "./portal/portal-member-events.js";
+import { bindMemberPortalEvents, applyMyPortalSubtabView } from "./portal/portal-member-events.js";
 import { renderMyPortalSubtabs, bindMyPortalSubtabEvents } from "./portal/portal-my-subtabs.js";
 import { syncStickyNavWithToday } from "./ui/portal-sticky-nav-date.js";
 
@@ -34,7 +34,7 @@ const portalState = {
   allDjEnrollments: [], selectedDjOfferingId: "", selectedDjEnrollments: [], djEditModeOpen: false,
   myDuties: [], myBlockouts: [], allDepartments: [], allRoles: [], allDisciples: [],
   allUnavailability: [], managedDepartments: [], selectedRosterDate: "", dateAssignments: [],
-  activeMySubtab: "profile", publicEventsBound: false, memberEventsBound: false
+  activeMySubtab: "profile", publicEventsBound: false, memberEventsBound: false, subtabChangeListenerBound: false
 };
 
 async function saveChurchProfileFromForm(formEl) {
@@ -57,7 +57,10 @@ async function saveChurchProfileFromForm(formEl) {
     syncStickyNavWithToday();
     if (portalState.profile?.discipleDoc) renderMyDuties(portalState);
     if (formEl) alert("Church Info saved.");
-  } catch (err) { alert("Failed to save church profile: " + (err?.message || err)); }
+  } catch (err) {
+    console.error("[ui-portal] Failed to save church profile:", err);
+    alert("Failed to save church profile: " + (err?.message || err));
+  }
 }
 
 export async function initPublicPortal() {
@@ -67,13 +70,13 @@ export async function initPublicPortal() {
       getPublicWeeklyInsights(), fetchPublicDailyReflections(), getAllDjOfferings().catch(() => []), getAllDjEnrollments().catch(() => [])
     ]);
     if (!reflections.length) {
-      try { await seedNov20toDec31Reflections(); reflections = await fetchPublicDailyReflections(); } catch (err) { console.warn("Auto-seed Daily Reflections skipped:", err); }
+      try { await seedNov20toDec31Reflections(); reflections = await fetchPublicDailyReflections(); } catch (err) { console.warn("[ui-portal] Auto-seed Daily Reflections skipped:", err); }
     }
     Object.assign(portalState, { churchProfile, announcements, snapshot, months, weeks, reflections, djOfferings, allDjEnrollments });
     bindPublicPortalEvents();
     renderPublicFeed(portalState);
     syncStickyNavWithToday();
-  } catch (err) { console.error("Church portal load error:", err); }
+  } catch (err) { console.error("[ui-portal] Church portal load error:", err); }
 }
 
 function bindPublicPortalEvents() {
@@ -112,8 +115,10 @@ function bindPublicPortalEvents() {
       renderPublicDjClasses(portalState); renderMyDjClassesSection(portalState);
       if (portalState.selectedDjOfferingId === offering.id) { await loadSelectedDjEnrollmentsIntoState(portalState); renderDjFacilitatorTeachingPanel(portalState); }
       applyMemberPortalLayoutOrder(portalState);
-    } catch (err) { alert(err?.message || "Failed to enroll in DJ class."); }
-    finally { enrollBtn.disabled = false; }
+    } catch (err) {
+      console.error("[ui-portal] Failed to enroll in DJ class:", err);
+      alert(err?.message || "Failed to enroll in DJ class.");
+    } finally { enrollBtn.disabled = false; }
   });
 }
 
@@ -121,7 +126,8 @@ export async function initMemberSelfService(profile) {
   portalState.profile = profile;
   registerMemberPortalWindowHandlers(portalState, refreshMemberSelfService);
   registerStaffPanelWindowHandlers(portalState, () => loadSelectedDjEnrollmentsIntoState(portalState), null);
-  bindMyPortalSubtabEvents(portalState);
+  // Teruskan callback perpindahan sub-tab agar klik Church Info & Announcement Board langsung memproses tampilan.
+  bindMyPortalSubtabEvents(subtabKey => applyMyPortalSubtabView(portalState, subtabKey));
   bindMemberPortalEvents(portalState, refreshMemberSelfService);
   const memberBody = document.getElementById("member-selfservice-body");
   if (memberBody && !memberBody.dataset.churchProfileSubmitBound) {
