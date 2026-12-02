@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-member-events.js
 File Terkoneksi / Dipakai: js/ui-portal.js, js/firebase-config.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js
-Tujuan Script: Menangani event submit dan aksi pada My Portal (pengumuman, pembuatan kelas DJ, blockout tanggal, dan profil kontak).
+Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal (termasuk Church Info dan Announcement Board), dan aksi pada My Portal.
 */
 
 import { db } from "../firebase-config.js";
@@ -15,10 +15,42 @@ import { applyMemberPortalLayoutOrder, renderMyDjClassesSection } from "./portal
 import { renderDjFacilitatorTeachingPanel, loadSelectedDjEnrollmentsIntoState } from "./portal-staff-panels.js";
 import { renderMyPortalSubtabs } from "./portal-my-subtabs.js";
 
+const VALID_MY_SUBTABS = new Set([
+  "profile",
+  "church-info",
+  "announcements",
+  "dept-roles",
+  "curriculum",
+  "media-services"
+]);
+
+export function applyMyPortalSubtabView(portalState, subtabKey) {
+  if (!portalState) return;
+  const nextSubtab = VALID_MY_SUBTABS.has(subtabKey) ? subtabKey : "profile";
+  portalState.activeMySubtab = nextSubtab;
+
+  if (nextSubtab === "announcements") {
+    renderAnnouncementBoard({ announcements: portalState.announcements || [] });
+  }
+
+  // Terapkan ulang layout My Portal agar bagian yang sesuai dengan subtab terpilih tampil/tersembunyi konsisten.
+  applyMemberPortalLayoutOrder(portalState);
+  renderMyPortalSubtabs(portalState);
+}
+
 export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
   if (portalState.memberEventsBound) return;
   portalState.memberEventsBound = true;
   const memberBody = document.getElementById("member-selfservice-body");
+
+  if (!portalState.subtabChangeListenerBound) {
+    portalState.subtabChangeListenerBound = true;
+    document.addEventListener("myportal:subtab-change", e => {
+      const subtabKey = e?.detail?.subtab;
+      if (!subtabKey) return;
+      applyMyPortalSubtabView(portalState, subtabKey);
+    });
+  }
 
   if (memberBody && !memberBody.dataset.portalActionsBound) {
     memberBody.dataset.portalActionsBound = "true";
@@ -44,8 +76,10 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
           portalState.announcements = await fetchAnnouncements();
           renderAnnouncementBoard({ announcements: portalState.announcements });
           renderMyPortalSubtabs(portalState);
-        } catch (err) { alert("Failed to post announcement: " + (err?.message || err)); }
-        finally { if (btn) btn.disabled = false; }
+        } catch (err) {
+          console.error("[portal-member-events] Failed to post announcement:", err);
+          alert("Failed to post announcement: " + (err?.message || err));
+        } finally { if (btn) btn.disabled = false; }
       } else if (e.target.id === "form-create-dj-offering") {
         e.preventDefault();
         if (!canManageDjClasses(portalState.profile)) return alert("Only DJ Facilitators or System Admins can open a new DJ class.");
@@ -74,8 +108,10 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
             renderDjFacilitatorTeachingPanel(portalState);
             applyMemberPortalLayoutOrder(portalState);
           }
-        } catch (err) { alert("Failed to create DJ class: " + (err?.message || err)); }
-        finally { if (btn) btn.disabled = false; }
+        } catch (err) {
+          console.error("[portal-member-events] Failed to create DJ class:", err);
+          alert("Failed to create DJ class: " + (err?.message || err));
+        } finally { if (btn) btn.disabled = false; }
       }
     });
 
@@ -90,7 +126,11 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
         portalState.announcements = portalState.announcements.filter(a => a.id !== annId);
         renderAnnouncementBoard({ announcements: portalState.announcements });
         renderMyPortalSubtabs(portalState);
-      } catch (err) { delBtn.disabled = false; alert("Failed to delete announcement: " + (err?.message || err)); }
+      } catch (err) {
+        console.error("[portal-member-events] Failed to delete announcement:", err);
+        delBtn.disabled = false;
+        alert("Failed to delete announcement: " + (err?.message || err));
+      }
     });
   }
 
@@ -106,8 +146,10 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
     const btn = e.target.querySelector('button[type="submit"]');
     if (btn) btn.disabled = true;
     try { await addUnavailability({ disciple_id: dDoc.id, disciple_name: dDoc.full_name, start_date: fromDate, end_date: toDate, reason }); e.target.reset(); await refreshMemberSelfService(); }
-    catch (err) { alert("Failed to save unavailable date: " + (err?.message || err)); }
-    finally { if (btn) btn.disabled = false; }
+    catch (err) {
+      console.error("[portal-member-events] Failed to save unavailable date:", err);
+      alert("Failed to save unavailable date: " + (err?.message || err));
+    } finally { if (btn) btn.disabled = false; }
   });
 
   document.getElementById("form-my-profile")?.addEventListener("submit", async e => {
@@ -124,7 +166,10 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
       await updateMyContactProfile(dDoc.id, { phone, address, ministry_interests: interests });
       Object.assign(portalState.profile.discipleDoc, { phone, address, ministry_interests: interests });
       if (btn) { btn.textContent = "✅ Saved!"; setTimeout(() => { btn.textContent = orig; }, 2000); }
-    } catch (err) { if (btn) btn.textContent = orig; alert("Failed to update profile: " + (err?.message || err)); }
-    finally { if (btn) btn.disabled = false; }
+    } catch (err) {
+      console.error("[portal-member-events] Failed to update profile:", err);
+      if (btn) btn.textContent = orig;
+      alert("Failed to update profile: " + (err?.message || err));
+    } finally { if (btn) btn.disabled = false; }
   });
 }
