@@ -1,7 +1,7 @@
 /*
 Nama Script: js/curriculum/curriculum-data.js
-File Terkoneksi / Dipakai: ../firebase-config.js, ../data/curriculum-defaults.js, ../portal/portal-my-curriculum.js
-Tujuan Script: Menyediakan fungsi seed Firestore dan penggabungan data Monthly Themes berdasarkan data bawaan di curriculum-defaults.js.
+File Terkoneksi / Dipakai: ../firebase-config.js, ../data/curriculum-defaults.js, ./curriculum-dj-classes.js, ../portal/portal-my-curriculum.js
+Tujuan Script: Menyediakan konstanta koleksi, fungsi seed Firestore, dan penggabungan data Monthly Themes berdasarkan data bawaan di curriculum-defaults.js.
 */
 
 import { db } from "../firebase-config.js";
@@ -13,19 +13,24 @@ import {
   WEEKLY_THEMES_GUIDELINES
 } from "../data/curriculum-defaults.js";
 
-const COLLECTION_MONTHLY = "monthly_themes";
-const COLLECTION_WEEKLY = "weekly_insights";
-const COLLECTION_DJ_CLASSES = "dj_classes";
+export const COLLECTION_MONTHLY = "monthly_themes";
+export const COLLECTION_WEEKLY = "weekly_insights";
+export const COLLECTION_DJ_CLASSES = "dj_classes";
+export { DJ_CLASSES_DEFAULT };
 
 function getSundaysOf2027() {
   const sundays = [];
-  // Mulai 3 Januari 2027 lalu melangkah 7 hari hingga akhir 2027.
   const cursor = new Date(Date.UTC(2027, 0, 3));
   while (cursor.getUTCFullYear() === 2027) {
     sundays.push(cursor.toISOString().slice(0, 10));
     cursor.setUTCDate(cursor.getUTCDate() + 7);
   }
   return sundays;
+}
+
+export function formatDateDDMMYYYY(isoDate = "") {
+  const m = String(isoDate || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(isoDate || "");
 }
 
 export function getMergedMonthlyThemes(storedMonths = []) {
