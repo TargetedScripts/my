@@ -1,39 +1,25 @@
 /*
 Nama Script: js/portal/portal-member-events.js
 File Terkoneksi / Dipakai: js/ui-portal.js, js/firebase-config.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js
-Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal (termasuk Church Info dan Announcement Board), dan aksi pada My Portal.
+Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal, edit Church Info, dan kelola Announcement Board.
 */
 
 import { db } from "../firebase-config.js";
-import { collection, doc, addDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, doc, addDoc, deleteDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { updateMyContactProfile } from "../db-portal.js";
 import { addUnavailability } from "../db-roster.js";
 import { normalizeDjKey, getAucklandTodayISO, getAllDjOfferings, createDjClassOffering } from "../db-dj-class.js";
-import { canManageAnnouncements, canManageDjClasses, fetchAnnouncements } from "./portal-helpers.js";
-import { renderAnnouncementBoard, renderPublicDjClasses } from "./portal-public-ui.js";
+import { canManageAnnouncements, canManageChurchPortal, canManageDjClasses, fetchAnnouncements } from "./portal-helpers.js";
+import { renderAnnouncementBoard, renderPublicDjClasses, renderPublicFeed } from "./portal-public-ui.js";
 import { applyMemberPortalLayoutOrder, renderMyDjClassesSection } from "./portal-member-ui.js";
 import { renderDjFacilitatorTeachingPanel, loadSelectedDjEnrollmentsIntoState } from "./portal-staff-panels.js";
 import { renderMyPortalSubtabs } from "./portal-my-subtabs.js";
 
-const VALID_MY_SUBTABS = new Set([
-  "profile",
-  "church-info",
-  "announcements",
-  "dept-roles",
-  "curriculum",
-  "media-services"
-]);
+const VALID_MY_SUBTABS = new Set(["profile", "church-info", "announcements", "dept-roles", "curriculum", "media-services"]);
 
 export function applyMyPortalSubtabView(portalState, subtabKey) {
   if (!portalState) return;
-  const nextSubtab = VALID_MY_SUBTABS.has(subtabKey) ? subtabKey : "profile";
-  portalState.activeMySubtab = nextSubtab;
-
-  if (nextSubtab === "announcements") {
-    renderAnnouncementBoard({ announcements: portalState.announcements || [] });
-  }
-
-  // Terapkan ulang layout My Portal agar bagian yang sesuai dengan subtab terpilih tampil/tersembunyi konsisten.
+  portalState.activeMySubtab = VALID_MY_SUBTABS.has(subtabKey) ? subtabKey : "profile";
   applyMemberPortalLayoutOrder(portalState);
   renderMyPortalSubtabs(portalState);
 }
@@ -47,35 +33,64 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
     portalState.subtabChangeListenerBound = true;
     document.addEventListener("myportal:subtab-change", e => {
       const subtabKey = e?.detail?.subtab;
-      if (!subtabKey) return;
-      applyMyPortalSubtabView(portalState, subtabKey);
+      if (subtabKey) applyMyPortalSubtabView(portalState, subtabKey);
     });
   }
 
   if (memberBody && !memberBody.dataset.portalActionsBound) {
     memberBody.dataset.portalActionsBound = "true";
+
     memberBody.addEventListener("submit", async e => {
-      if (e.target.id === "form-announcement") {
+      if (e.target.id === "form-my-church-info") {
+        e.preventDefault();
+        if (!canManageChurchPortal(portalState.profile)) return alert("You do not have Church Info edit access.");
+        const payload = {
+          church_id: portalState.churchProfile?.church_id || "ifgf_palmy",
+          name: document.getElementById("my-cp-name")?.value.trim() || "IFGF Palmerston North",
+          service_day: document.getElementById("my-cp-day")?.value.trim() || "Sunday",
+          service_time: document.getElementById("my-cp-time")?.value.trim() || "4:30 PM",
+          address: document.getElementById("my-cp-address")?.value.trim() || "Palmerston North, New Zealand",
+          website_url: document.getElementById("my-cp-website")?.value.trim() || "https://ifgfpalmy.org",
+          timezone: portalState.churchProfile?.timezone || "Pacific/Auckland",
+          updated_at: serverTimestamp()
+        };
+        const btn = e.target.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+          await setDoc(doc(db, "church_profile", payload.church_id), payload, { merge: true });
+          portalState.churchProfile = { ...portalState.churchProfile, ...payload };
+          renderPublicFeed(portalState);
+          applyMemberPortalLayoutOrder(portalState);
+          alert("Church Info saved.");
+        } catch (err) {
+          console.error("[portal-member-events] Failed to update church info:", err);
+          alert("Failed to update church info: " + (err?.message || err));
+        } finally { if (btn) btn.disabled = false; }
+      } else if (e.target.id === "form-my-announcement" || e.target.id === "form-announcement") {
         e.preventDefault();
         if (!canManageAnnouncements(portalState.profile)) return alert("You do not have Announcement Board posting access.");
-        const title = document.getElementById("ann-title")?.value.trim() || "";
-        const body = document.getElementById("ann-body")?.value.trim() || "";
+        const isSubtabForm = e.target.id === "form-my-announcement";
+        const title = document.getElementById(isSubtabForm ? "my-ann-title" : "ann-title")?.value.trim() || "";
+        const body = document.getElementById(isSubtabForm ? "my-ann-body" : "ann-body")?.value.trim() || "";
         if (!title || !body) return;
         const btn = e.target.querySelector('button[type="submit"]');
         if (btn) btn.disabled = true;
         try {
           await addDoc(collection(db, "announcements"), {
-            church_id: portalState.churchProfile.church_id || "ifgf_palmy", title,
-            category: document.getElementById("ann-category")?.value || "General", body,
-            pinned: Boolean(document.getElementById("ann-pinned")?.checked),
+            church_id: portalState.churchProfile.church_id || "ifgf_palmy",
+            title,
+            category: document.getElementById(isSubtabForm ? "my-ann-category" : "ann-category")?.value.trim() || "General",
+            body,
+            pinned: Boolean(document.getElementById(isSubtabForm ? "my-ann-pinned" : "ann-pinned")?.checked),
             announcement_date: getAucklandTodayISO(),
             author_name: portalState.profile?.discipleDoc?.full_name || portalState.profile?.displayName || "Admin",
-            is_active: true, created_at: serverTimestamp()
+            is_active: true,
+            created_at: serverTimestamp()
           });
           e.target.reset();
           portalState.announcements = await fetchAnnouncements();
           renderAnnouncementBoard({ announcements: portalState.announcements });
-          renderMyPortalSubtabs(portalState);
+          applyMemberPortalLayoutOrder(portalState);
         } catch (err) {
           console.error("[portal-member-events] Failed to post announcement:", err);
           alert("Failed to post announcement: " + (err?.message || err));
@@ -116,16 +131,20 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
     });
 
     memberBody.addEventListener("click", async e => {
-      const delBtn = e.target.closest("button[data-delete-ann]");
+      if (e.target.closest("#btn-toggle-my-church-editor")) {
+        document.getElementById("form-my-church-info")?.classList.toggle("hidden");
+        return;
+      }
+      const delBtn = e.target.closest("button[data-delete-ann], button[data-delete-my-ann]");
       if (!delBtn || !canManageAnnouncements(portalState.profile)) return;
-      const annId = delBtn.dataset.deleteAnn;
+      const annId = delBtn.dataset.deleteAnn || delBtn.dataset.deleteMyAnn;
       if (!annId || !confirm("Delete this announcement?")) return;
       delBtn.disabled = true;
       try {
         await deleteDoc(doc(db, "announcements", annId));
         portalState.announcements = portalState.announcements.filter(a => a.id !== annId);
         renderAnnouncementBoard({ announcements: portalState.announcements });
-        renderMyPortalSubtabs(portalState);
+        applyMemberPortalLayoutOrder(portalState);
       } catch (err) {
         console.error("[portal-member-events] Failed to delete announcement:", err);
         delBtn.disabled = false;
