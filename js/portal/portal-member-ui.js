@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-member-ui.js
 File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/db-dj-class.js
-Tujuan Script: Merender profil anggota, checklist minat pelayanan, My DJ Classes, My Duties, My Blockouts, dan tata letak My Portal.
+Tujuan Script: Merender profil anggota, subtab Church Info & Announcement Board, My DJ Classes, My Duties, My Blockouts, dan tata letak My Portal.
 */
 
 import { DJ_LEVEL_ORDER, normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOfferingHidden, isRegistrationOpen, isDjLevelCompleted, getHighestCompletedDjLevel, validateDjEnrollmentEligibility, registerDiscipleToDjClass, getAllDjEnrollments } from "../db-dj-class.js";
@@ -20,9 +20,85 @@ function findSectionCardByChild(childEl, fallbackId) {
   return childEl.parentElement;
 }
 
+function getOrCreateSubtabPanel(bodyEl, id, className) {
+  let el = document.getElementById(id);
+  if (!el) {
+    el = document.createElement("div");
+    el.id = id;
+    bodyEl.appendChild(el);
+  }
+  el.className = className;
+  return el;
+}
+
+function renderChurchInfoPanel(el, state) {
+  const cp = state?.churchProfile || {};
+  const name = esc(cp.name || "IFGF Palmerston North");
+  const serviceDay = esc(cp.service_day || "Sunday");
+  const serviceTime = esc(cp.service_time || "4:30 PM");
+  const address = esc(cp.address || "Palmerston North, New Zealand");
+  const websiteUrl = String(cp.website_url || "https://ifgfpalmy.org").trim();
+  const timezone = esc(cp.timezone || "Pacific/Auckland");
+  const safeHref = /^https?:\/\//i.test(websiteUrl) ? esc(websiteUrl) : "https://ifgfpalmy.org";
+
+  el.innerHTML = `
+    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+      <div>
+        <h3 class="font-bold text-sm text-slate-900">🏛️ Church Info</h3>
+        <p class="text-[11px] text-slate-500">Service schedule, location, and contact details</p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <p class="text-[10px] font-bold uppercase text-slate-500">Church Name</p>
+          <p class="font-bold text-slate-900 mt-0.5">${name}</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <p class="text-[10px] font-bold uppercase text-slate-500">Weekly Service</p>
+          <p class="font-bold text-slate-900 mt-0.5">${serviceDay} • ${serviceTime} (${timezone})</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <p class="text-[10px] font-bold uppercase text-slate-500">Location</p>
+          <p class="font-semibold text-slate-800 mt-0.5">${address}</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <p class="text-[10px] font-bold uppercase text-slate-500">Website</p>
+          <a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="font-semibold text-blue-700 hover:underline mt-0.5 inline-block break-all">${esc(websiteUrl)}</a>
+        </div>
+      </div>
+    </div>
+  `.trim();
+}
+
+function renderAnnouncementsPanel(el, state) {
+  const list = Array.isArray(state?.announcements) ? state.announcements : [];
+  const itemsHtml = list.length
+    ? list.map(a => `
+        <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-1">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="font-bold text-xs text-slate-900">${a.pinned ? "📌 " : ""}${esc(a.title || "Announcement")}</span>
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">${esc(a.category || "General")}</span>
+          </div>
+          <p class="text-xs text-slate-700 whitespace-pre-line">${esc(a.body || "")}</p>
+          <p class="text-[10px] text-slate-500">${esc(formatDisplayDate(a.announcement_date || ""))}${a.author_name ? ` • ${esc(a.author_name)}` : ""}</p>
+        </div>
+      `).join("")
+    : `<p class="text-xs text-slate-500">No announcements posted yet.</p>`;
+
+  el.innerHTML = `
+    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+      <div>
+        <h3 class="font-bold text-sm text-slate-900">📢 Announcement Board</h3>
+        <p class="text-[11px] text-slate-500">Latest church notices and updates</p>
+      </div>
+      <div id="announcement-board-list" class="space-y-2.5">${itemsHtml}</div>
+    </div>
+  `.trim();
+}
+
 export function applyMemberPortalLayoutOrder(state) {
   const bodyEl = document.getElementById("member-selfservice-body");
   if (!bodyEl) return;
+  const activeSubtab = state?.activeMySubtab || "profile";
   const profileHeaderCard = document.getElementById("my-profile-card") || findSectionCardByChild(document.getElementById("my-profile-name"), null);
   const dutiesCard = document.getElementById("my-duties-card") || findSectionCardByChild(document.getElementById("my-duties-list"), null);
   const blockoutCard = document.getElementById("my-blockout-card") || findSectionCardByChild(document.getElementById("form-my-blockout"), null);
@@ -31,6 +107,8 @@ export function applyMemberPortalLayoutOrder(state) {
   const announcementManagerCard = document.getElementById("my-portal-announcement-manager");
   const djTeachingCard = document.getElementById("my-portal-dj-teaching-panel");
   const myDjCard = document.getElementById("my-portal-dj-classes-card");
+  const churchInfoPanel = getOrCreateSubtabPanel(bodyEl, "myportal-subtab-panel-church-info", "space-y-4");
+  const announcementsPanel = getOrCreateSubtabPanel(bodyEl, "myportal-subtab-panel-announcements", "space-y-4");
 
   let twoColGrid = document.getElementById("my-portal-bottom-two-col");
   if (!twoColGrid) { twoColGrid = document.createElement("div"); twoColGrid.id = "my-portal-bottom-two-col"; }
@@ -44,6 +122,36 @@ export function applyMemberPortalLayoutOrder(state) {
   [dutiesCard, rosterManagerCard, announcementManagerCard, djTeachingCard, myDjCard].forEach(card => card?.classList.remove("mt-4", "mt-5", "mt-6", "mb-4", "mb-6"));
 
   if (profileHeaderCard && profileHeaderCard.parentElement === bodyEl) bodyEl.appendChild(profileHeaderCard);
+
+  // Tampilkan konten khusus saat subtab Church Info atau Announcement Board dipilih.
+  if (activeSubtab === "church-info") {
+    renderChurchInfoPanel(churchInfoPanel, state);
+    churchInfoPanel.classList.remove("hidden");
+    announcementsPanel.classList.add("hidden");
+    [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.add("hidden"));
+    bodyEl.appendChild(churchInfoPanel);
+    return;
+  }
+
+  if (activeSubtab === "announcements") {
+    renderAnnouncementsPanel(announcementsPanel, state);
+    announcementsPanel.classList.remove("hidden");
+    churchInfoPanel.classList.add("hidden");
+    [rosterManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.add("hidden"));
+    if (canManageAnnouncements(state.profile) && announcementManagerCard) {
+      announcementManagerCard.classList.remove("hidden");
+      bodyEl.appendChild(announcementManagerCard);
+    } else if (announcementManagerCard) {
+      announcementManagerCard.classList.add("hidden");
+    }
+    bodyEl.appendChild(announcementsPanel);
+    return;
+  }
+
+  churchInfoPanel.classList.add("hidden");
+  announcementsPanel.classList.add("hidden");
+  [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.remove("hidden"));
+
   if (Array.isArray(state.managedDepartments) && state.managedDepartments.length > 0 && rosterManagerCard) bodyEl.appendChild(rosterManagerCard);
   else if (rosterManagerCard?.parentElement === bodyEl) bodyEl.removeChild(rosterManagerCard);
   if (canManageAnnouncements(state.profile) && announcementManagerCard) bodyEl.appendChild(announcementManagerCard);
