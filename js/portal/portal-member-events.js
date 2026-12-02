@@ -1,19 +1,19 @@
 /*
 Nama Script: js/portal/portal-member-events.js
-File Terkoneksi / Dipakai: js/ui-portal.js, js/firebase-config.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js
-Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal, refresh tampilan Church Info setelah simpan, dan kelola Announcement Board.
+File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js
+Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal, dan mendelegasikan aksi Church Info serta Announcement Board ke modul sub-tab masing-masing.
 */
 
-import { db } from "../firebase-config.js";
-import { collection, doc, addDoc, deleteDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { updateMyContactProfile } from "../db-portal.js";
 import { addUnavailability } from "../db-roster.js";
 import { normalizeDjKey, getAucklandTodayISO, getAllDjOfferings, createDjClassOffering } from "../db-dj-class.js";
-import { canManageAnnouncements, canManageChurchPortal, canManageDjClasses, fetchAnnouncements } from "./portal-helpers.js";
-import { renderAnnouncementBoard, renderPublicDjClasses, renderPublicFeed } from "./portal-public-ui.js";
+import { canManageDjClasses } from "./portal-helpers.js";
+import { renderPublicDjClasses } from "./portal-public-ui.js";
 import { applyMemberPortalLayoutOrder, renderMyDjClassesSection } from "./portal-member-ui.js";
 import { renderDjFacilitatorTeachingPanel, loadSelectedDjEnrollmentsIntoState } from "./portal-staff-panels.js";
 import { renderMyPortalSubtabs } from "./portal-my-subtabs.js";
+import { handleChurchInfoSubmit } from "./portal-subtab-church-info.js";
+import { handleAnnouncementSubmit, handleAnnouncementDelete } from "./portal-subtab-announcements.js";
 
 const VALID_MY_SUBTABS = new Set(["profile", "church-info", "announcements", "dept-roles", "curriculum", "media-services"]);
 
@@ -43,60 +43,10 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
     memberBody.addEventListener("submit", async e => {
       if (e.target.id === "form-my-church-info") {
         e.preventDefault();
-        if (!canManageChurchPortal(portalState.profile)) return alert("You do not have Church Info edit access.");
-        const payload = {
-          church_id: portalState.churchProfile?.church_id || "ifgf_palmy",
-          name: document.getElementById("my-cp-name")?.value.trim() || "IFGF Palmerston North",
-          service_day: document.getElementById("my-cp-day")?.value.trim() || "Sunday",
-          service_time: document.getElementById("my-cp-time")?.value.trim() || "4:30 PM",
-          address: document.getElementById("my-cp-address")?.value.trim() || "Palmerston North, New Zealand",
-          website_url: document.getElementById("my-cp-website")?.value.trim() || "https://ifgfpalmy.org",
-          timezone: portalState.churchProfile?.timezone || "Pacific/Auckland",
-          updated_at: serverTimestamp()
-        };
-        const btn = e.target.querySelector('button[type="submit"]');
-        if (btn) btn.disabled = true;
-        try {
-          await setDoc(doc(db, "church_profile", payload.church_id), payload, { merge: true });
-          portalState.churchProfile = { ...portalState.churchProfile, ...payload };
-          renderPublicFeed(portalState);
-          // Render ulang panel subtab agar nilai display di atas langsung segar dan form tertutup.
-          applyMemberPortalLayoutOrder(portalState);
-          document.getElementById("form-my-church-info")?.classList.add("hidden");
-          alert("Church Info saved.");
-        } catch (err) {
-          console.error("[portal-member-events] Failed to update church info:", err);
-          alert("Failed to update church info: " + (err?.message || err));
-        } finally { if (btn) btn.disabled = false; }
+        await handleChurchInfoSubmit(e.target, portalState, () => applyMemberPortalLayoutOrder(portalState));
       } else if (e.target.id === "form-my-announcement" || e.target.id === "form-announcement") {
         e.preventDefault();
-        if (!canManageAnnouncements(portalState.profile)) return alert("You do not have Announcement Board posting access.");
-        const isSubtabForm = e.target.id === "form-my-announcement";
-        const title = document.getElementById(isSubtabForm ? "my-ann-title" : "ann-title")?.value.trim() || "";
-        const body = document.getElementById(isSubtabForm ? "my-ann-body" : "ann-body")?.value.trim() || "";
-        if (!title || !body) return;
-        const btn = e.target.querySelector('button[type="submit"]');
-        if (btn) btn.disabled = true;
-        try {
-          await addDoc(collection(db, "announcements"), {
-            church_id: portalState.churchProfile.church_id || "ifgf_palmy",
-            title,
-            category: document.getElementById(isSubtabForm ? "my-ann-category" : "ann-category")?.value.trim() || "General",
-            body,
-            pinned: Boolean(document.getElementById(isSubtabForm ? "my-ann-pinned" : "ann-pinned")?.checked),
-            announcement_date: getAucklandTodayISO(),
-            author_name: portalState.profile?.discipleDoc?.full_name || portalState.profile?.displayName || "Admin",
-            is_active: true,
-            created_at: serverTimestamp()
-          });
-          e.target.reset();
-          portalState.announcements = await fetchAnnouncements();
-          renderAnnouncementBoard({ announcements: portalState.announcements });
-          applyMemberPortalLayoutOrder(portalState);
-        } catch (err) {
-          console.error("[portal-member-events] Failed to post announcement:", err);
-          alert("Failed to post announcement: " + (err?.message || err));
-        } finally { if (btn) btn.disabled = false; }
+        await handleAnnouncementSubmit(e.target, portalState, () => applyMemberPortalLayoutOrder(portalState));
       } else if (e.target.id === "form-create-dj-offering") {
         e.preventDefault();
         if (!canManageDjClasses(portalState.profile)) return alert("Only DJ Facilitators or System Admins can open a new DJ class.");
@@ -138,20 +88,9 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
         return;
       }
       const delBtn = e.target.closest("button[data-delete-ann], button[data-delete-my-ann]");
-      if (!delBtn || !canManageAnnouncements(portalState.profile)) return;
+      if (!delBtn) return;
       const annId = delBtn.dataset.deleteAnn || delBtn.dataset.deleteMyAnn;
-      if (!annId || !confirm("Delete this announcement?")) return;
-      delBtn.disabled = true;
-      try {
-        await deleteDoc(doc(db, "announcements", annId));
-        portalState.announcements = portalState.announcements.filter(a => a.id !== annId);
-        renderAnnouncementBoard({ announcements: portalState.announcements });
-        applyMemberPortalLayoutOrder(portalState);
-      } catch (err) {
-        console.error("[portal-member-events] Failed to delete announcement:", err);
-        delBtn.disabled = false;
-        alert("Failed to delete announcement: " + (err?.message || err));
-      }
+      await handleAnnouncementDelete(annId, delBtn, portalState, () => applyMemberPortalLayoutOrder(portalState));
     });
   }
 
