@@ -59,23 +59,31 @@ function applySubtabButtonHighlight(btn, isActive) {
   btn.classList.remove("bg-slate-900", "text-white", "bg-slate-100", "text-slate-700", "hover:bg-slate-200");
   if (isActive) {
     btn.classList.add("bg-slate-900", "text-white");
-    // Terapkan warna inline juga agar highlight tidak tertimpa kelas atau aturan CSS lain.
-    btn.style.backgroundColor = "#0f172a";
-    btn.style.color = "#ffffff";
+    // Gunakan style.setProperty dengan priority important agar tidak tertimpa kelas utilitas lain.
+    btn.style.setProperty("background-color", "#0f172a", "important");
+    btn.style.setProperty("color", "#ffffff", "important");
     btn.setAttribute("aria-pressed", "true");
+    btn.dataset.active = "true";
   } else {
     btn.classList.add("bg-slate-100", "text-slate-700", "hover:bg-slate-200");
-    btn.style.backgroundColor = "#f1f5f9";
-    btn.style.color = "#334155";
+    btn.style.setProperty("background-color", "#f1f5f9", "important");
+    btn.style.setProperty("color", "#334155", "important");
     btn.setAttribute("aria-pressed", "false");
+    btn.dataset.active = "false";
   }
 }
 
-function syncAllSubtabButtonsHighlight(activeSubtab) {
+export function syncAllSubtabButtonsHighlight(activeSubtab) {
+  const targetKey = activeSubtab || document.getElementById("myportal-subtabs-host")?.dataset.activeSubtab || "profile";
   document.querySelectorAll("button[data-myportal-subtab]").forEach(btn => {
     const key = btn.dataset.myportalSubtab;
-    applySubtabButtonHighlight(btn, key === activeSubtab);
+    applySubtabButtonHighlight(btn, key === targetKey);
   });
+  const selectEl = document.getElementById("myportal-subtab-mobile-select");
+  if (selectEl && selectEl.value !== targetKey) {
+    const hasOption = Array.from(selectEl.options).some(opt => opt.value === targetKey);
+    if (hasOption) selectEl.value = targetKey;
+  }
 }
 
 function ensureMobileSubtabDropdown(bar, { activeSubtab, isLeader, isMedia }) {
@@ -97,23 +105,23 @@ function ensureMobileSubtabDropdown(bar, { activeSubtab, isLeader, isMedia }) {
   selectEl.innerHTML = visibleItems
     .map(item => `<option value="${item.key}">${item.label}</option>`)
     .join("");
-  selectEl.value = activeSubtab;
+  selectEl.value = visibleItems.some(item => item.key === activeSubtab) ? activeSubtab : "profile";
 }
 
 function triggerSubtabSelection(subtabKey) {
   if (!subtabKey) return;
   const host = document.getElementById("myportal-subtabs-host");
-  syncMyPortalSubtabs({
-    activeSubtab: subtabKey,
-    isLeader: host ? host.dataset.isLeader === "true" : true,
-    isMedia: host ? host.dataset.isMedia === "true" : true
-  });
+  const isLeader = host ? host.dataset.isLeader === "true" : true;
+  const isMedia = host ? host.dataset.isMedia === "true" : true;
 
-  document.dispatchEvent(new CustomEvent("myportal:subtab-change", { detail: { subtab: subtabKey } }));
+  syncMyPortalSubtabs({ activeSubtab: subtabKey, isLeader, isMedia });
+  document.dispatchEvent(new CustomEvent("myportal:subtab-change", { detail: { subtab: subtabKey, skipSync: true } }));
 
   if (typeof latestSubtabCallback === "function") {
     try {
       latestSubtabCallback(subtabKey);
+      // Pastikan highlight tetap sesuai subtabKey setelah callback merender ulang panel.
+      syncAllSubtabButtonsHighlight(subtabKey);
     } catch (err) {
       console.error("[portal-my-subtabs] Failed to handle subtab selection:", subtabKey, err);
     }
@@ -141,21 +149,28 @@ function ensureSubtabButtons(bar, { activeSubtab, isLeader, isMedia }) {
     buttons.push(btn);
   });
 
-  syncAllSubtabButtonsHighlight(activeSubtab);
   ensureMobileSubtabDropdown(bar, { activeSubtab, isLeader, isMedia });
+  syncAllSubtabButtonsHighlight(activeSubtab);
   return buttons;
 }
 
-export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}) {
+function resolveSubtabOptions(optionsOrContainer = {}, maybeOptions = {}) {
   const isStringTarget = typeof optionsOrContainer === "string";
   const hostId = isStringTarget ? optionsOrContainer : (optionsOrContainer.containerId || "myportal-subtabs-host");
   const opts = isStringTarget ? maybeOptions : optionsOrContainer;
-
   const host = document.getElementById(hostId);
-  const activeKey = opts.activeSubtab || opts.activeKey || host?.dataset.activeSubtab || "profile";
-  const isLeader = Boolean(opts.isLeader ?? (host ? host.dataset.isLeader === "true" : true));
-  const isMedia = Boolean(opts.isMedia ?? (host ? host.dataset.isMedia === "true" : true));
 
+  return {
+    hostId,
+    host,
+    activeKey: opts.activeSubtab || opts.activeKey || opts.activeMySubtab || host?.dataset.activeSubtab || "profile",
+    isLeader: Boolean(opts.isLeader ?? (host ? host.dataset.isLeader === "true" : true)),
+    isMedia: Boolean(opts.isMedia ?? (host ? host.dataset.isMedia === "true" : true))
+  };
+}
+
+export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}) {
+  const { host, activeKey, isLeader, isMedia } = resolveSubtabOptions(optionsOrContainer, maybeOptions);
   if (host) {
     host.dataset.activeSubtab = activeKey;
     host.dataset.isLeader = String(isLeader);
@@ -175,9 +190,9 @@ export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}
 
 export const renderMyPortalSubtabBar = renderMyPortalSubtabs;
 
-export function syncMyPortalSubtabs({ activeSubtab, isLeader, isMedia, hostId = "myportal-subtabs-host" } = {}) {
+export function syncMyPortalSubtabs({ activeSubtab, activeMySubtab, isLeader, isMedia, hostId = "myportal-subtabs-host" } = {}) {
   const host = document.getElementById(hostId);
-  const resolvedActive = activeSubtab || host?.dataset.activeSubtab || "profile";
+  const resolvedActive = activeSubtab || activeMySubtab || host?.dataset.activeSubtab || "profile";
   const resolvedLeader = typeof isLeader === "boolean" ? isLeader : (host ? host.dataset.isLeader === "true" : true);
   const resolvedMedia = typeof isMedia === "boolean" ? isMedia : (host ? host.dataset.isMedia === "true" : true);
 
@@ -212,6 +227,7 @@ export function bindMyPortalSubtabEvents(onSelectSubtab) {
   });
 
   document.addEventListener("myportal:subtab-change", event => {
+    if (event?.detail?.skipSync) return;
     const subtabKey = event?.detail?.subtab;
     if (subtabKey) syncMyPortalSubtabs({ activeSubtab: subtabKey });
   });
