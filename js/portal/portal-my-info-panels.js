@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-info-panels.js
 File Terkoneksi / Dipakai: js/portal/portal-member-ui.js, js/portal/portal-helpers.js
-Tujuan Script: Merender panel interaktif Church Info dan Announcement Board di My Portal dengan sinkronisasi tampilan terbaru setelah simpan.
+Tujuan Script: Merender panel Church Info dan Announcement Board di My Portal dengan daftar pengumuman aktif dan kontrol kelola sesuai peran.
 */
 
 import { esc, formatDisplayDate, canManageChurchPortal, canManageAnnouncements } from "./portal-helpers.js";
@@ -21,7 +21,7 @@ function formatServiceSchedule(day, time, timezone) {
   const cleanDay = String(day || "Sunday").trim();
   const cleanTime = String(time || "4:30 PM").trim();
   const cleanTz = String(timezone || "Pacific/Auckland").trim();
-  // Hindari pengulangan kata "service" jika pengguna sudah menuliskan "Sunday Service".
+  // Hindari penulisan "Service Service" jika pengguna sudah menulis "Sunday Service".
   const dayLabel = /\bservice\b/i.test(cleanDay) ? cleanDay : `${cleanDay} Service`;
   return `${dayLabel} • ${cleanTime} (${cleanTz})`;
 }
@@ -35,7 +35,7 @@ export function renderChurchInfoPanel(el, state) {
   const address = esc(cp.address || "Palmerston North, New Zealand");
   const websiteUrl = String(cp.website_url || "https://ifgfpalmy.org").trim();
   const scheduleDisplay = esc(formatServiceSchedule(cp.service_day, cp.service_time, cp.timezone));
-  // Batasi tautan situs hanya ke skema http/https untuk mencegah injeksi URL berbahaya.
+  // Batasi tautan situs hanya ke skema http/https agar aman dari skema URL berbahaya.
   const safeHref = /^https?:\/\//i.test(websiteUrl) ? esc(websiteUrl) : "https://ifgfpalmy.org";
 
   const editorHtml = canEdit ? `
@@ -87,7 +87,7 @@ export function renderChurchInfoPanel(el, state) {
 }
 
 export function renderAnnouncementsPanel(el, state) {
-  const list = Array.isArray(state?.announcements) ? state.announcements : [];
+  const list = Array.isArray(state?.announcements) ? state.announcements.filter(a => a?.is_active !== false) : [];
   const canPost = canManageAnnouncements(state?.profile);
 
   const formHtml = canPost ? `
