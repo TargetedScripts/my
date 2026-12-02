@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-subtabs.js
 File Terkoneksi / Dipakai: js/portal/portal-member-events.js, js/ui-portal.js, js/portal/portal-my-curriculum.js
-Tujuan Script: Mengelola tombol sub-tab My Portal dan memancarkan event perpindahan sub-tab secara konsisten.
+Tujuan Script: Mengelola sub-tab My Portal dengan tombol di layar lebar, dropdown simpel di layar HP, dan blok sticky gabungan tab + subtab.
 */
 
 const SUBTAB_ITEMS = [
@@ -32,6 +32,72 @@ function getPrimarySubtabBar() {
   return profileBtn?.parentElement || null;
 }
 
+function ensureStickyCombinedBar(subtabBar) {
+  const subtabCard = subtabBar?.closest(".bg-white, .rounded-2xl, .rounded-xl") || subtabBar?.parentElement;
+  const myPortalBtn = document.getElementById("tab-btn-my-portal") || document.querySelector("[data-portal-tab='my-portal']");
+  const mainTabCard = myPortalBtn?.closest(".bg-white, .rounded-2xl, .rounded-xl") || myPortalBtn?.parentElement;
+  if (!subtabCard || !mainTabCard) return;
+
+  let stickyWrap = document.getElementById("myportal-sticky-nav");
+  if (!stickyWrap) {
+    stickyWrap = document.createElement("div");
+    stickyWrap.id = "myportal-sticky-nav";
+    // Satukan tab utama dan subtab agar tetap menempel saat scroll di My Portal.
+    stickyWrap.className = "sticky top-1.5 z-30 space-y-1.5 sm:space-y-2 bg-slate-50/95 backdrop-blur-sm py-1 rounded-2xl";
+    mainTabCard.parentNode?.insertBefore(stickyWrap, mainTabCard);
+  }
+
+  if (mainTabCard.parentElement !== stickyWrap) stickyWrap.appendChild(mainTabCard);
+  if (subtabCard.parentElement !== stickyWrap) stickyWrap.appendChild(subtabCard);
+
+  const memberBody = document.getElementById("member-selfservice-body");
+  const isMyPortalVisible = Boolean(memberBody && !memberBody.classList.contains("hidden"));
+  subtabCard.classList.toggle("hidden", !isMyPortalVisible);
+}
+
+function ensureMobileSubtabDropdown(bar, { activeSubtab, isLeader, isMedia }) {
+  const container = bar?.parentElement;
+  if (!container) return;
+
+  let selectEl = document.getElementById("myportal-subtab-mobile-select");
+  if (!selectEl) {
+    selectEl = document.createElement("select");
+    selectEl.id = "myportal-subtab-mobile-select";
+    selectEl.setAttribute("aria-label", "Select My Portal section");
+    // Tampilkan dropdown hanya di layar HP (< sm) agar lebih ringkas saat sub-tab bertambah.
+    selectEl.className = "sm:hidden w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 shadow-xs";
+    container.insertBefore(selectEl, bar);
+  }
+
+  bar.classList.add("hidden", "sm:flex");
+
+  const visibleItems = SUBTAB_ITEMS.filter(item => canShowSubtab(item, { isLeader, isMedia }));
+  selectEl.innerHTML = visibleItems
+    .map(item => `<option value="${item.key}" ${item.key === activeSubtab ? "selected" : ""}>${item.label}</option>`)
+    .join("");
+  selectEl.value = activeSubtab;
+}
+
+function triggerSubtabSelection(subtabKey) {
+  if (!subtabKey) return;
+  const host = document.getElementById("myportal-subtabs-host");
+  syncMyPortalSubtabs({
+    activeSubtab: subtabKey,
+    isLeader: host ? host.dataset.isLeader === "true" : true,
+    isMedia: host ? host.dataset.isMedia === "true" : true
+  });
+
+  document.dispatchEvent(new CustomEvent("myportal:subtab-change", { detail: { subtab: subtabKey } }));
+
+  if (typeof latestSubtabCallback === "function") {
+    try {
+      latestSubtabCallback(subtabKey);
+    } catch (err) {
+      console.error("[portal-my-subtabs] Failed to handle subtab selection:", subtabKey, err);
+    }
+  }
+}
+
 function ensureSubtabButtons(bar, { activeSubtab, isLeader, isMedia }) {
   if (!bar) return [];
   const buttons = [];
@@ -60,6 +126,7 @@ function ensureSubtabButtons(bar, { activeSubtab, isLeader, isMedia }) {
     buttons.push(btn);
   });
 
+  ensureMobileSubtabDropdown(bar, { activeSubtab, isLeader, isMedia });
   return buttons;
 }
 
@@ -85,6 +152,7 @@ export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}
   }
 
   ensureSubtabButtons(bar, { activeSubtab: activeKey, isLeader, isMedia });
+  ensureStickyCombinedBar(bar);
   return bar.outerHTML;
 }
 
@@ -101,6 +169,7 @@ export function syncMyPortalSubtabs({ activeSubtab = "profile", isLeader = true,
   if (!bar) return;
 
   ensureSubtabButtons(bar, { activeSubtab, isLeader: Boolean(isLeader), isMedia: Boolean(isMedia) });
+  ensureStickyCombinedBar(bar);
 }
 
 export function bindMyPortalSubtabEvents(onSelectSubtab) {
@@ -108,28 +177,15 @@ export function bindMyPortalSubtabEvents(onSelectSubtab) {
   if (document.body?.dataset.subtabBound === "true") return;
   if (document.body) document.body.dataset.subtabBound = "true";
 
-  // Gunakan delegasi di document agar klik tetap jalan meski bar subtab dibuat atau di-render ulang.
   document.addEventListener("click", event => {
     const btn = event.target.closest("button[data-myportal-subtab]");
     if (!btn) return;
-    const subtabKey = btn.dataset.myportalSubtab;
-    if (!subtabKey) return;
+    triggerSubtabSelection(btn.dataset.myportalSubtab);
+  });
 
-    const host = document.getElementById("myportal-subtabs-host");
-    syncMyPortalSubtabs({
-      activeSubtab: subtabKey,
-      isLeader: host ? host.dataset.isLeader === "true" : true,
-      isMedia: host ? host.dataset.isMedia === "true" : true
-    });
-
-    document.dispatchEvent(new CustomEvent("myportal:subtab-change", { detail: { subtab: subtabKey } }));
-
-    if (typeof latestSubtabCallback === "function") {
-      try {
-        latestSubtabCallback(subtabKey);
-      } catch (err) {
-        console.error("[portal-my-subtabs] Failed to handle subtab click:", subtabKey, err);
-      }
-    }
+  document.addEventListener("change", event => {
+    const selectEl = event.target.closest("#myportal-subtab-mobile-select");
+    if (!selectEl) return;
+    triggerSubtabSelection(selectEl.value);
   });
 }
