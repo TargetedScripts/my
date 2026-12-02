@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-info-panels.js
 File Terkoneksi / Dipakai: js/portal/portal-member-ui.js, js/portal/portal-helpers.js
-Tujuan Script: Merender panel interaktif Church Info dan Announcement Board di My Portal dengan dukungan edit dan posting sesuai hak akses.
+Tujuan Script: Merender panel interaktif Church Info dan Announcement Board di My Portal dengan sinkronisasi tampilan terbaru setelah simpan.
 */
 
 import { esc, formatDisplayDate, canManageChurchPortal, canManageAnnouncements } from "./portal-helpers.js";
@@ -17,6 +17,15 @@ export function getOrCreateInfoPanel(bodyEl, id) {
   return el;
 }
 
+function formatServiceSchedule(day, time, timezone) {
+  const cleanDay = String(day || "Sunday").trim();
+  const cleanTime = String(time || "4:30 PM").trim();
+  const cleanTz = String(timezone || "Pacific/Auckland").trim();
+  // Hindari pengulangan kata "service" jika pengguna sudah menuliskan "Sunday Service".
+  const dayLabel = /\bservice\b/i.test(cleanDay) ? cleanDay : `${cleanDay} Service`;
+  return `${dayLabel} • ${cleanTime} (${cleanTz})`;
+}
+
 export function renderChurchInfoPanel(el, state) {
   const cp = state?.churchProfile || {};
   const canEdit = canManageChurchPortal(state?.profile);
@@ -25,8 +34,8 @@ export function renderChurchInfoPanel(el, state) {
   const serviceTime = esc(cp.service_time || "4:30 PM");
   const address = esc(cp.address || "Palmerston North, New Zealand");
   const websiteUrl = String(cp.website_url || "https://ifgfpalmy.org").trim();
-  const timezone = esc(cp.timezone || "Pacific/Auckland");
-  // Cegah skema URL selain http/https agar tautan situs tetap aman.
+  const scheduleDisplay = esc(formatServiceSchedule(cp.service_day, cp.service_time, cp.timezone));
+  // Batasi tautan situs hanya ke skema http/https untuk mencegah injeksi URL berbahaya.
   const safeHref = /^https?:\/\//i.test(websiteUrl) ? esc(websiteUrl) : "https://ifgfpalmy.org";
 
   const editorHtml = canEdit ? `
@@ -68,7 +77,7 @@ export function renderChurchInfoPanel(el, state) {
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><p class="text-[10px] font-bold uppercase text-slate-500">Church Name</p><p class="font-bold text-slate-900 mt-0.5">${name}</p></div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><p class="text-[10px] font-bold uppercase text-slate-500">Weekly Service</p><p class="font-bold text-slate-900 mt-0.5">${serviceDay} • ${serviceTime} (${timezone})</p></div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><p class="text-[10px] font-bold uppercase text-slate-500">Weekly Service</p><p class="font-bold text-slate-900 mt-0.5">${scheduleDisplay}</p></div>
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><p class="text-[10px] font-bold uppercase text-slate-500">Location</p><p class="font-semibold text-slate-800 mt-0.5">${address}</p></div>
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><p class="text-[10px] font-bold uppercase text-slate-500">Website</p><a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="font-semibold text-blue-700 hover:underline mt-0.5 inline-block break-all">${esc(websiteUrl)}</a></div>
       </div>
