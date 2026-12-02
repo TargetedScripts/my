@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-member-events.js
 File Terkoneksi / Dipakai: js/ui-portal.js, js/firebase-config.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js
-Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal, edit Church Info, dan kelola Announcement Board.
+Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal, refresh tampilan Church Info setelah simpan, dan kelola Announcement Board.
 */
 
 import { db } from "../firebase-config.js";
@@ -60,7 +60,9 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
           await setDoc(doc(db, "church_profile", payload.church_id), payload, { merge: true });
           portalState.churchProfile = { ...portalState.churchProfile, ...payload };
           renderPublicFeed(portalState);
+          // Render ulang panel subtab agar nilai display di atas langsung segar dan form tertutup.
           applyMemberPortalLayoutOrder(portalState);
+          document.getElementById("form-my-church-info")?.classList.add("hidden");
           alert("Church Info saved.");
         } catch (err) {
           console.error("[portal-member-events] Failed to update church info:", err);
