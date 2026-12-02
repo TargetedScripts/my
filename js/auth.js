@@ -39,12 +39,12 @@ function buildUserProfile(user) {
 
 export async function loginWithGoogle() {
   if (!isFirebaseConfigured || !auth) {
-    showAuthFeedback("Firebase API key belum terpasang dengan benar di js/firebase-config.js.", true);
+    showAuthFeedback("Firebase API key is not configured properly in js/firebase-config.js.", true);
     return;
   }
 
   try {
-    // Gunakan popup terlebih dahulu, dan fallback ke redirect bila popup diblokir browser
+    // Gunakan popup terlebih dahulu, lalu fallback ke redirect jika popup diblokir atau dibatalkan browser.
     await signInWithPopup(auth, googleProvider);
     showAuthFeedback("", false);
     document.getElementById("magic-status")?.classList.add("hidden");
@@ -58,17 +58,17 @@ export async function loginWithGoogle() {
       }
     }
     console.error("[auth] Google sign-in error:", err);
-    showAuthFeedback(err?.message || "Gagal login dengan Google.", true);
+    showAuthFeedback(err?.message || "Failed to sign in with Google.", true);
   }
 }
 
 export async function sendMagicLink(email) {
   const cleanEmail = String(email || "").trim();
   if (!cleanEmail) {
-    return { success: false, message: "Masukkan alamat email terlebih dahulu." };
+    return { success: false, message: "Please enter an email address first." };
   }
   if (!isFirebaseConfigured || !auth) {
-    return { success: false, message: "Firebase API key belum terpasang dengan benar." };
+    return { success: false, message: "Firebase API key is not configured properly." };
   }
 
   const actionCodeSettings = {
@@ -79,10 +79,10 @@ export async function sendMagicLink(email) {
   try {
     window.localStorage.setItem("myifgf_magic_email", cleanEmail);
     await sendSignInLinkToEmail(auth, cleanEmail, actionCodeSettings);
-    return { success: true, message: "Link login sudah dikirim ke email Anda." };
+    return { success: true, message: "Sign-in link has been sent to your email." };
   } catch (err) {
     console.error("[auth] Magic link error:", err);
-    return { success: false, message: err?.message || "Gagal mengirim magic link." };
+    return { success: false, message: err?.message || "Failed to send magic link." };
   }
 }
 
@@ -101,7 +101,7 @@ export function observeAuthState(onSignedIn, onSignedOut) {
     return () => {};
   }
 
-  // Selesaikan proses login bila halaman dibuka kembali dari Magic Sign-In Link
+  // Selesaikan proses login saat halaman dibuka kembali melalui Magic Sign-In Link.
   if (isSignInWithEmailLink(auth, window.location.href)) {
     const savedEmail = window.localStorage.getItem("myifgf_magic_email") || "";
     if (savedEmail) {
@@ -109,13 +109,13 @@ export function observeAuthState(onSignedIn, onSignedOut) {
         .then(() => {
           window.localStorage.removeItem("myifgf_magic_email");
         })
-        .catch((err) => {
+        .catch(err => {
           console.error("[auth] Email link sign-in failed:", err);
         });
     }
   }
 
-  return onAuthStateChanged(auth, (user) => {
+  return onAuthStateChanged(auth, user => {
     if (user) {
       onSignedIn?.(buildUserProfile(user));
     } else {
