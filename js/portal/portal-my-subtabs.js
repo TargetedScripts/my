@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-subtabs.js
 File Terkoneksi / Dipakai: js/portal/portal-member-events.js, js/ui-portal.js, js/portal/portal-my-curriculum.js
-Tujuan Script: Mengelola sub-tab My Portal, dropdown mobile, blok sticky tab + subtab, dan highlight tombol sub-tab yang sedang aktif.
+Tujuan Script: Mengelola sub-tab My Portal, dropdown mobile, blok sticky tab + subtab, dan highlight tegas pada tombol sub-tab aktif.
 */
 
 const SUBTAB_ITEMS = [
@@ -56,15 +56,26 @@ function ensureStickyCombinedBar(subtabBar) {
 }
 
 function applySubtabButtonHighlight(btn, isActive) {
-  // Bersihkan dua set warna sekaligus agar tidak tertimpa kelas bawaan atau utility lain.
   btn.classList.remove("bg-slate-900", "text-white", "bg-slate-100", "text-slate-700", "hover:bg-slate-200");
   if (isActive) {
     btn.classList.add("bg-slate-900", "text-white");
+    // Terapkan warna inline juga agar highlight tidak tertimpa kelas atau aturan CSS lain.
+    btn.style.backgroundColor = "#0f172a";
+    btn.style.color = "#ffffff";
     btn.setAttribute("aria-pressed", "true");
   } else {
     btn.classList.add("bg-slate-100", "text-slate-700", "hover:bg-slate-200");
+    btn.style.backgroundColor = "#f1f5f9";
+    btn.style.color = "#334155";
     btn.setAttribute("aria-pressed", "false");
   }
+}
+
+function syncAllSubtabButtonsHighlight(activeSubtab) {
+  document.querySelectorAll("button[data-myportal-subtab]").forEach(btn => {
+    const key = btn.dataset.myportalSubtab;
+    applySubtabButtonHighlight(btn, key === activeSubtab);
+  });
 }
 
 function ensureMobileSubtabDropdown(bar, { activeSubtab, isLeader, isMedia }) {
@@ -127,10 +138,10 @@ function ensureSubtabButtons(bar, { activeSubtab, isLeader, isMedia }) {
 
     const visible = canShowSubtab(item, { isLeader, isMedia });
     btn.classList.toggle("hidden", !visible);
-    applySubtabButtonHighlight(btn, item.key === activeSubtab);
     buttons.push(btn);
   });
 
+  syncAllSubtabButtonsHighlight(activeSubtab);
   ensureMobileSubtabDropdown(bar, { activeSubtab, isLeader, isMedia });
   return buttons;
 }
