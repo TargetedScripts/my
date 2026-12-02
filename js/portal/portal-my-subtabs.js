@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-subtabs.js
 File Terkoneksi / Dipakai: js/portal/portal-member-events.js, js/ui-portal.js, js/portal/portal-my-curriculum.js
-Tujuan Script: Merender satu bar sub-tab My Portal tanpa duplikasi, menghapus bar/box duplikat di luar host, dan menangani klik sub-tab tanpa ReferenceError.
+Tujuan Script: Menghapus bar sub-tab duplikat di luar #myportal-subtabs-host dan merender satu bar navigasi sub-tab My Portal yang aktif.
 */
 
 const SUBTAB_ITEMS = [
@@ -20,33 +20,28 @@ function canShowSubtab(item, { isLeader, isMedia }) {
   return false;
 }
 
-function removeDuplicateBoxes(host) {
-  const searchRoots = [
+function removeDuplicateSubtabBars(host) {
+  const roots = [
     host?.parentElement,
     document.getElementById("member-selfservice-body"),
     document.getElementById("panel-my"),
     document.body
   ].filter(Boolean);
 
-  searchRoots.forEach(root => {
-    const candidates = Array.from(root.querySelectorAll("div"));
-    candidates.forEach(box => {
+  roots.forEach(root => {
+    root.querySelectorAll("div").forEach(box => {
       if (!box || !box.isConnected) return;
+      // Jangan sentuh host utama maupun isi di dalamnya.
       if (host && (host === box || host.contains(box) || box.contains(host))) return;
 
-      const btns = Array.from(box.querySelectorAll("button"));
-      if (!btns.length) return;
+      const hasSubtabBtn = Array.from(box.querySelectorAll("button")).some(
+        btn =>
+          btn.classList.contains("myportal-subtab") ||
+          btn.hasAttribute("data-myportal-subtab") ||
+          btn.textContent.trim() === "My Profile & Duties"
+      );
 
-      const texts = btns.map(b => b.textContent.trim());
-      const isSingleProfileBox = texts.length === 1 && texts[0] === "My Profile & Duties";
-      const isDuplicateSubtabStrip =
-        texts.includes("My Profile & Duties") &&
-        btns.length <= 8 &&
-        box.offsetHeight > 0 &&
-        box.offsetHeight < 140;
-
-      if (isSingleProfileBox || isDuplicateSubtabStrip) {
-        // Hapus kotak duplikat di luar host agar tidak menumpuk di atas bar sub-tab utama.
+      if (hasSubtabBtn && box.offsetHeight > 0 && box.offsetHeight < 160) {
         box.remove();
       }
     });
@@ -71,7 +66,7 @@ function ensureSubtabHost(hostId = "myportal-subtabs-host") {
     parent.insertBefore(host, profileCard || parent.firstChild);
   }
 
-  removeDuplicateBoxes(host);
+  removeDuplicateSubtabBars(host);
   return host;
 }
 
@@ -107,9 +102,9 @@ export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}
     host.dataset.isLeader = String(isLeader);
     host.dataset.isMedia = String(isMedia);
     host.innerHTML = html;
-    removeDuplicateBoxes(host);
+    removeDuplicateSubtabBars(host);
   } else {
-    console.warn("[portal-my-subtabs] Host not found or could not be created:", hostId);
+    console.warn("[portal-my-subtabs] Host element not found:", hostId);
   }
 
   return html;
@@ -146,7 +141,7 @@ export function syncMyPortalSubtabs({ activeSubtab = "profile", isLeader = true,
     btn.classList.toggle("hover:bg-slate-200", !isActive);
   });
 
-  removeDuplicateBoxes(host);
+  removeDuplicateSubtabBars(host);
 }
 
 export function bindMyPortalSubtabEvents(onSelectSubtab) {
@@ -171,7 +166,7 @@ export function bindMyPortalSubtabEvents(onSelectSubtab) {
       try {
         onSelectSubtab(subtabKey);
       } catch (err) {
-        console.error("[portal-my-subtabs] Failed to handle subtab click:", subtabKey, err);
+        console.error("[portal-my-subtabs] Subtab selection error:", subtabKey, err);
       }
     }
   });
