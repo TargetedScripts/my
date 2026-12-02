@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-subtabs.js
 File Terkoneksi / Dipakai: js/portal/portal-member-events.js, js/ui-portal.js, js/portal/portal-my-curriculum.js
-Tujuan Script: Menjaga kelengkapan tombol sub-tab My Portal dan menangani klik sub-tab tanpa menghapus kotak sub-tab asli.
+Tujuan Script: Mengelola tombol sub-tab My Portal dan memancarkan event perpindahan sub-tab tanpa ReferenceError saat diklik.
 */
 
 const SUBTAB_ITEMS = [
@@ -38,7 +38,7 @@ function ensureSubtabButtons(bar, { activeSubtab, isLeader, isMedia }) {
   SUBTAB_ITEMS.forEach(item => {
     let btn = bar.querySelector(`button[data-myportal-subtab="${item.key}"]`);
     if (!btn) {
-      // Tambahkan tombol yang belum ada di bar utama tanpa merusak tombol asli yang sudah ada.
+      // Tambahkan tombol tambahan jika belum ada di bar utama tanpa menghapus tombol asli.
       btn = document.createElement("button");
       btn.type = "button";
       btn.className = "myportal-subtab bg-slate-100 text-slate-700 hover:bg-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold";
@@ -83,7 +83,7 @@ export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}
 
   const bar = getPrimarySubtabBar();
   if (!bar) {
-    console.warn("[portal-my-subtabs] Primary subtab bar not found yet.");
+    console.warn("[portal-my-subtabs] Primary subtab bar not found.");
     return "";
   }
 
@@ -119,7 +119,7 @@ export function bindMyPortalSubtabEvents(onSelectSubtab) {
   listenerTarget.addEventListener("click", event => {
     const btn = event.target.closest("button[data-myportal-subtab]");
     if (!btn) return;
-    const subtabKey = btn.dataset.myportal-subtab;
+    const subtabKey = btn.dataset.myportalSubtab;
     if (!subtabKey) return;
 
     const host = document.getElementById("myportal-subtabs-host");
@@ -128,6 +128,11 @@ export function bindMyPortalSubtabEvents(onSelectSubtab) {
       isLeader: host ? host.dataset.isLeader === "true" : true,
       isMedia: host ? host.dataset.isMedia === "true" : true
     });
+
+    // Kirim subtabKey secara konsisten agar tidak terjadi ReferenceError pada variabel subtab.
+    document.dispatchEvent(new CustomEvent("myportal:subtab-change", {
+      detail: { subtab: subtabKey }
+    }));
 
     if (typeof onSelectSubtab === "function") {
       try {
