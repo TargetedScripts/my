@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-member-events.js
-File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js
-Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal, dan mendelegasikan aksi Church Info serta Announcement Board ke modul sub-tab masing-masing.
+File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-my-curriculum.js
+Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal, dan mendelegasikan aksi sub-tab ke modul masing-masing.
 */
 
 import { updateMyContactProfile } from "../db-portal.js";
@@ -14,14 +14,30 @@ import { renderDjFacilitatorTeachingPanel, loadSelectedDjEnrollmentsIntoState } 
 import { renderMyPortalSubtabs } from "./portal-my-subtabs.js";
 import { handleChurchInfoSubmit } from "./portal-subtab-church-info.js";
 import { handleAnnouncementSubmit, handleAnnouncementDelete } from "./portal-subtab-announcements.js";
+import { renderMyPortalCurriculumSubtab, hideMyPortalCurriculumSubtab } from "./portal-my-curriculum.js";
 
 const VALID_MY_SUBTABS = new Set(["profile", "church-info", "announcements", "dept-roles", "curriculum", "media-services"]);
 
 export function applyMyPortalSubtabView(portalState, subtabKey) {
   if (!portalState) return;
-  portalState.activeMySubtab = VALID_MY_SUBTABS.has(subtabKey) ? subtabKey : "profile";
+  const resolvedKey = VALID_MY_SUBTABS.has(subtabKey) ? subtabKey : "profile";
+  portalState.activeMySubtab = resolvedKey;
   applyMemberPortalLayoutOrder(portalState);
-  renderMyPortalSubtabs(portalState);
+
+  const memberBody = document.getElementById("member-selfservice-body");
+  if (resolvedKey === "curriculum") {
+    // Sembunyikan bagian profil/duty saat sub-tab Curriculum aktif di dalam My Portal.
+    Array.from(memberBody?.children || []).forEach(child => {
+      if (child.id !== "myportal-curriculum-subpanel") child.classList.add("hidden");
+    });
+    renderMyPortalCurriculumSubtab(memberBody).catch(err => {
+      console.error("[portal-member-events] Failed to render Curriculum subtab:", err);
+    });
+  } else {
+    hideMyPortalCurriculumSubtab();
+  }
+
+  renderMyPortalSubtabs({ ...portalState, activeSubtab: resolvedKey });
 }
 
 export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
