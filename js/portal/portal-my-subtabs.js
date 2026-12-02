@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-subtabs.js
 File Terkoneksi / Dipakai: js/portal/portal-member-events.js, js/ui-portal.js, js/portal/portal-my-curriculum.js
-Tujuan Script: Menghapus bar sub-tab duplikat di luar #myportal-subtabs-host dan merender satu bar navigasi sub-tab My Portal yang aktif.
+Tujuan Script: Menjaga kelengkapan tombol sub-tab My Portal dan menangani klik sub-tab tanpa menghapus kotak sub-tab asli.
 */
 
 const SUBTAB_ITEMS = [
@@ -20,54 +20,50 @@ function canShowSubtab(item, { isLeader, isMedia }) {
   return false;
 }
 
-function removeDuplicateSubtabBars(host) {
-  const roots = [
-    host?.parentElement,
-    document.getElementById("member-selfservice-body"),
-    document.getElementById("panel-my"),
-    document.body
-  ].filter(Boolean);
-
-  roots.forEach(root => {
-    root.querySelectorAll("div").forEach(box => {
-      if (!box || !box.isConnected) return;
-      // Jangan sentuh host utama maupun isi di dalamnya.
-      if (host && (host === box || host.contains(box) || box.contains(host))) return;
-
-      const hasSubtabBtn = Array.from(box.querySelectorAll("button")).some(
-        btn =>
-          btn.classList.contains("myportal-subtab") ||
-          btn.hasAttribute("data-myportal-subtab") ||
-          btn.textContent.trim() === "My Profile & Duties"
-      );
-
-      if (hasSubtabBtn && box.offsetHeight > 0 && box.offsetHeight < 160) {
-        box.remove();
-      }
-    });
-  });
-}
-
-function ensureSubtabHost(hostId = "myportal-subtabs-host") {
-  let host = document.getElementById(hostId);
-  if (!host) {
-    const profileCard = Array.from(document.querySelectorAll("div.bg-white")).find(el =>
-      el.textContent.includes("IFGF0001") || el.textContent.includes("Upcoming Duties")
-    );
-    const parent =
-      profileCard?.parentElement ||
-      document.getElementById("member-selfservice-body") ||
-      document.getElementById("panel-my");
-    if (!parent) return null;
-
-    host = document.createElement("div");
-    host.id = hostId;
-    host.className = "mb-3";
-    parent.insertBefore(host, profileCard || parent.firstChild);
+function getPrimarySubtabBar() {
+  const host = document.getElementById("myportal-subtabs-host");
+  if (host) {
+    const innerBar = host.querySelector("div.flex");
+    if (innerBar) return innerBar;
   }
 
-  removeDuplicateSubtabBars(host);
-  return host;
+  const profileBtn = document.querySelector(".myportal-subtab[data-myportal-subtab='profile']");
+  return profileBtn?.parentElement || null;
+}
+
+function ensureSubtabButtons(bar, { activeSubtab, isLeader, isMedia }) {
+  if (!bar) return [];
+
+  const buttons = [];
+  SUBTAB_ITEMS.forEach(item => {
+    let btn = bar.querySelector(`button[data-myportal-subtab="${item.key}"]`);
+    if (!btn) {
+      // Tambahkan tombol yang belum ada di bar utama tanpa merusak tombol asli yang sudah ada.
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "myportal-subtab bg-slate-100 text-slate-700 hover:bg-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold";
+      btn.dataset.myportalSubtab = item.key;
+      if (["dept-roles", "curriculum", "media-services"].includes(item.key)) {
+        btn.id = `subtab-btn-${item.key}`;
+      }
+      btn.textContent = item.label;
+      bar.appendChild(btn);
+    }
+
+    const visible = canShowSubtab(item, { isLeader, isMedia });
+    btn.classList.toggle("hidden", !visible);
+
+    const isActive = item.key === activeSubtab;
+    btn.classList.toggle("bg-slate-900", isActive);
+    btn.classList.toggle("text-white", isActive);
+    btn.classList.toggle("bg-slate-100", !isActive);
+    btn.classList.toggle("text-slate-700", !isActive);
+    btn.classList.toggle("hover:bg-slate-200", !isActive);
+
+    buttons.push(btn);
+  });
+
+  return buttons;
 }
 
 export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}) {
@@ -79,94 +75,65 @@ export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}
   const isLeader = Boolean(opts.isLeader ?? true);
   const isMedia = Boolean(opts.isMedia ?? true);
 
-  const buttonsHtml = SUBTAB_ITEMS.map(item => {
-    const visible = canShowSubtab(item, { isLeader, isMedia });
-    const isActive = item.key === activeKey;
-    const classes = isActive
-      ? "myportal-subtab bg-slate-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold"
-      : "myportal-subtab bg-slate-100 text-slate-700 hover:bg-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold";
-    const hiddenAttr = visible ? "" : " hidden";
-    const idAttr = ["dept-roles", "curriculum", "media-services"].includes(item.key) ? ` id="subtab-btn-${item.key}"` : "";
-
-    return `<button type="button"${idAttr} class="${classes}" data-myportal-subtab="${item.key}"${hiddenAttr}>${item.label}</button>`;
-  }).join("\n        ");
-
-  const html = `
-    <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-wrap gap-2">
-        ${buttonsHtml}
-    </div>
-  `.trim();
-
-  const host = ensureSubtabHost(hostId);
+  const host = document.getElementById(hostId);
   if (host) {
     host.dataset.isLeader = String(isLeader);
     host.dataset.isMedia = String(isMedia);
-    host.innerHTML = html;
-    removeDuplicateSubtabBars(host);
-  } else {
-    console.warn("[portal-my-subtabs] Host element not found:", hostId);
   }
 
-  return html;
+  const bar = getPrimarySubtabBar();
+  if (!bar) {
+    console.warn("[portal-my-subtabs] Primary subtab bar not found yet.");
+    return "";
+  }
+
+  ensureSubtabButtons(bar, { activeSubtab: activeKey, isLeader, isMedia });
+  return bar.outerHTML;
 }
 
 export const renderMyPortalSubtabBar = renderMyPortalSubtabs;
 
 export function syncMyPortalSubtabs({ activeSubtab = "profile", isLeader = true, isMedia = true, hostId = "myportal-subtabs-host" } = {}) {
-  const host = ensureSubtabHost(hostId);
-  if (!host) return;
-
-  host.querySelectorAll("[data-my-subtab]").forEach(el => el.remove());
-
-  const existingButtons = host.querySelectorAll("button[data-myportal-subtab]");
-  if (existingButtons.length < SUBTAB_ITEMS.length) {
-    renderMyPortalSubtabs(hostId, { activeSubtab, isLeader, isMedia });
-    return;
+  const host = document.getElementById(hostId);
+  if (host) {
+    host.dataset.isLeader = String(Boolean(isLeader));
+    host.dataset.isMedia = String(Boolean(isMedia));
   }
 
-  host.dataset.isLeader = String(Boolean(isLeader));
-  host.dataset.isMedia = String(Boolean(isMedia));
+  const bar = getPrimarySubtabBar();
+  if (!bar) return;
 
-  SUBTAB_ITEMS.forEach(item => {
-    const btn = host.querySelector(`button[data-myportal-subtab="${item.key}"]`);
-    if (!btn) return;
-    const visible = canShowSubtab(item, { isLeader: Boolean(isLeader), isMedia: Boolean(isMedia) });
-    btn.classList.toggle("hidden", !visible);
-
-    const isActive = item.key === activeSubtab;
-    btn.classList.toggle("bg-slate-900", isActive);
-    btn.classList.toggle("text-white", isActive);
-    btn.classList.toggle("bg-slate-100", !isActive);
-    btn.classList.toggle("text-slate-700", !isActive);
-    btn.classList.toggle("hover:bg-slate-200", !isActive);
+  ensureSubtabButtons(bar, {
+    activeSubtab,
+    isLeader: Boolean(isLeader),
+    isMedia: Boolean(isMedia)
   });
-
-  removeDuplicateSubtabBars(host);
 }
 
 export function bindMyPortalSubtabEvents(onSelectSubtab) {
-  const host = ensureSubtabHost("myportal-subtabs-host");
-  if (!host || host.dataset.subtabBound === "true") return;
-  host.dataset.subtabBound = "true";
+  const bar = getPrimarySubtabBar();
+  const listenerTarget = bar?.parentElement || document.getElementById("myportal-subtabs-host") || document.body;
+  if (!listenerTarget || listenerTarget.dataset.subtabBound === "true") return;
+  listenerTarget.dataset.subtabBound = "true";
 
-  host.addEventListener("click", event => {
+  listenerTarget.addEventListener("click", event => {
     const btn = event.target.closest("button[data-myportal-subtab]");
     if (!btn) return;
     const subtabKey = btn.dataset.myportal-subtab;
     if (!subtabKey) return;
 
+    const host = document.getElementById("myportal-subtabs-host");
     syncMyPortalSubtabs({
       activeSubtab: subtabKey,
-      isLeader: host.dataset.isLeader === "true",
-      isMedia: host.dataset.isMedia === "true",
-      hostId: host.id
+      isLeader: host ? host.dataset.isLeader === "true" : true,
+      isMedia: host ? host.dataset.isMedia === "true" : true
     });
 
     if (typeof onSelectSubtab === "function") {
       try {
         onSelectSubtab(subtabKey);
       } catch (err) {
-        console.error("[portal-my-subtabs] Subtab selection error:", subtabKey, err);
+        console.error("[portal-my-subtabs] Failed to handle subtab click:", subtabKey, err);
       }
     }
   });
