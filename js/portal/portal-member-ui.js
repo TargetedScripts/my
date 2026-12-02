@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-member-ui.js
 File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-my-info-panels.js, js/db-dj-class.js
-Tujuan Script: Merender profil anggota, checklist minat pelayanan, My DJ Classes, My Duties, My Blockouts, dan tata letak My Portal.
+Tujuan Script: Merender profil anggota, checklist minat pelayanan, My DJ Classes, My Duties, My Blockouts, dan tata letak My Portal antar-subtab.
 */
 
 import { DJ_LEVEL_ORDER, normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOfferingHidden, isRegistrationOpen, isDjLevelCompleted, getHighestCompletedDjLevel, validateDjEnrollmentEligibility, registerDiscipleToDjClass, getAllDjEnrollments } from "../db-dj-class.js";
@@ -42,16 +42,22 @@ export function applyMemberPortalLayoutOrder(state) {
 
   [blockoutCard, profileFormCard].forEach(card => {
     if (!card) return;
-    card.classList.remove("mt-4", "mt-5", "mt-6", "mb-4", "mb-6");
+    card.classList.remove("hidden", "mt-4", "mt-5", "mt-6", "mb-4", "mb-6");
     if (card.parentElement !== twoColGrid) twoColGrid.appendChild(card);
   });
   [dutiesCard, rosterManagerCard, announcementManagerCard, djTeachingCard, myDjCard].forEach(card => card?.classList.remove("mt-4", "mt-5", "mt-6", "mb-4", "mb-6"));
-  if (profileHeaderCard && profileHeaderCard.parentElement === bodyEl) bodyEl.appendChild(profileHeaderCard);
+  if (profileHeaderCard && profileHeaderCard.parentElement === bodyEl) {
+    profileHeaderCard.classList.remove("hidden");
+    bodyEl.appendChild(profileHeaderCard);
+  }
+
+  // Sembunyikan kedua panel info terlebih dahulu agar berpindah subtab selalu bersih.
+  churchInfoPanel.classList.add("hidden");
+  announcementsPanel.classList.add("hidden");
 
   if (activeSubtab === "church-info") {
     renderChurchInfoPanel(churchInfoPanel, state);
     churchInfoPanel.classList.remove("hidden");
-    announcementsPanel.classList.add("hidden");
     [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.add("hidden"));
     bodyEl.appendChild(churchInfoPanel);
     return;
@@ -60,7 +66,6 @@ export function applyMemberPortalLayoutOrder(state) {
   if (activeSubtab === "announcements") {
     renderAnnouncementsPanel(announcementsPanel, state);
     announcementsPanel.classList.remove("hidden");
-    churchInfoPanel.classList.add("hidden");
     [rosterManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.add("hidden"));
     if (canManageAnnouncements(state.profile) && announcementManagerCard) { announcementManagerCard.classList.remove("hidden"); bodyEl.appendChild(announcementManagerCard); }
     else if (announcementManagerCard) { announcementManagerCard.classList.add("hidden"); }
@@ -68,8 +73,6 @@ export function applyMemberPortalLayoutOrder(state) {
     return;
   }
 
-  churchInfoPanel.classList.add("hidden");
-  announcementsPanel.classList.add("hidden");
   [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.remove("hidden"));
   if (Array.isArray(state.managedDepartments) && state.managedDepartments.length > 0 && rosterManagerCard) bodyEl.appendChild(rosterManagerCard);
   else if (rosterManagerCard?.parentElement === bodyEl) bodyEl.removeChild(rosterManagerCard);
