@@ -1,24 +1,21 @@
 /*
 Nama Script: js/portal/portal-my-curriculum.js
-File Terkoneksi / Dipakai: js/portal/portal-member-ui.js, js/portal/portal-member-events.js, js/ui-curriculum.js, js/curriculum/curriculum-themes-ui.js, js/curriculum/curriculum-reflections-ui.js, js/curriculum/curriculum-dj-ui.js
-Tujuan Script: Menyediakan dan merender sub-tab Curriculum di dalam My Portal (Monthly Themes, Weekly Guidelines, Daily Reflections, dan DJ Classes).
+File Terkoneksi / Dipakai: ./portal-member-ui.js, ./portal-member-events.js, ../ui-curriculum.js, ../curriculum/curriculum-data.js, ../curriculum/curriculum-reflections.js, ../curriculum/curriculum-dj-classes.js
+Tujuan Script: Menyediakan dan merender sub-tab Curriculum di dalam My Portal (Reflections dan DJ Classes).
 */
 
 import { refreshCurriculumData } from "../ui-curriculum.js";
-import { renderMonthlyThemes, renderWeeklyThemes, bindThemeEvents } from "../curriculum/curriculum-themes-ui.js";
-import { renderDailyReflectionsList, bindReflectionEvents } from "../curriculum/curriculum-reflections-ui.js";
-import { renderDJClasses, bindDjClassEvents } from "../curriculum/curriculum-dj-ui.js";
+import { renderDailyReflectionsList, bindReflectionEvents } from "../curriculum/curriculum-reflections.js";
+import { renderDJClasses, bindDjClassEvents } from "../curriculum/curriculum-dj-classes.js";
 
-let currPanelState = {
+const currPanelState = {
   monthlyItems: [],
   weeklyItems: [],
   dailyReflections: [],
   djClasses: [],
-  activeSubtab: "monthly",
+  activeSubtab: "daily-reflection",
   activeDjClass: "come",
   editingChapterIdx: null,
-  yearFilter: "ALL",
-  weeklyMonthFilter: "ALL",
   reflectionMonthFilter: "2026-12",
   reflectionSearch: "",
   bound: false
@@ -35,103 +32,17 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
       <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 class="font-bold text-sm text-slate-900">🎓 Curriculum Management</h3>
-            <p class="text-[11px] text-slate-500">Manage Monthly Themes, Weekly Guidelines, Daily Reflections, and DJ Classes (Come, Grow, Serve, Lead).</p>
+            <h3 class="font-bold text-sm text-slate-900">🎓 Curriculum Hub</h3>
+            <p class="text-[11px] text-slate-500">Manage Daily Reflections and Discipleship Journey (DJ) Classes.</p>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="curr-seed-2026-btn" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-lg text-xs">⚡ Seed 2026 Themes</button>
-            <button type="button" id="curr-seed-2027-btn" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg text-xs">⚡ Seed 2027 Curriculum</button>
-            <span id="curr-status" class="text-[11px] font-semibold text-emerald-700"></span>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-curr-subtab="daily-reflection" class="curr-subtab bg-slate-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold">📖 Daily Reflection</button>
+            <button type="button" data-curr-subtab="dj-class" class="curr-subtab bg-slate-100 text-slate-700 hover:bg-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold">🎓 DJ Class</button>
           </div>
-        </div>
-        <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
-          <button type="button" data-curr-subtab="monthly" class="curr-subtab bg-slate-900 text-white px-3.5 py-2 rounded-lg text-xs font-semibold">📅 Monthly Themes</button>
-          <button type="button" data-curr-subtab="weekly" class="curr-subtab bg-slate-100 text-slate-700 hover:bg-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold">🗓️ Weekly Guidelines</button>
-          <button type="button" data-curr-subtab="daily-reflection" class="curr-subtab bg-slate-100 text-slate-700 hover:bg-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold">📖 Daily Reflection</button>
-          <button type="button" data-curr-subtab="dj-class" class="curr-subtab bg-slate-100 text-slate-700 hover:bg-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold">🎓 DJ Class</button>
         </div>
       </div>
 
-      <div id="curr-subpanel-monthly" class="curr-subpanel space-y-4">
-        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="font-bold text-slate-800">Monthly Themes &amp; Speaker Guidelines</span>
-          <select id="curr-year-filter" class="px-2.5 py-1.5 border rounded-lg bg-white text-xs font-semibold">
-            <option value="ALL">All Years</option>
-            <option value="2026">2026</option>
-            <option value="2027">2027</option>
-          </select>
-        </div>
-        <div id="curr-monthly-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
-        <form id="form-curr-monthly" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2.5 text-xs">
-          <div class="flex items-center justify-between">
-            <h4 id="curr-form-title" class="font-bold text-slate-900">➕ Add / Edit Monthly Theme</h4>
-            <button type="button" id="curr-reset-btn" class="text-[11px] text-slate-600 hover:underline">Reset</button>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <input type="text" id="curr-month-key" required placeholder="Month Key (e.g., 2027-02)" class="px-2.5 py-1.5 border rounded-lg" />
-            <input type="text" id="curr-month-name" required placeholder="Month Name (e.g., February)" class="px-2.5 py-1.5 border rounded-lg" />
-            <input type="text" id="curr-phase" placeholder="Phase" class="px-2.5 py-1.5 border rounded-lg" />
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input type="text" id="curr-title" required placeholder="Theme Title" class="px-2.5 py-1.5 border rounded-lg" />
-            <input type="text" id="curr-subtitle" placeholder="Subtitle / Focus" class="px-2.5 py-1.5 border rounded-lg" />
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input type="text" id="curr-passages" placeholder="Passages" class="px-2.5 py-1.5 border rounded-lg" />
-            <input type="text" id="curr-scripture" placeholder="Key Scripture" class="px-2.5 py-1.5 border rounded-lg" />
-          </div>
-          <textarea id="curr-synopsis" rows="2" placeholder="Synopsis" class="w-full px-2.5 py-1.5 border rounded-lg"></textarea>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <input type="text" id="curr-topic" placeholder="Topic / Pillar" class="px-2.5 py-1.5 border rounded-lg" />
-            <input type="text" id="curr-keyword" placeholder="Keyword" class="px-2.5 py-1.5 border rounded-lg" />
-            <input type="text" id="curr-events" placeholder="Notable Events" class="px-2.5 py-1.5 border rounded-lg" />
-          </div>
-          <input type="text" id="curr-preacher-guide" placeholder="Speaker Guideline" class="w-full px-2.5 py-1.5 border rounded-lg" />
-          <button type="submit" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg text-xs">💾 Save Monthly Theme</button>
-        </form>
-      </div>
-
-      <div id="curr-subpanel-weekly" class="curr-subpanel hidden space-y-4">
-        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div class="flex items-center gap-2">
-            <button type="button" id="curr-seed-nov-dec-btn" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg text-xs">⚡ Seed Nov &amp; Dec 2026</button>
-            <span id="curr-weekly-status" class="text-[11px] font-semibold text-emerald-700"></span>
-          </div>
-          <select id="curr-weekly-month-filter" class="px-2.5 py-1.5 border rounded-lg bg-white text-xs font-semibold">
-            <option value="ALL">All Months</option>
-            <option value="2026-11">2026-11</option>
-            <option value="2026-12">2026-12</option>
-            <option value="2027-01">2027-01</option>
-          </select>
-        </div>
-        <div id="curr-weekly-list" class="space-y-3"></div>
-        <form id="form-curr-weekly" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2.5 text-xs">
-          <div class="flex items-center justify-between">
-            <h4 id="curr-weekly-form-title" class="font-bold text-slate-900">➕ Add / Edit Weekly Guideline</h4>
-            <button type="button" id="curr-weekly-reset-btn" class="text-[11px] text-slate-600 hover:underline">Reset</button>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <input type="date" id="wk-guide-date" required class="px-2.5 py-1.5 border rounded-lg" />
-            <input type="text" id="wk-guide-month" placeholder="Month Key (YYYY-MM)" class="px-2.5 py-1.5 border rounded-lg" />
-            <input type="text" id="wk-guide-label" placeholder="Week Label" class="px-2.5 py-1.5 border rounded-lg" />
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input type="text" id="wk-guide-speaker" placeholder="Speaker Guideline" class="px-2.5 py-1.5 border rounded-lg" />
-            <input type="text" id="wk-guide-title" required placeholder="Weekly Sermon Title" class="px-2.5 py-1.5 border rounded-lg" />
-          </div>
-          <input type="text" id="wk-guide-monthly-focus" placeholder="Monthly Focus" class="w-full px-2.5 py-1.5 border rounded-lg" />
-          <input type="text" id="wk-guide-flow" placeholder="Flow Position" class="w-full px-2.5 py-1.5 border rounded-lg" />
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input type="text" id="wk-guide-reading" placeholder="Scripture Reading" class="px-2.5 py-1.5 border rounded-lg" />
-            <input type="text" id="wk-guide-verse" placeholder="Key Verse" class="px-2.5 py-1.5 border rounded-lg" />
-          </div>
-          <input type="text" id="wk-guide-connection" placeholder="Connection to Monthly Theme" class="w-full px-2.5 py-1.5 border rounded-lg" />
-          <textarea id="wk-guide-winning" rows="3" placeholder="Winning Point / Sermon Guideline" class="w-full px-2.5 py-1.5 border rounded-lg"></textarea>
-          <button type="submit" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg text-xs">💾 Save Weekly Guideline</button>
-        </form>
-      </div>
-
-      <div id="curr-subpanel-daily-reflection" class="curr-subpanel hidden space-y-4">
+      <div id="curr-subpanel-daily-reflection" class="curr-subpanel space-y-4">
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -239,7 +150,7 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
 }
 
 function switchInternalCurrSubtab(subtab) {
-  const target = subtab || "monthly";
+  const target = subtab || "daily-reflection";
   currPanelState.activeSubtab = target;
   document.querySelectorAll("#myportal-curriculum-subpanel .curr-subtab").forEach(btn => {
     const active = btn.dataset.currSubtab === target;
@@ -254,8 +165,6 @@ function switchInternalCurrSubtab(subtab) {
 
 async function reloadMyPortalCurriculumData() {
   await refreshCurriculumData(currPanelState);
-  renderMonthlyThemes(currPanelState);
-  renderWeeklyThemes(currPanelState);
   renderDailyReflectionsList(currPanelState);
   renderDJClasses(currPanelState);
 }
@@ -272,7 +181,6 @@ export async function renderMyPortalCurriculumSubtab(bodyEl) {
       const subBtn = e.target.closest(".curr-subtab");
       if (subBtn?.dataset.currSubtab) switchInternalCurrSubtab(subBtn.dataset.currSubtab);
     });
-    bindThemeEvents(currPanelState, reloadMyPortalCurriculumData);
     bindReflectionEvents(currPanelState, reloadMyPortalCurriculumData);
     bindDjClassEvents(currPanelState, reloadMyPortalCurriculumData);
   }
