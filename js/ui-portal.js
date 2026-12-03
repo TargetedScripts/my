@@ -1,6 +1,6 @@
 /*
 Nama Script: js/ui-portal.js
-File Terkoneksi / Dipakai: js/db-portal.js, js/db-content.js, js/db-roster.js, js/db-master.js, js/db-dj-class.js, js/portal/portal-helpers.js, js/portal/portal-church-profile.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js, js/portal/portal-member-events.js, js/portal/portal-my-subtabs.js, js/ui/portal-sticky-nav-date.js
+File Terkoneksi / Dipakai: js/db-portal.js, js/db-content.js, js/db-roster.js, js/db-master.js, js/db-dj-class.js, js/ui/portal-dept-roles-ui.js, js/portal/portal-helpers.js, js/portal/portal-church-profile.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js, js/portal/portal-member-events.js, js/portal/portal-my-subtabs.js, js/ui/portal-sticky-nav-date.js
 Tujuan Script: Mengkoordinasikan state portal jemaat & My Portal, memuat data Firestore, mengikat event utama, serta mengaktifkan subtab My Portal dan sticky tab.
 */
 
@@ -9,6 +9,7 @@ import { getDailyReflections, seedNov20toDec31Reflections } from "./db-content.j
 import { getAssignmentsByDate } from "./db-roster.js";
 import { getDepartments, getRolesReference, getDisciples } from "./db-master.js";
 import { normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOfferingHidden, validateDjEnrollmentEligibility, getAllDjOfferings, getAllDjEnrollments, registerDiscipleToDjClass } from "./db-dj-class.js";
+import { initPortalDeptRolesUI } from "./ui/portal-dept-roles-ui.js";
 import { DEFAULT_CHURCH_PROFILE, canManageDjClasses, resolveManagedDepartments, resolveDiscipleForCurrentUser, fetchSelectableMinistryRoles, fetchChurchProfile, fetchAnnouncements, fetchHubSnapshotCounts } from "./portal/portal-helpers.js";
 import { bindChurchProfileForm } from "./portal/portal-church-profile.js";
 import { renderPublicDjClasses, renderPublicFeed } from "./portal/portal-public-ui.js";
@@ -159,4 +160,6 @@ async function refreshMemberSelfService() {
   renderDepartmentRosterManagerInMyPortal(portalState); renderDjFacilitatorTeachingPanel(portalState);
   applyMemberPortalLayoutOrder(portalState);
   renderMyPortalSubtabs({ ...portalState, activeSubtab: portalState.activeMySubtab });
+  // Panggil setelah profil & bagian utama ter-render agar panel Department & Roles muncul sesuai hak akses.
+  try { await initPortalDeptRolesUI(portalState.profile); } catch (err) { console.error("[ui-portal] Dept & Roles UI error:", err); }
 }
