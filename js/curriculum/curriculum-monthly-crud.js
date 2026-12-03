@@ -1,7 +1,7 @@
 /*
 Nama Script: js/curriculum/curriculum-monthly-crud.js
 File Terkoneksi / Dipakai: ../firebase-config.js, ./curriculum-data.js, ../portal/portal-my-curriculum-themes.js
-Tujuan Script: Menangani pengecekan hak akses edit, pengisian/reset form, serta operasi simpan dan hapus Monthly Theme di Firestore.
+Tujuan Script: Mengelola hak akses edit, baca/isi form, dan simpan/hapus Monthly Theme di Firestore.
 */
 
 import { db } from "../firebase-config.js";
@@ -11,19 +11,12 @@ import { COLLECTION_MONTHLY } from "./curriculum-data.js";
 const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ""; };
 const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v ?? ""; };
 
+// Hanya role/flag eksplisit yang diizinkan edit sampai aturan akses spesifik dikonfirmasi.
 export function canEditMonthlyThemes(profile = null) {
   if (!profile) return false;
   const level = String(profile.accessLevel || "").toLowerCase();
   const sysRole = String(profile.system_role || profile.discipleDoc?.system_role || profile.role || "").toLowerCase();
-  if (level === "super_admin" || level === "coordinator" || sysRole === "super_admin" || sysRole === "coordinator" || profile.isAdmin === true) {
-    return true;
-  }
-  const interests = profile.discipleDoc?.ministry_interests;
-  if (!Array.isArray(interests)) return false;
-  return interests.some(item => {
-    const s = String(item || "").trim().toLowerCase();
-    return s === "curriculum manager" || s === "monthly themes editor" || s.includes("curriculum");
-  });
+  return level === "super_admin" || level === "coordinator" || sysRole === "super_admin" || sysRole === "coordinator" || profile.isAdmin === true;
 }
 
 export function setMonthlyStatus(msg, isError = false) {
@@ -36,7 +29,7 @@ export function setMonthlyStatus(msg, isError = false) {
 export function resetMonthlyThemeForm(state) {
   if (state) state.editingMonthKey = null;
   setText("curr-monthly-form-title", "➕ Add / Edit Monthly Theme");
-  setVal("curr-monthly-editing-badge", "");
+  setText("curr-monthly-editing-badge", "");
   [
     "curr-m-key", "curr-m-name", "curr-m-phase", "curr-m-title",
     "curr-m-subtitle", "curr-m-passages", "curr-m-scripture",
@@ -47,6 +40,7 @@ export function resetMonthlyThemeForm(state) {
 
 export function populateMonthlyThemeForm(state, item = {}) {
   const key = String(item.month_key || item.id || "").trim();
+  const guideline = item.preacher_guideline || item.winning_point || item.guideline || "";
   if (state) state.editingMonthKey = key;
   setText("curr-monthly-form-title", `✏️ Edit Monthly Theme (${key || "New"})`);
   setText("curr-monthly-editing-badge", key ? `Editing ${key}` : "");
@@ -58,14 +52,15 @@ export function populateMonthlyThemeForm(state, item = {}) {
   setVal("curr-m-passages", item.passages || "");
   setVal("curr-m-scripture", item.scripture || "");
   setVal("curr-m-synopsis", item.synopsis || "");
-  setVal("curr-m-guideline", item.preacher_guideline || "");
-  setVal("curr-m-topic", item.topic || "");
-  setVal("curr-m-keyword", item.keyword || "");
-  setVal("curr-m-events", item.events || "");
+  setVal("curr-m-guideline", guideline);
+  setVal("curr-m-topic", item.topic || item.pillar || "");
+  setVal("curr-m-keyword", item.keyword || item.keywords || "");
+  setVal("curr-m-events", item.events || item.notable_events || "");
 }
 
 export function readMonthlyThemeForm() {
   const month_key = String(document.getElementById("curr-m-key")?.value || "").trim();
+  const preacher_guideline = String(document.getElementById("curr-m-guideline")?.value || "").trim();
   return {
     month_key,
     month_name: String(document.getElementById("curr-m-name")?.value || "").trim(),
@@ -75,7 +70,8 @@ export function readMonthlyThemeForm() {
     passages: String(document.getElementById("curr-m-passages")?.value || "").trim(),
     scripture: String(document.getElementById("curr-m-scripture")?.value || "").trim(),
     synopsis: String(document.getElementById("curr-m-synopsis")?.value || "").trim(),
-    preacher_guideline: String(document.getElementById("curr-m-guideline")?.value || "").trim(),
+    preacher_guideline,
+    winning_point: preacher_guideline,
     topic: String(document.getElementById("curr-m-topic")?.value || "").trim(),
     keyword: String(document.getElementById("curr-m-keyword")?.value || "").trim(),
     events: String(document.getElementById("curr-m-events")?.value || "").trim()
@@ -85,11 +81,7 @@ export function readMonthlyThemeForm() {
 export async function saveMonthlyThemeDoc(payload) {
   if (!payload?.month_key) throw new Error("Month Key (YYYY-MM) is required.");
   if (!payload?.title) throw new Error("Monthly Theme Title is required.");
-  await setDoc(
-    doc(db, COLLECTION_MONTHLY, payload.month_key),
-    { ...payload, updated_at: serverTimestamp() },
-    { merge: true }
-  );
+  await setDoc(doc(db, COLLECTION_MONTHLY, payload.month_key), { ...payload, updated_at: serverTimestamp() }, { merge: true });
 }
 
 export async function deleteMonthlyThemeDoc(monthKey) {
