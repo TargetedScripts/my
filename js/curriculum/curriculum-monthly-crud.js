@@ -1,7 +1,7 @@
 /*
 Nama Script: js/curriculum/curriculum-monthly-crud.js
 File Terkoneksi / Dipakai: ../firebase-config.js, ./curriculum-data.js, ../portal/portal-my-curriculum-themes.js
-Tujuan Script: Mengelola hak akses edit, baca/isi form, dan simpan/hapus Monthly Theme di Firestore.
+Tujuan Script: Mengelola hak akses baca/edit, baca/isi form, dan simpan/hapus Monthly Theme di Firestore.
 */
 
 import { db } from "../firebase-config.js";
@@ -11,12 +11,38 @@ import { COLLECTION_MONTHLY } from "./curriculum-data.js";
 const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ""; };
 const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v ?? ""; };
 
-// Hanya role/flag eksplisit yang diizinkan edit sampai aturan akses spesifik dikonfirmasi.
+function collectRoleTokens(profile = null) {
+  if (!profile) return [];
+  const raw = [
+    profile.accessLevel,
+    profile.role,
+    profile.system_role,
+    profile.discipleDoc?.role,
+    profile.discipleDoc?.system_role,
+    ...(Array.isArray(profile.roles) ? profile.roles : []),
+    ...(Array.isArray(profile.discipleDoc?.roles) ? profile.discipleDoc.roles : []),
+    ...(Array.isArray(profile.permissions) ? profile.permissions : []),
+    ...(Array.isArray(profile.discipleDoc?.permissions) ? profile.discipleDoc.permissions : [])
+  ];
+  return raw.map(v => String(v || "").trim().toLowerCase()).filter(Boolean);
+}
+
+// Hak Add/Edit otomatis memberi hak baca; read-only hanya memberi hak lihat.
+export function getMonthlyThemeAccess(profile = null) {
+  if (!profile) return { canView: false, canEdit: false };
+  const tokens = collectRoleTokens(profile);
+  const hasAdminFlag = profile.isAdmin === true || tokens.some(t => t === "super_admin" || t === "coordinator" || t === "admin");
+  const canEdit = hasAdminFlag || tokens.some(t =>
+    t.includes("curriculum/monthlythemes") && (t.includes("add") || t.includes("edit") || t.includes("write"))
+  );
+  const canView = canEdit || tokens.some(t =>
+    t.includes("curriculum/monthlythemes") && (t.includes("read") || t.includes("view"))
+  );
+  return { canView, canEdit };
+}
+
 export function canEditMonthlyThemes(profile = null) {
-  if (!profile) return false;
-  const level = String(profile.accessLevel || "").toLowerCase();
-  const sysRole = String(profile.system_role || profile.discipleDoc?.system_role || profile.role || "").toLowerCase();
-  return level === "super_admin" || level === "coordinator" || sysRole === "super_admin" || sysRole === "coordinator" || profile.isAdmin === true;
+  return getMonthlyThemeAccess(profile).canEdit;
 }
 
 export function setMonthlyStatus(msg, isError = false) {
