@@ -1,24 +1,27 @@
 /*
 Nama Script: js/portal/portal-my-curriculum.js
 File Terkoneksi / Dipakai: ./portal-member-ui.js, ./portal-member-events.js, ./portal-my-curriculum-view.js, ./portal-my-curriculum-themes.js, ../db-portal.js, ../db-content.js, ../curriculum/curriculum-reflections.js
-Tujuan Script: Mengontrol state, pemuatan data Firestore, dan pergantian sub-tab Curriculum di dalam My Portal.
+Tujuan Script: Mengontrol state, hak akses user, pemuatan data Firestore, dan pergantian sub-tab Curriculum di dalam My Portal.
 */
 
 import * as dbPortal from "../db-portal.js";
 import { getDailyReflections, seedNov20toDec31Reflections } from "../db-content.js";
 import { renderDailyReflectionsList, bindReflectionEvents } from "../curriculum/curriculum-reflections.js";
 import { getOrCreateMyPortalCurriculumPanel } from "./portal-my-curriculum-view.js";
-import { renderMonthlySubtab, renderWeeklySubtab } from "./portal-my-curriculum-themes.js";
+import { renderMonthlySubtab, renderWeeklySubtab, bindMonthlyThemeEvents } from "./portal-my-curriculum-themes.js";
 
 const currPanelState = {
+  profile: null,
   monthlyItems: [],
   weeklyItems: [],
   dailyReflections: [],
   activeSubtab: "monthly",
+  editingMonthKey: null,
   yearFilter: "ALL",
   weeklyMonthFilter: "ALL",
   reflectionMonthFilter: "2026-12",
   reflectionSearch: "",
+  monthlyBound: false,
   bound: false
 };
 
@@ -78,7 +81,8 @@ async function reloadMyPortalCurriculumData() {
   renderDailyReflectionsList(currPanelState);
 }
 
-export async function renderMyPortalCurriculumSubtab(bodyEl) {
+export async function renderMyPortalCurriculumSubtab(bodyEl, profile = null) {
+  if (profile) currPanelState.profile = profile;
   const panel = getOrCreateMyPortalCurriculumPanel(bodyEl);
   if (!panel) return;
   panel.classList.remove("hidden");
@@ -90,8 +94,8 @@ export async function renderMyPortalCurriculumSubtab(bodyEl) {
       const subBtn = e.target.closest(".curr-subtab");
       if (subBtn?.dataset.currSubtab) switchInternalCurrSubtab(subBtn.dataset.currSubtab);
     });
-    document.getElementById("curr-year-filter")?.addEventListener("change", () => renderMonthlySubtab(currPanelState));
     document.getElementById("curr-weekly-month-filter")?.addEventListener("change", () => renderWeeklySubtab(currPanelState));
+    bindMonthlyThemeEvents(currPanelState, reloadMyPortalCurriculumData);
     bindReflectionEvents(currPanelState, reloadMyPortalCurriculumData);
   }
 
