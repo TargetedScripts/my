@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-curriculum-view.js
 File Terkoneksi / Dipakai: ./portal-my-curriculum.js
-Tujuan Script: Membangun elemen DOM sub-tab Curriculum di dalam My Portal (Monthly Themes, Weekly Themes Guideline, dan Daily Reflection).
+Tujuan Script: Membangun struktur DOM sub-tab Curriculum di My Portal termasuk form Add/Edit Monthly Theme dan daftar detailnya.
 */
 
 export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
@@ -27,15 +27,87 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
       </div>
 
       <div id="curr-subpanel-monthly" class="curr-subpanel space-y-4">
-        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="font-bold text-slate-800">Monthly Themes</span>
-          <select id="curr-year-filter" class="px-2.5 py-1.5 border rounded-lg bg-white text-xs font-semibold">
-            <option value="ALL">All Years</option>
-            <option value="2026">2026</option>
-            <option value="2027">2027</option>
-          </select>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div id="curr-monthly-editor-card" class="hidden lg:col-span-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2.5 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <h4 id="curr-monthly-form-title" class="font-bold text-sm text-slate-900">➕ Add / Edit Monthly Theme</h4>
+              <button type="button" id="curr-m-reset-btn" class="text-[11px] text-slate-600 hover:underline font-semibold">Reset</button>
+            </div>
+            <form id="form-curr-monthly" class="space-y-2">
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="font-semibold text-slate-700">Month Key (YYYY-MM) *</label>
+                  <input type="text" id="curr-m-key" required placeholder="2026-01" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+                </div>
+                <div>
+                  <label class="font-semibold text-slate-700">Month Name</label>
+                  <input type="text" id="curr-m-name" placeholder="January" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+                </div>
+              </div>
+              <div>
+                <label class="font-semibold text-slate-700">Phase / Series</label>
+                <input type="text" id="curr-m-phase" placeholder="2026 • GENESIS" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-700">Monthly Theme Title *</label>
+                <input type="text" id="curr-m-title" required placeholder="Begin with the end in mind" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5 font-semibold" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-700">Subtitle / Focus</label>
+                <input type="text" id="curr-m-subtitle" placeholder="Genesis • Align in Promise" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="font-semibold text-slate-700">Passages</label>
+                  <input type="text" id="curr-m-passages" placeholder="Gen 1-3" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+                </div>
+                <div>
+                  <label class="font-semibold text-slate-700">Scripture</label>
+                  <input type="text" id="curr-m-scripture" placeholder="Gen 3:14-20" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+                </div>
+              </div>
+              <div>
+                <label class="font-semibold text-slate-700">Synopsis</label>
+                <textarea id="curr-m-synopsis" rows="3" placeholder="Synopsis..." class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5"></textarea>
+              </div>
+              <div>
+                <label class="font-semibold text-slate-700">Preacher Sermon Guideline</label>
+                <textarea id="curr-m-guideline" rows="2" placeholder="Guideline pembicara..." class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5"></textarea>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="font-semibold text-slate-700">Topic / Pillar</label>
+                  <input type="text" id="curr-m-topic" placeholder="Resolution" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+                </div>
+                <div>
+                  <label class="font-semibold text-slate-700">Keyword</label>
+                  <input type="text" id="curr-m-keyword" placeholder="Planning, Reflection" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+                </div>
+              </div>
+              <div>
+                <label class="font-semibold text-slate-700">Notable Events</label>
+                <input type="text" id="curr-m-events" placeholder="New Year, iDeclare..." class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-1">
+                <span id="curr-monthly-editing-badge" class="text-[11px] font-semibold text-emerald-700"></span>
+                <button type="submit" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold rounded-lg text-xs">💾 Save Theme</button>
+              </div>
+              <p id="curr-monthly-status" class="text-xs font-semibold text-emerald-700"></p>
+            </form>
+          </div>
+
+          <div class="lg:col-span-8 space-y-3">
+            <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-bold text-sm text-slate-800">Monthly Themes List</span>
+              <select id="curr-year-filter" class="px-2.5 py-1.5 border rounded-lg bg-white text-xs font-semibold">
+                <option value="ALL">All Years (2026 &amp; 2027)</option>
+                <option value="2026">2026</option>
+                <option value="2027">2027</option>
+              </select>
+            </div>
+            <div id="curr-monthly-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+          </div>
         </div>
-        <div id="curr-monthly-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
       </div>
 
       <div id="curr-subpanel-weekly" class="curr-subpanel hidden space-y-4">
