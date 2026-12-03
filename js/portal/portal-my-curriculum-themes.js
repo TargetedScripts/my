@@ -1,16 +1,71 @@
 /*
 Nama Script: js/portal/portal-my-curriculum-themes.js
-File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ../curriculum/curriculum-data.js
-Tujuan Script: Merender daftar Monthly Themes dan Weekly Themes Guideline pada sub-tab Curriculum di My Portal.
+File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ../curriculum/curriculum-data.js, ../curriculum/curriculum-monthly-crud.js
+Tujuan Script: Merender detail lengkap Monthly Themes List, form edit/tambah (khusus user berhak akses), dan Weekly Themes Guideline.
 */
 
 import { getMergedMonthlyThemes, formatDateDDMMYYYY } from "../curriculum/curriculum-data.js";
+import {
+  canEditMonthlyThemes,
+  setMonthlyStatus,
+  resetMonthlyThemeForm,
+  populateMonthlyThemeForm,
+  readMonthlyThemeForm,
+  saveMonthlyThemeDoc,
+  deleteMonthlyThemeDoc
+} from "../curriculum/curriculum-monthly-crud.js";
 
 const esc = (s = "") => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+function renderMonthlyCard(m, canEdit) {
+  const key = esc(m.month_key || m.id || "");
+  const metaPills = [
+    m.topic ? `<span class="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 rounded font-semibold text-[10px]">Topic: ${esc(m.topic)}</span>` : "",
+    m.keyword ? `<span class="px-2 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded font-semibold text-[10px]">Keyword: ${esc(m.keyword)}</span>` : "",
+    m.events ? `<span class="px-2 py-0.5 bg-purple-50 text-purple-800 border border-purple-200 rounded font-semibold text-[10px]">Events: ${esc(m.events)}</span>` : ""
+  ].filter(Boolean).join("");
+
+  return `
+    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2 text-xs">
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${key}</span>
+          ${m.phase ? `<span class="px-2 py-0.5 bg-slate-100 text-slate-700 rounded font-bold text-[10px]">${esc(m.phase)}</span>` : ""}
+          ${m.month_name ? `<span class="text-[11px] font-semibold text-slate-500">${esc(m.month_name)}</span>` : ""}
+        </div>
+        ${canEdit ? `
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" data-m-action="edit" data-m-key="${key}" class="text-blue-600 hover:underline font-semibold">Edit</button>
+            <button type="button" data-m-action="delete" data-m-key="${key}" class="text-red-600 hover:underline font-semibold">Delete</button>
+          </div>
+        ` : ""}
+      </div>
+      <div>
+        <h5 class="font-bold text-sm text-slate-900">${esc(m.title || "")}</h5>
+        ${m.subtitle ? `<p class="text-slate-600 font-medium mt-0.5">${esc(m.subtitle)}</p>` : ""}
+      </div>
+      ${(m.passages || m.scripture) ? `
+        <p class="text-[11px] font-semibold text-amber-800">📖 ${esc([m.passages, m.scripture ? `Ayat: ${m.scripture}` : ""].filter(Boolean).join(" • "))}</p>
+      ` : ""}
+      ${m.synopsis ? `<p class="text-slate-700 leading-relaxed">${esc(m.synopsis)}</p>` : ""}
+      ${m.preacher_guideline ? `
+        <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700">
+          <strong class="text-slate-900">Guideline Pembicara:</strong> ${esc(m.preacher_guideline)}
+        </div>
+      ` : ""}
+      ${metaPills ? `<div class="flex flex-wrap gap-1.5 pt-0.5">${metaPills}</div>` : ""}
+    </div>
+  `;
+}
+
 export function renderMonthlySubtab(state) {
   const listEl = document.getElementById("curr-monthly-list");
+  const formCard = document.getElementById("curr-monthly-editor-card");
   if (!listEl) return;
+
+  const canEdit = canEditMonthlyThemes(state.profile);
+  if (formCard) formCard.classList.toggle("hidden", !canEdit);
+
   const yearFilter = document.getElementById("curr-year-filter")?.value || state.yearFilter || "ALL";
   state.yearFilter = yearFilter;
 
@@ -24,19 +79,59 @@ export function renderMonthlySubtab(state) {
     return;
   }
 
-  listEl.innerHTML = items.map(m => `
-    <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-1.5 text-xs">
-      <div class="flex items-center justify-between gap-2">
-        <span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${esc(m.month_key || "")}</span>
-        <span class="text-[11px] font-semibold text-slate-500">${esc(m.month_name || "")}</span>
-      </div>
-      <h5 class="font-bold text-sm text-slate-900">${esc(m.title || "")}</h5>
-      ${m.subtitle ? `<p class="text-amber-800 font-medium">${esc(m.subtitle)}</p>` : ""}
-      ${m.scripture ? `<p class="text-[11px] text-slate-600">📖 ${esc(m.scripture)}</p>` : ""}
-      ${m.synopsis ? `<p class="text-slate-600 leading-relaxed">${esc(m.synopsis)}</p>` : ""}
-      ${m.preacher_guideline ? `<p class="text-[11px] text-slate-700 pt-1 border-t border-slate-100">🎤 ${esc(m.preacher_guideline)}</p>` : ""}
-    </div>
-  `).join("");
+  listEl.innerHTML = items.map(m => renderMonthlyCard(m, canEdit)).join("");
+}
+
+export function bindMonthlyThemeEvents(state, refreshFn) {
+  if (state.monthlyBound) return;
+  state.monthlyBound = true;
+
+  document.getElementById("curr-year-filter")?.addEventListener("change", () => renderMonthlySubtab(state));
+  document.getElementById("curr-m-reset-btn")?.addEventListener("click", () => {
+    resetMonthlyThemeForm(state);
+    setMonthlyStatus("");
+  });
+
+  document.getElementById("curr-monthly-list")?.addEventListener("click", async e => {
+    if (!canEditMonthlyThemes(state.profile)) return;
+    const btn = e.target.closest("button[data-m-action]");
+    if (!btn) return;
+    const key = btn.dataset.mKey || "";
+    const merged = getMergedMonthlyThemes(state.monthlyItems);
+    const item = merged.find(x => String(x.month_key || x.id) === key);
+
+    if (btn.dataset.mAction === "edit" && item) {
+      populateMonthlyThemeForm(state, item);
+      setMonthlyStatus(`Editing ${key}`);
+      document.getElementById("curr-monthly-editor-card")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } else if (btn.dataset.mAction === "delete" && key && confirm(`Delete monthly theme "${key}"?`)) {
+      btn.disabled = true;
+      try {
+        await deleteMonthlyThemeDoc(key);
+        resetMonthlyThemeForm(state);
+        await refreshFn();
+        setMonthlyStatus(`Deleted ${key}`);
+      } catch (err) {
+        btn.disabled = false;
+        setMonthlyStatus("Delete failed: " + (err?.message || err), true);
+      }
+    }
+  });
+
+  document.getElementById("form-curr-monthly")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!canEditMonthlyThemes(state.profile)) return setMonthlyStatus("Access denied.", true);
+    try {
+      setMonthlyStatus("Saving theme...");
+      const payload = readMonthlyThemeForm();
+      await saveMonthlyThemeDoc(payload);
+      resetMonthlyThemeForm(state);
+      await refreshFn();
+      setMonthlyStatus(`Saved ${payload.month_key}!`);
+    } catch (err) {
+      setMonthlyStatus("Save failed: " + (err?.message || err), true);
+    }
+  });
 }
 
 export function renderWeeklySubtab(state) {
