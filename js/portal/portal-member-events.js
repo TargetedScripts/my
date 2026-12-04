@@ -26,30 +26,17 @@ export function applyMyPortalSubtabView(portalState, subtabKey) {
 
   const memberBody = document.getElementById("member-selfservice-body");
   if (resolvedKey === "curriculum") {
-    hideMyPortalDisciplesSubtab();
     Array.from(memberBody?.children || []).forEach(child => {
       if (child.id !== "myportal-curriculum-subpanel") child.classList.add("hidden");
     });
     renderMyPortalCurriculumSubtab(memberBody).catch(err => {
       console.error("[portal-member-events] Failed to render Curriculum subtab:", err);
     });
-  } else if (resolvedKey === "disciples") {
-    hideMyPortalCurriculumSubtab();
-    // Sembunyikan bagian lain agar sub-tab Disciples tampil fokus di dalam My Portal.
-    Array.from(memberBody?.children || []).forEach(child => {
-      if (child.id !== "my-portal-disciples-manager") child.classList.add("hidden");
-    });
-    document.getElementById("my-portal-disciples-manager")?.classList.remove("hidden");
   } else {
     hideMyPortalCurriculumSubtab();
-    hideMyPortalDisciplesSubtab();
   }
 
   renderMyPortalSubtabs({ ...portalState, activeSubtab: resolvedKey });
-}
-
-function hideMyPortalDisciplesSubtab() {
-  document.getElementById("my-portal-disciples-manager")?.classList.add("hidden");
 }
 
 export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
