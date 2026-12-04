@@ -1,20 +1,58 @@
 /*
 Nama Script: js/ui/portal-disciples-form-ui.js
 File Terkoneksi / Dipakai: js/ui/portal-disciples-ui.js
-Tujuan Script: Merender modal form tambah dan edit data jemaat (termasuk email, alamat, dan progres DJ) di My Portal.
+Tujuan Script: Merender modal form tambah/edit data jemaat dengan 1 dropdown tahap DJ berurutan dan kompatibilitas dj_progress.
 */
+
+const DJ_STAGES = [
+  "Not Started",
+  "Come - In Progress",
+  "Come - Completed",
+  "Grow - In Progress",
+  "Grow - Completed",
+  "Serve - In Progress",
+  "Serve - Completed",
+  "Lead - In Progress",
+  "Lead - Completed"
+];
 
 function esc(str = "") {
   return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// Turunkan tahap tunggal menjadi 9 indeks urutan (0..8) agar kompatibel dengan data lama.
+function resolveInitialStage(disciple) {
+  if (disciple?.dj_stage && DJ_STAGES.includes(disciple.dj_stage)) return disciple.dj_stage;
+  const p = disciple?.dj_progress || {};
+  if (p.lead === "Completed") return "Lead - Completed";
+  if (p.lead === "In Progress") return "Lead - In Progress";
+  if (p.serve === "Completed") return "Serve - Completed";
+  if (p.serve === "In Progress") return "Serve - In Progress";
+  if (p.grow === "Completed") return "Grow - Completed";
+  if (p.grow === "In Progress") return "Grow - In Progress";
+  if (p.come === "Completed") return "Come - Completed";
+  if (p.come === "In Progress") return "Come - In Progress";
+  return "Not Started";
+}
+
+// Petakan secara kumulatif: tahap lebih tinggi otomatis memenuhi tahap sebelumnya.
+function deriveCumulativeProgress(stage) {
+  const idx = Math.max(0, DJ_STAGES.indexOf(stage));
+  const lvlStatus = (inProgIdx, compIdx) =>
+    idx >= compIdx ? "Completed" : idx >= inProgIdx ? "In Progress" : "Not Started";
+
+  return {
+    come: lvlStatus(1, 2),
+    grow: lvlStatus(3, 4),
+    serve: lvlStatus(5, 6),
+    lead: lvlStatus(7, 8)
+  };
 }
 
 export function renderDiscipleModalHtml(disciple = null) {
   const isEdit = Boolean(disciple?.id);
-  const prog = disciple?.dj_progress || {};
+  const currentStage = resolveInitialStage(disciple);
 
   return `
     <div id="portal-disciple-modal" class="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4 overflow-y-auto">
@@ -71,13 +109,11 @@ export function renderDiscipleModalHtml(disciple = null) {
             </div>
           </div>
 
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-            ${["come", "grow", "serve", "lead"].map((lvl) => `
-              <div>
-                <label class="block font-semibold text-slate-600 uppercase text-[10px]">DJ ${lvl}</label>
-                <input id="pd-dj-${lvl}" type="text" value="${esc(prog[lvl] || "Not Started")}" class="w-full mt-1 px-2 py-1 border border-slate-300 rounded-lg" />
-              </div>
-            `).join("")}
+          <div>
+            <label class="block font-semibold text-slate-700">DJ Stage</label>
+            <select id="pd-dj-stage" class="w-full mt-1 px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+              ${DJ_STAGES.map((st) => `<option value="${esc(st)}" ${currentStage === st ? "selected" : ""}>${esc(st)}</option>`).join("")}
+            </select>
           </div>
 
           <div>
@@ -97,6 +133,8 @@ export function renderDiscipleModalHtml(disciple = null) {
 
 export function readDiscipleFormPayload() {
   const getVal = (id) => (document.getElementById(id)?.value || "").trim();
+  const djStage = DJ_STAGES.includes(getVal("pd-dj-stage")) ? getVal("pd-dj-stage") : "Not Started";
+
   return {
     full_name: getVal("pd-full-name"),
     nick_name: getVal("pd-nick-name"),
@@ -106,12 +144,8 @@ export function readDiscipleFormPayload() {
     status: getVal("pd-status") || "Active",
     system_role: getVal("pd-sys-role") || "member",
     dj_traffic_light: getVal("pd-dj-light") || "red",
-    dj_progress: {
-      come: getVal("pd-dj-come") || "Not Started",
-      grow: getVal("pd-dj-grow") || "Not Started",
-      serve: getVal("pd-dj-serve") || "Not Started",
-      lead: getVal("pd-dj-lead") || "Not Started"
-    },
+    dj_stage: djStage,
+    dj_progress: deriveCumulativeProgress(djStage),
     pastoral_notes: getVal("pd-notes")
   };
 }
