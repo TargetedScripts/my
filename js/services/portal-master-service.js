@@ -1,7 +1,7 @@
 /*
 Nama Script: js/services/portal-master-service.js
 File Terkoneksi / Dipakai: js/firebase-config.js, js/ui/portal-dept-roles-ui.js
-Tujuan Script: Menyediakan layanan baca-tulis Firestore untuk koleksi departments dan roles_reference pada panel My Portal.
+Tujuan Script: Menyediakan layanan baca-tulis Firestore untuk koleksi departments, roles_reference, dan disciples pada panel My Portal.
 */
 
 import { db } from "../firebase-config.js";
@@ -17,6 +17,7 @@ import {
 
 const DEPTS_COL = "departments";
 const ROLES_COL = "roles_reference";
+const DISCIPLES_COL = "disciples";
 
 export async function fetchPortalDepartments() {
   try {
@@ -46,6 +47,24 @@ export async function fetchPortalRoles() {
       );
   } catch (err) {
     console.error("[portal-master-service] Failed to load roles:", err);
+    throw err;
+  }
+}
+
+export async function fetchPortalDisciples() {
+  try {
+    const snap = await getDocs(collection(db, DISCIPLES_COL));
+    // Hanya sertakan data jemaat yang memiliki email agar bisa di-assign sebagai department head.
+    return snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((d) => d.email && String(d.email).trim() !== "")
+      .sort((a, b) =>
+        String(a.full_name || a.nick_name || "").localeCompare(
+          String(b.full_name || b.nick_name || "")
+        )
+      );
+  } catch (err) {
+    console.error("[portal-master-service] Failed to load disciples:", err);
     throw err;
   }
 }
