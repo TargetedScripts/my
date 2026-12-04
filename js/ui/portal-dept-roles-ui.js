@@ -5,32 +5,21 @@ Tujuan Script: Mengkoordinasikan hak akses, state, event, serta panel Department
 */
 
 import {
-  fetchPortalDepartments,
-  fetchPortalRoles,
-  fetchPortalDisciples,
-  savePortalDepartment,
-  savePortalRole,
-  togglePortalRoleActive,
-  deletePortalRole
+  fetchPortalDepartments, fetchPortalRoles, fetchPortalDisciples,
+  savePortalDepartment, savePortalRole, togglePortalRoleActive, deletePortalRole
 } from "../services/portal-master-service.js";
 import { extractInitialLeadEmails } from "./portal-dept-head-picker.js";
 import { renderDeptSectionHtml } from "./portal-dept-form-ui.js";
+import { renderRoleSectionHtml } from "./portal-dept-role-form-ui.js";
 
 const CONTAINER_ID = "my-portal-dept-roles-manager";
-const DJ_LEVELS = ["Come", "Grow", "Serve", "Lead"];
-
 const state = {
   profile: null, departments: [], roles: [], disciples: [],
-  editingDeptId: "", editingRoleId: "", draftHeadEmails: [],
-  statusMsg: "", eventsBound: false
+  editingDeptId: "", editingRoleId: "", draftHeadEmails: [], statusMsg: "", eventsBound: false
 };
 
 function esc(str = "") {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 export function canManageDeptAndRoles(profile) {
@@ -44,11 +33,7 @@ function getOrCreateContainer() {
   const host = document.getElementById("member-selfservice-body");
   if (!host) return null;
   let el = document.getElementById(CONTAINER_ID);
-  if (!el) {
-    el = document.createElement("div");
-    el.id = CONTAINER_ID;
-    host.appendChild(el);
-  }
+  if (!el) { el = document.createElement("div"); el.id = CONTAINER_ID; host.appendChild(el); }
   return el;
 }
 
@@ -56,92 +41,11 @@ function getDeptNameById(deptId) {
   return state.departments.find((d) => d.id === deptId)?.name || deptId || "General";
 }
 
-function addHeadEmailToDraft(email) {
-  const clean = String(email || "").trim().toLowerCase();
-  if (!clean) return;
-  if (!state.draftHeadEmails.includes(clean)) {
-    state.draftHeadEmails.push(clean);
-  }
-  renderPanel();
-}
-
-function renderRoleRowsHtml() {
-  if (!state.roles.length) {
-    return `<tr><td colspan="4" class="p-3 text-center text-slate-400">No roles found.</td></tr>`;
-  }
-  return state.roles.map((r, idx) => {
-    const active = r.is_active !== false && r.active !== false;
-    const slots = Math.max(1, Number(r.slots_count) || 1);
-    return `
-      <tr class="border-b border-slate-100 last:border-b-0">
-        <td class="p-2.5 font-mono text-slate-500">${Number(r.sort_order) || idx + 1}</td>
-        <td class="p-2.5">
-          <div class="font-bold text-slate-900">${esc(r.role_name || r.name || "")}</div>
-          <div class="text-[11px] text-slate-500">${esc(getDeptNameById(r.department_id))} • DJ ${esc(r.min_dj_level || "Come")} • ${slots} slot(s)</div>
-        </td>
-        <td class="p-2.5">
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
-            active ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-700"
-          }">${active ? "Active" : "Disabled"}</span>
-        </td>
-        <td class="p-2.5 text-right whitespace-nowrap space-x-1">
-          <button type="button" data-edit-role="${esc(r.id)}" class="px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100 font-semibold">Edit</button>
-          <button type="button" data-toggle-role="${esc(r.id)}" data-role-active="${active}" class="px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100 font-semibold">${active ? "Disable" : "Enable"}</button>
-          <button type="button" data-delete-role="${esc(r.id)}" data-role-name="${esc(r.role_name || "")}" class="px-2.5 py-1 rounded border border-red-200 text-red-700 hover:bg-red-50 font-semibold">Delete</button>
-        </td>
-      </tr>
-    `;
-  }).join("");
-}
-
-function renderRoleSectionHtml(editingRole) {
-  const deptOpts = state.departments
-    .filter((d) => d.is_active !== false && d.active !== false)
-    .map((d) => `<option value="${esc(d.id)}" ${editingRole?.department_id === d.id ? "selected" : ""}>${esc(d.name)}</option>`)
-    .join("");
-  const defaultOrder = Number(editingRole?.sort_order) || state.roles.length + 1;
-  const isChecked = editingRole ? editingRole.is_active !== false : true;
-
-  return `
-    <div class="space-y-3">
-      <form id="form-portal-role" class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
-        <p class="font-bold text-slate-900">${editingRole ? "Edit Ministry Role" : "Add Ministry Role"}</p>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <input id="role-name-input" type="text" required value="${esc(editingRole?.role_name || "")}" placeholder="Role name (e.g. Singer)" class="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
-          <select id="role-dept-input" class="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg">${deptOpts}</select>
-        </div>
-        <div class="grid grid-cols-3 gap-2">
-          <select id="role-dj-input" class="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg">
-            ${DJ_LEVELS.map((lvl) => `<option value="${lvl}" ${String(editingRole?.min_dj_level || "Come").toLowerCase() === lvl.toLowerCase() ? "selected" : ""}>DJ ${lvl}</option>`).join("")}
-          </select>
-          <input id="role-slots-input" type="number" min="1" max="20" value="${Math.max(1, Number(editingRole?.slots_count) || 1)}" placeholder="Slots" class="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
-          <input id="role-order-input" type="number" min="1" value="${defaultOrder}" placeholder="Order" class="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
-        </div>
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div class="flex items-center gap-3 font-semibold text-slate-700">
-            <label class="flex items-center gap-1"><input id="role-reimburse-input" type="checkbox" ${editingRole?.can_reimburse ? "checked" : ""} /> Reimburse</label>
-            <label class="flex items-center gap-1"><input id="role-universal-input" type="checkbox" ${editingRole?.is_universal ? "checked" : ""} /> Shared</label>
-            <label class="flex items-center gap-1"><input id="role-active-input" type="checkbox" ${isChecked ? "checked" : ""} /> Active</label>
-          </div>
-          <div class="space-x-1.5">
-            ${editingRole ? `<button type="button" id="btn-cancel-role-edit" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold">Cancel</button>` : ""}
-            <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-amber-400 font-bold">${editingRole ? "Update Role" : "Save Role"}</button>
-          </div>
-        </div>
-      </form>
-      <div class="overflow-x-auto border border-slate-200 rounded-xl">
-        <table class="w-full text-left"><tbody>${renderRoleRowsHtml()}</tbody></table>
-      </div>
-    </div>
-  `;
-}
-
 function renderPanel() {
   const container = getOrCreateContainer();
   if (!container) return;
   if (!canManageDeptAndRoles(state.profile)) { container.innerHTML = ""; return; }
   const editingRole = state.roles.find((r) => r.id === state.editingRoleId) || null;
-
   container.innerHTML = `
     <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-5 text-xs">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
@@ -153,7 +57,7 @@ function renderPanel() {
       </div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         ${renderDeptSectionHtml(state)}
-        ${renderRoleSectionHtml(editingRole)}
+        ${renderRoleSectionHtml(state.roles, state.departments, editingRole)}
       </div>
     </div>
   `;
@@ -161,19 +65,10 @@ function renderPanel() {
 
 async function reloadAndRender(msg = "") {
   try {
-    const [depts, roles, disciples] = await Promise.all([
-      fetchPortalDepartments(),
-      fetchPortalRoles(),
-      fetchPortalDisciples()
-    ]);
-    state.departments = depts;
-    state.roles = roles;
-    state.disciples = disciples;
-    state.statusMsg = msg;
+    const [depts, roles, disciples] = await Promise.all([fetchPortalDepartments(), fetchPortalRoles(), fetchPortalDisciples()]);
+    state.departments = depts; state.roles = roles; state.disciples = disciples; state.statusMsg = msg;
     renderPanel();
-  } catch (err) {
-    console.error("[portal-dept-roles-ui] Failed to refresh master data:", err);
-  }
+  } catch (err) { console.error("[portal-dept-roles-ui] Failed to refresh master data:", err); }
 }
 
 async function handleFormSubmit(e) {
@@ -184,16 +79,8 @@ async function handleFormSubmit(e) {
     if (!name) return;
     const sortOrder = Math.max(1, Number(document.getElementById("dept-order-input")?.value) || 1);
     const isActive = Boolean(document.getElementById("dept-active-input")?.checked);
-    // Email tercatat di state.draftHeadEmails hanya disimpan ke Firestore saat tombol Save/Update diklik.
-    await savePortalDepartment(state.editingDeptId || null, {
-      name,
-      sort_order: sortOrder,
-      lead_emails: [...state.draftHeadEmails],
-      is_active: isActive,
-      active: isActive
-    });
-    state.editingDeptId = "";
-    state.draftHeadEmails = [];
+    await savePortalDepartment(state.editingDeptId || null, { name, sort_order: sortOrder, lead_emails: [...state.draftHeadEmails], is_active: isActive, active: isActive });
+    state.editingDeptId = ""; state.draftHeadEmails = [];
     await reloadAndRender("Department saved.");
   } else if (e.target.id === "form-portal-role") {
     e.preventDefault();
@@ -202,16 +89,13 @@ async function handleFormSubmit(e) {
     if (!roleName || !deptId) return;
     const activeVal = Boolean(document.getElementById("role-active-input")?.checked);
     await savePortalRole(state.editingRoleId || null, {
-      role_name: roleName,
-      department_id: deptId,
-      dept_name: getDeptNameById(deptId),
+      role_name: roleName, department_id: deptId, dept_name: getDeptNameById(deptId),
       min_dj_level: document.getElementById("role-dj-input")?.value || "Come",
       slots_count: Math.max(1, Math.min(20, Number(document.getElementById("role-slots-input")?.value) || 1)),
       sort_order: Math.max(1, Number(document.getElementById("role-order-input")?.value) || 1),
       can_reimburse: Boolean(document.getElementById("role-reimburse-input")?.checked),
       is_universal: Boolean(document.getElementById("role-universal-input")?.checked),
-      is_active: activeVal,
-      active: activeVal
+      is_active: activeVal, active: activeVal
     });
     state.editingRoleId = "";
     await reloadAndRender("Role saved.");
@@ -221,24 +105,13 @@ async function handleFormSubmit(e) {
 async function handlePanelClick(e) {
   if (!canManageDeptAndRoles(state.profile)) return;
   const removedEmail = e.target.closest("[data-remove-head-email]")?.dataset.removeHeadEmail;
-  if (removedEmail) {
-    state.draftHeadEmails = state.draftHeadEmails.filter((item) => item !== removedEmail);
-    return renderPanel();
-  }
-  if (e.target.id === "btn-cancel-dept-edit") {
-    state.editingDeptId = "";
-    state.draftHeadEmails = [];
-    return renderPanel();
-  }
-  if (e.target.id === "btn-cancel-role-edit") {
-    state.editingRoleId = "";
-    return renderPanel();
-  }
+  if (removedEmail) { state.draftHeadEmails = state.draftHeadEmails.filter((item) => item !== removedEmail); return renderPanel(); }
+  if (e.target.id === "btn-cancel-dept-edit") { state.editingDeptId = ""; state.draftHeadEmails = []; return renderPanel(); }
+  if (e.target.id === "btn-cancel-role-edit") { state.editingRoleId = ""; return renderPanel(); }
   const editDeptId = e.target.closest("[data-edit-dept]")?.dataset.editDept;
   if (editDeptId) {
-    const targetDept = state.departments.find((d) => d.id === editDeptId);
     state.editingDeptId = editDeptId;
-    state.draftHeadEmails = extractInitialLeadEmails(targetDept);
+    state.draftHeadEmails = extractInitialLeadEmails(state.departments.find((d) => d.id === editDeptId));
     return renderPanel();
   }
   const toggleDeptEl = e.target.closest("[data-toggle-dept]");
@@ -250,10 +123,7 @@ async function handlePanelClick(e) {
   const editRoleId = e.target.closest("[data-edit-role]")?.dataset.editRole;
   if (editRoleId) { state.editingRoleId = editRoleId; return renderPanel(); }
   const toggleRoleEl = e.target.closest("[data-toggle-role]");
-  if (toggleRoleEl) {
-    await togglePortalRoleActive(toggleRoleEl.dataset.toggleRole, toggleRoleEl.dataset.roleActive === "true");
-    return reloadAndRender("Role status updated.");
-  }
+  if (toggleRoleEl) { await togglePortalRoleActive(toggleRoleEl.dataset.toggleRole, toggleRoleEl.dataset.roleActive === "true"); return reloadAndRender("Role status updated."); }
   const delRoleEl = e.target.closest("[data-delete-role]");
   if (delRoleEl) {
     if (!confirm(`Permanently delete role "${delRoleEl.dataset.roleName || "this role"}"?`)) return;
@@ -269,7 +139,9 @@ function bindEvents() {
   state.eventsBound = true;
   container.addEventListener("change", (e) => {
     if (e.target.id === "dept-head-dropdown-select" && e.target.value) {
-      addHeadEmailToDraft(e.target.value);
+      const clean = String(e.target.value).trim().toLowerCase();
+      if (!state.draftHeadEmails.includes(clean)) state.draftHeadEmails.push(clean);
+      renderPanel();
     }
   });
   container.addEventListener("submit", handleFormSubmit);
