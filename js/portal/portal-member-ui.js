@@ -40,6 +40,8 @@ export function applyMemberPortalLayoutOrder(state) {
   const announcementManagerCard = document.getElementById("my-portal-announcement-manager");
   const djTeachingCard = document.getElementById("my-portal-dj-teaching-panel");
   const myDjCard = document.getElementById("my-portal-dj-classes-card");
+  const deptRolesCard = document.getElementById("my-portal-dept-roles-manager");
+  const disciplesCard = document.getElementById("my-portal-disciples-manager");
   const churchInfoPanel = getOrCreateChurchInfoPanel(bodyEl);
   const announcementsPanel = getOrCreateAnnouncementsPanel(bodyEl);
 
@@ -52,7 +54,7 @@ export function applyMemberPortalLayoutOrder(state) {
     card.classList.remove("hidden", "mt-4", "mt-5", "mt-6", "mb-4", "mb-6");
     if (card.parentElement !== twoColGrid) safeAppendChild(twoColGrid, card);
   });
-  [dutiesCard, rosterManagerCard, announcementManagerCard, djTeachingCard, myDjCard].forEach(card => card?.classList.remove("mt-4", "mt-5", "mt-6", "mb-4", "mb-6"));
+  [dutiesCard, rosterManagerCard, announcementManagerCard, djTeachingCard, myDjCard, deptRolesCard, disciplesCard].forEach(card => card?.classList.remove("mt-4", "mt-5", "mt-6", "mb-4", "mb-6"));
   if (profileHeaderCard && profileHeaderCard.parentElement === bodyEl) {
     profileHeaderCard.classList.remove("hidden");
     safeAppendChild(bodyEl, profileHeaderCard);
@@ -60,6 +62,8 @@ export function applyMemberPortalLayoutOrder(state) {
 
   churchInfoPanel.classList.add("hidden");
   announcementsPanel.classList.add("hidden");
+  deptRolesCard?.classList.add("hidden");
+  disciplesCard?.classList.add("hidden");
 
   if (activeSubtab === "church-info") {
     renderChurchInfoSubtab(churchInfoPanel, state);
@@ -76,6 +80,18 @@ export function applyMemberPortalLayoutOrder(state) {
     if (canManageAnnouncements(state.profile) && announcementManagerCard) { announcementManagerCard.classList.remove("hidden"); safeAppendChild(bodyEl, announcementManagerCard); }
     else if (announcementManagerCard) { announcementManagerCard.classList.add("hidden"); }
     safeAppendChild(bodyEl, announcementsPanel);
+    return;
+  }
+
+  if (activeSubtab === "dept-roles") {
+    [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.add("hidden"));
+    if (deptRolesCard) { deptRolesCard.classList.remove("hidden"); safeAppendChild(bodyEl, deptRolesCard); }
+    return;
+  }
+
+  if (activeSubtab === "disciples") {
+    [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.add("hidden"));
+    if (disciplesCard) { disciplesCard.classList.remove("hidden"); safeAppendChild(bodyEl, disciplesCard); }
     return;
   }
 
