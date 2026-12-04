@@ -1,6 +1,6 @@
 /*
 Nama Script: js/ui-portal.js
-File Terkoneksi / Dipakai: js/db-portal.js, js/db-content.js, js/db-roster.js, js/db-master.js, js/db-dj-class.js, js/ui/portal-dept-roles-ui.js, js/portal/portal-helpers.js, js/portal/portal-church-profile.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js, js/portal/portal-member-events.js, js/portal/portal-my-subtabs.js, js/ui/portal-sticky-nav-date.js
+File Terkoneksi / Dipakai: js/db-portal.js, js/db-content.js, js/db-roster.js, js/db-master.js, js/db-dj-class.js, js/ui/portal-dept-roles-ui.js, js/ui/portal-disciples-ui.js, js/portal/portal-helpers.js, js/portal/portal-church-profile.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js, js/portal/portal-member-events.js, js/portal/portal-my-subtabs.js, js/ui/portal-sticky-nav-date.js
 Tujuan Script: Mengkoordinasikan state portal jemaat & My Portal, memuat data Firestore, mengikat event utama, serta mengaktifkan subtab My Portal dan sticky tab.
 */
 
@@ -10,6 +10,7 @@ import { getAssignmentsByDate } from "./db-roster.js";
 import { getDepartments, getRolesReference, getDisciples } from "./db-master.js";
 import { normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOfferingHidden, validateDjEnrollmentEligibility, getAllDjOfferings, getAllDjEnrollments, registerDiscipleToDjClass } from "./db-dj-class.js";
 import { initPortalDeptRolesUI } from "./ui/portal-dept-roles-ui.js";
+import { initPortalDisciplesUI } from "./ui/portal-disciples-ui.js";
 import { DEFAULT_CHURCH_PROFILE, canManageDjClasses, resolveManagedDepartments, resolveDiscipleForCurrentUser, fetchSelectableMinistryRoles, fetchChurchProfile, fetchAnnouncements, fetchHubSnapshotCounts } from "./portal/portal-helpers.js";
 import { bindChurchProfileForm } from "./portal/portal-church-profile.js";
 import { renderPublicDjClasses, renderPublicFeed } from "./portal/portal-public-ui.js";
@@ -104,7 +105,6 @@ export async function initMemberSelfService(profile) {
   portalState.profile = profile;
   registerMemberPortalWindowHandlers(portalState, refreshMemberSelfService);
   registerStaffPanelWindowHandlers(portalState, () => loadSelectedDjEnrollmentsIntoState(portalState), null);
-  // Teruskan callback perpindahan sub-tab agar klik Church Info & Announcement Board langsung memproses tampilan.
   bindMyPortalSubtabEvents(subtabKey => applyMyPortalSubtabView(portalState, subtabKey));
   bindMemberPortalEvents(portalState, refreshMemberSelfService);
   bindChurchProfileForm(document.getElementById("member-selfservice-body"), portalState);
@@ -158,8 +158,9 @@ async function refreshMemberSelfService() {
   renderMyInterestsChecklist(portalState, discipleDoc.ministry_interests || []);
   renderMyDuties(portalState); renderMyBlockouts(portalState); renderMyDjClassesSection(portalState);
   renderDepartmentRosterManagerInMyPortal(portalState); renderDjFacilitatorTeachingPanel(portalState);
+  // Render panel admin sebelum menerapkan urutan/visibilitas sub-tab agar elemen sudah tersedia di DOM.
+  try { await initPortalDeptRolesUI(portalState.profile); } catch (err) { console.error("[ui-portal] Dept & Roles UI error:", err); }
+  try { await initPortalDisciplesUI(portalState.profile); } catch (err) { console.error("[ui-portal] Disciples UI error:", err); }
   applyMemberPortalLayoutOrder(portalState);
   renderMyPortalSubtabs({ ...portalState, activeSubtab: portalState.activeMySubtab });
-  // Panggil setelah profil & bagian utama ter-render agar panel Department & Roles muncul sesuai hak akses.
-  try { await initPortalDeptRolesUI(portalState.profile); } catch (err) { console.error("[ui-portal] Dept & Roles UI error:", err); }
 }
