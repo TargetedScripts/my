@@ -1,19 +1,22 @@
 /*
 Nama Script: js/portal/portal-helpers.js
 File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js
-Tujuan Script: Menyediakan helper aman HTML, format tanggal dd/mm/yyyy, hak akses, dan pemetaan data portal.
+Tujuan Script: Menyediakan helper aman HTML, format tanggal dd/mm/yyyy untuk tampilan, pengecekan hak akses, dan pemetaan data portal.
 */
 
 import { db } from "../firebase-config.js";
 import { collection, doc, getDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { DJ_LEVEL_ORDER, normalizeDjKey } from "../db-dj-class.js";
-import { getDepartments, getRolesReference } from "../db-master.js";
-
-export { DJ_STAGE_OPTIONS, getDiscipleDjStage, getCumulativeDjProgress } from "./portal-dj-stage.js";
+import { getDepartments, getRolesReference, getDisciples } from "../db-master.js";
 
 export const DEFAULT_CHURCH_PROFILE = {
-  church_id: "ifgf_palmy", name: "IFGF Palmerston North", address: "Palmerston North, New Zealand",
-  service_day: "Sunday", service_time: "4:30 PM", timezone: "Pacific/Auckland", website_url: "https://ifgfpalmy.org"
+  church_id: "ifgf_palmy",
+  name: "IFGF Palmerston North",
+  address: "Palmerston North, New Zealand",
+  service_day: "Sunday",
+  service_time: "4:30 PM",
+  timezone: "Pacific/Auckland",
+  website_url: "https://ifgfpalmy.org"
 };
 
 export const LEGACY_SINGER_NAMES = ["Singer 1", "Singer 2", "Singer 3"];
@@ -131,7 +134,7 @@ export async function resolveDiscipleForCurrentUser(profile) {
     const found = (email && all.find(d => String(d.email || "").trim().toLowerCase() === email))
       || (displayName && all.find(d => String(d.full_name || "").trim().toLowerCase() === displayName));
     if (found) return found;
-  } catch (err) { console.warn("[portal-helpers] resolveDiscipleForCurrentUser lookup skipped:", err); }
+  } catch (err) { console.warn("resolveDiscipleForCurrentUser lookup skipped:", err); }
   if (isSystemAdminUser(profile) || canManageChurchPortal(profile)) {
     return { id: profile?.uid || "system_admin", member_id: "SUPER_ADMIN", full_name: profile?.displayName || profile?.name || "System Admin", email: profile?.email || "", system_role: "super_admin", dj_traffic_light: "green", ministry_interests: [], _isAdminFallback: true };
   }
@@ -147,14 +150,14 @@ export async function fetchSelectableMinistryRoles() {
       const deptInfo = deptMap.get(r.department_id);
       return { ...r, _label: label, _deptName: deptInfo?.name || r.dept_name || "General Ministry", _deptOrder: deptInfo?.sort_order ?? 999, _roleOrder: Number(r.sort_order) || idx + 1, _isUniversal: isUniversalSharedTask(r) };
     }).filter(r => Boolean(r._label) && !isLeadershipRoleName(r._label)).sort((a, b) => (a._isUniversal !== b._isUniversal ? (a._isUniversal ? 1 : -1) : (a._deptOrder - b._deptOrder) || (a._roleOrder - b._roleOrder) || a._label.localeCompare(b._label)));
-  } catch (err) { console.warn("[portal-helpers] fetchSelectableMinistryRoles error:", err); return []; }
+  } catch (err) { console.warn("fetchSelectableMinistryRoles error:", err); return []; }
 }
 
 export async function fetchChurchProfile() {
   try {
     const snap = await getDoc(doc(db, "church_profile", "ifgf_palmy"));
     if (snap.exists()) return { ...DEFAULT_CHURCH_PROFILE, ...snap.data() };
-  } catch (err) { console.warn("[portal-helpers] Using default church profile fallback:", err); }
+  } catch (err) { console.warn("Using default church profile fallback:", err); }
   return { ...DEFAULT_CHURCH_PROFILE };
 }
 
@@ -162,7 +165,7 @@ export async function fetchAnnouncements() {
   try {
     const snap = await getDocs(collection(db, "announcements"));
     return snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(a => a.is_active !== false).sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || String(b.announcement_date || b.created_at_iso || "").localeCompare(String(a.announcement_date || a.created_at_iso || "")));
-  } catch (err) { console.warn("[portal-helpers] fetchAnnouncements fallback:", err); return []; }
+  } catch (err) { console.warn("fetchAnnouncements fallback:", err); return []; }
 }
 
 export async function fetchHubSnapshotCounts() {
@@ -174,5 +177,5 @@ export async function fetchHubSnapshotCounts() {
       departmentsCount: deptSnap ? deptSnap.docs.filter(d => d.data().active !== false && d.data().is_active !== false).length : 0,
       rolesCount: roleSnap ? roleSnap.docs.filter(d => d.data().active !== false && d.data().is_active !== false).length : 0
     };
-  } catch (err) { console.warn("[portal-helpers] fetchHubSnapshotCounts fallback:", err); return { activeDisciples: 0, totalDisciples: 0, departmentsCount: 0, rolesCount: 0 }; }
+  } catch (err) { console.warn("fetchHubSnapshotCounts fallback:", err); return { activeDisciples: 0, totalDisciples: 0, departmentsCount: 0, rolesCount: 0 }; }
 }
