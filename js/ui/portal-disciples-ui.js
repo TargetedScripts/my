@@ -1,11 +1,12 @@
 /*
 Nama Script: js/ui/portal-disciples-ui.js
-File Terkoneksi / Dipakai: js/services/portal-disciples-service.js, js/ui/portal-disciples-form-ui.js, js/utils/portal-disciples-helpers.js
-Tujuan Script: Mengkoordinasikan hak akses, filter, tampilan direktori jemaat, serta tambah/edit jemaat di My Portal.
+File Terkoneksi / Dipakai: js/services/portal-disciples-service.js, js/ui/portal-disciples-form-ui.js, js/utils/portal-disciples-helpers.js, js/portal/portal-helpers.js
+Tujuan Script: Mengkoordinasikan hak akses, filter, tampilan direktori jemaat, serta tambah/edit jemaat (termasuk Ministry Interests) di My Portal.
 */
 
 import { fetchAllPortalDisciples, savePortalDisciple } from "../services/portal-disciples-service.js";
 import { renderDiscipleModalHtml, readDiscipleFormPayload } from "./portal-disciples-form-ui.js";
+import { fetchSelectableMinistryRoles } from "../portal/portal-helpers.js";
 import {
   DJ_STAGES, escapeHtml as esc, normalizeDiscipleStatus, resolveDiscipleDjStage,
   getDiscipleMinistryInterests, getDisciplePastoralNotes, getDiscipleMissingFields
@@ -14,7 +15,7 @@ import {
 const CONTAINER_ID = "my-portal-disciples-manager";
 const MODAL_HOST_ID = "my-portal-disciple-modal-host";
 const state = {
-  profile: null, disciples: [], searchQuery: "", statusFilter: "all",
+  profile: null, disciples: [], masterRoles: [], searchQuery: "", statusFilter: "all",
   djStageFilter: "all", missingOnly: false, editingId: "", modalOpen: false,
   statusMsg: "", eventsBound: false
 };
@@ -118,12 +119,17 @@ function renderPanel() {
     </div>
     <div class="space-y-2">${cardsHtml}</div>
   </div>`;
-  if (modalHost) modalHost.innerHTML = state.modalOpen ? renderDiscipleModalHtml(editingDoc) : "";
+  if (modalHost) modalHost.innerHTML = state.modalOpen ? renderDiscipleModalHtml(editingDoc, state.masterRoles) : "";
 }
 
 async function reloadAndRender(msg = "") {
   try {
-    state.disciples = await fetchAllPortalDisciples();
+    const [disciples, roles] = await Promise.all([
+      fetchAllPortalDisciples(),
+      state.masterRoles.length ? Promise.resolve(state.masterRoles) : fetchSelectableMinistryRoles()
+    ]);
+    state.disciples = disciples;
+    state.masterRoles = roles;
     state.statusMsg = msg;
     renderPanel();
   } catch (err) { console.error("[portal-disciples-ui] Failed to load disciples:", err); }
@@ -148,8 +154,7 @@ function bindEvents() {
   });
 
   document.addEventListener("click", (e) => {
-    const inScope = e.target.closest(`#${CONTAINER_ID}, #${MODAL_HOST_ID}`);
-    if (!inScope || !canManagePortalDisciples(state.profile)) return;
+    if (!canManagePortalDisciples(state.profile)) return;
     if (e.target.closest("#btn-open-add-disciple")) { state.editingId = ""; state.modalOpen = true; renderPanel(); return; }
     const editId = e.target.closest("[data-edit-disciple]")?.dataset.editDisciple;
     if (editId) { state.editingId = editId; state.modalOpen = true; renderPanel(); return; }
