@@ -1,7 +1,7 @@
 /*
 Nama Script: js/ui/portal-dept-head-picker.js
 File Terkoneksi / Dipakai: js/ui/portal-dept-form-ui.js, js/ui/portal-dept-roles-ui.js
-Tujuan Script: Menyediakan dropdown list nama jemaat yang dapat di-browse saat diklik untuk mencatat email department head sebelum disimpan.
+Tujuan Script: Merender dropdown list nama jemaat yang dapat di-browse dan daftar email department head terpilih sebelum disimpan.
 */
 
 function esc(str = "") {
@@ -43,9 +43,9 @@ export function renderDeptHeadPickerHtml(selectedEmails = [], disciples = []) {
           >&times;</button>
         </span>
       `).join("")
-    : `<span class="text-[11px] text-slate-400">No head email selected yet.</span>`;
+    : `<span class="text-[11px] text-slate-400">No head email recorded yet.</span>`;
 
-  // Sediakan daftar lengkap jemaat di dropdown agar user cukup klik dan browse tanpa mengetik.
+  // Tampilkan seluruh jemaat yang memiliki email agar user bisa langsung klik dan browse.
   const optionsHtml = disciples.map((d) => {
     const email = String(d.email || "").trim().toLowerCase();
     if (!email) return "";
@@ -53,7 +53,7 @@ export function renderDeptHeadPickerHtml(selectedEmails = [], disciples = []) {
     const alreadyPicked = selectedEmails.includes(email);
     return `
       <option value="${esc(email)}" ${alreadyPicked ? "disabled" : ""}>
-        ${esc(labelName)} (${esc(email)})${alreadyPicked ? " - Selected" : ""}
+        ${esc(labelName)} (${esc(email)})${alreadyPicked ? " - Added" : ""}
       </option>
     `;
   }).join("");
@@ -61,18 +61,21 @@ export function renderDeptHeadPickerHtml(selectedEmails = [], disciples = []) {
   return `
     <div class="space-y-2">
       <label for="dept-head-dropdown-select" class="block text-[11px] font-semibold text-slate-600">
-        Department Head (Click Dropdown &amp; Browse Disciples)
+        Department Head (Click &amp; Browse Disciples)
       </label>
       <select
         id="dept-head-dropdown-select"
         class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-800"
       >
-        <option value="">-- Select a disciple from list --</option>
+        <option value="">-- Browse &amp; select a disciple --</option>
         ${optionsHtml}
       </select>
       <div id="dept-head-selected-chips" class="min-h-[30px] p-2 bg-white border border-slate-200 rounded-lg flex flex-wrap items-center gap-1.5">
         ${chipsHtml}
       </div>
+      <p class="text-[10px] text-slate-400">
+        Only disciples with a recorded login email appear in the dropdown. Click Save / Update to store.
+      </p>
     </div>
   `;
 }
