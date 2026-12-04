@@ -1,7 +1,7 @@
 /*
 Nama Script: js/services/portal-master-service.js
 File Terkoneksi / Dipakai: js/firebase-config.js, js/ui/portal-dept-roles-ui.js
-Tujuan Script: Menyediakan layanan baca-tulis Firestore untuk departments, roles_reference, dan disciples pada panel My Portal.
+Tujuan Script: Menyediakan layanan baca-tulis Firestore untuk koleksi departments, roles_reference, dan disciples pada panel My Portal.
 */
 
 import { db } from "../firebase-config.js";
@@ -62,7 +62,6 @@ export async function fetchPortalRoles() {
 export async function fetchPortalDisciples() {
   try {
     const snap = await getDocs(collection(db, DISCIPLES_COL));
-    // Normalkan field email agar jemaat dengan variasi nama field email tetap tampil di dropdown.
     return snap.docs
       .map((d) => {
         const data = d.data();
