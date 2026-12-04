@@ -1,7 +1,7 @@
 /*
 Nama Script: js/ui/portal-disciples-ui.js
 File Terkoneksi / Dipakai: js/services/portal-disciples-service.js, js/ui/portal-disciples-form-ui.js
-Tujuan Script: Mengkoordinasikan hak akses, pencarian, filter status Active/Inactive & DJ Class Status, audit kelengkapan data, serta tambah/edit jemaat di My Portal.
+Tujuan Script: Mengkoordinasikan hak akses, pencarian, filter status Active/Inactive & DJ Class Status, tampilan Ministry Interests & Pastoral Notes, audit kelengkapan data, serta tambah/edit jemaat di My Portal.
 */
 
 import { fetchAllPortalDisciples, savePortalDisciple } from "../services/portal-disciples-service.js";
@@ -10,28 +10,15 @@ import { renderDiscipleModalHtml, readDiscipleFormPayload } from "./portal-disci
 const CONTAINER_ID = "my-portal-disciples-manager";
 const MODAL_HOST_ID = "my-portal-disciple-modal-host";
 const DJ_STAGES = [
-  "Not Started",
-  "Come - In Progress",
-  "Come - Completed",
-  "Grow - In Progress",
-  "Grow - Completed",
-  "Serve - In Progress",
-  "Serve - Completed",
-  "Lead - In Progress",
-  "Lead - Completed"
+  "Not Started", "Come - In Progress", "Come - Completed",
+  "Grow - In Progress", "Grow - Completed", "Serve - In Progress",
+  "Serve - Completed", "Lead - In Progress", "Lead - Completed"
 ];
 
 const state = {
-  profile: null,
-  disciples: [],
-  searchQuery: "",
-  statusFilter: "all",
-  djStageFilter: "all",
-  missingOnly: false,
-  editingId: "",
-  modalOpen: false,
-  statusMsg: "",
-  eventsBound: false
+  profile: null, disciples: [], searchQuery: "", statusFilter: "all",
+  djStageFilter: "all", missingOnly: false, editingId: "", modalOpen: false,
+  statusMsg: "", eventsBound: false
 };
 
 function esc(str = "") {
@@ -80,6 +67,15 @@ function resolveDjStage(d) {
   return "Not Started";
 }
 
+function getMinistryInterests(d) {
+  const raw = Array.isArray(d?.ministry_interests) ? d.ministry_interests : d?.ministryInterests;
+  return Array.isArray(raw) ? raw.map((x) => String(x || "").trim()).filter(Boolean) : [];
+}
+
+function getPastoralNotes(d) {
+  return String(d?.pastoral_notes ?? d?.how_can_we_help ?? d?.notes ?? "").trim();
+}
+
 function getMissingFields(d) {
   const missing = [];
   if (!String(d.email || "").trim()) missing.push("Email");
@@ -95,10 +91,10 @@ function getFilteredDisciples() {
     if (state.statusFilter !== "all" && statusNorm !== state.statusFilter) return false;
     const djStage = resolveDjStage(d);
     if (state.djStageFilter !== "all" && djStage !== state.djStageFilter) return false;
-    const missing = getMissingFields(d);
-    if (state.missingOnly && missing.length === 0) return false;
+    if (state.missingOnly && getMissingFields(d).length === 0) return false;
     if (!q) return true;
-    return [d.full_name, d.nick_name, d.email, d.phone, d.address, d.status, djStage]
+    const extra = [...getMinistryInterests(d), getPastoralNotes(d)];
+    return [d.full_name, d.nick_name, d.email, d.phone, d.address, d.status, djStage, ...extra]
       .some((val) => String(val || "").toLowerCase().includes(q));
   });
 }
@@ -111,9 +107,15 @@ function renderDiscipleCardsHtml(list) {
     const missing = getMissingFields(d);
     const statusLabel = normalizeStatus(d.status);
     const djStage = resolveDjStage(d);
+    const interests = getMinistryInterests(d);
+    const notes = getPastoralNotes(d);
+    const interestsHtml = interests.length
+      ? interests.map((item) => `<span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-medium">${esc(item)}</span>`).join("")
+      : `<span class="text-slate-400 italic text-[11px]">None selected</span>`;
+
     return `
       <div class="p-3.5 rounded-xl border ${missing.length ? "border-amber-300 bg-amber-50/30" : "border-slate-200 bg-slate-50/50"} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="space-y-1 min-w-0">
+        <div class="space-y-1.5 min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-bold text-sm text-slate-900">${esc(d.full_name || d.nick_name || "Unnamed")}</span>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${statusLabel === "Active" ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}">${esc(statusLabel)}</span>
@@ -122,6 +124,8 @@ function renderDiscipleCardsHtml(list) {
           </div>
           <p class="text-slate-600 break-all">Email: <strong>${esc(d.email || "No email")}</strong> • Phone: <strong>${esc(d.phone || "—")}</strong></p>
           <p class="text-slate-600 break-words">Addr: <strong>${esc(d.address || "—")}</strong></p>
+          <div class="flex flex-wrap items-center gap-1 pt-0.5"><span class="text-slate-500 font-semibold mr-1">Ministry Interests:</span>${interestsHtml}</div>
+          <p class="text-slate-600 break-words"><span class="text-slate-500 font-semibold">Pastoral Notes:</span> ${notes ? `<strong>${esc(notes)}</strong>` : `<span class="text-slate-400 italic">—</span>`}</p>
         </div>
         <button type="button" data-edit-disciple="${esc(d.id)}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-semibold self-start sm:self-center shrink-0">Edit</button>
       </div>
@@ -157,7 +161,7 @@ function renderPanel() {
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <input id="portal-disciple-search" type="text" value="${esc(state.searchQuery)}" placeholder="Search name, email, phone, address..." class="flex-1 min-w-[200px] px-3 py-1.5 border border-slate-300 rounded-lg" />
+        <input id="portal-disciple-search" type="text" value="${esc(state.searchQuery)}" placeholder="Search name, email, phone, address, interest, notes..." class="flex-1 min-w-[200px] px-3 py-1.5 border border-slate-300 rounded-lg" />
         <select id="portal-disciple-status-filter" aria-label="Filter by status" class="px-3 py-1.5 border border-slate-300 rounded-lg bg-white font-semibold text-slate-700">
           <option value="all" ${state.statusFilter === "all" ? "selected" : ""}>All Status (${state.disciples.length})</option>
           <option value="active" ${state.statusFilter === "active" ? "selected" : ""}>Active (${activeCount})</option>
