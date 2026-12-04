@@ -24,7 +24,7 @@ function isAdminPortalProfile(profile) {
 export function getAvailableMyPortalSubtabs(profile) {
   const baseTabs = [
     { key: "profile", label: "My Profile & Duties" },
-    { key: "church_info", label: "Church Info" },
+    { key: "church-info", label: "Church Info" },
     { key: "announcements", label: "Announcement Board" }
   ];
   // Tampilkan sub-tab Disciples hanya untuk admin/coordinator agar hak akses tetap terjaga.
