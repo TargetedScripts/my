@@ -86,7 +86,7 @@ function renderPanel() {
   const inactiveCount = state.disciples.length - activeCount;
   const missingEmailCount = state.disciples.filter((d) => !String(d.email || "").trim()).length;
   const missingAddrCount = state.disciples.filter((d) => !String(d.address || "").trim()).length;
-  const editingDoc = state.disciples.find((d) => d.id === state.editingId) || null;
+  const editingDoc = state.disciples.find((d) => String(d.id) === String(state.editingId)) || null;
   const cardsHtml = filtered.length ? filtered.map(renderCardHtml).join("") : `<div class="p-4 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">No disciple records match the current filter.</div>`;
 
   container.innerHTML = `<div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4 text-xs">
@@ -129,40 +129,36 @@ async function reloadAndRender(msg = "") {
   } catch (err) { console.error("[portal-disciples-ui] Failed to load disciples:", err); }
 }
 
+// Pasang delegasi event di document agar tetap aktif meski container/modal di-render ulang.
 function bindEvents() {
   if (state.eventsBound) return;
-  const container = getDomHost(CONTAINER_ID);
-  const modalHost = getDomHost(MODAL_HOST_ID);
-  if (!container || !modalHost) return;
   state.eventsBound = true;
 
-  container.addEventListener("input", (e) => {
+  document.addEventListener("input", (e) => {
     if (e.target.id !== "portal-disciple-search") return;
     state.searchQuery = e.target.value; renderPanel();
     const el = document.getElementById("portal-disciple-search");
     if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   });
 
-  container.addEventListener("change", (e) => {
+  document.addEventListener("change", (e) => {
     if (e.target.id === "portal-disciple-status-filter") { state.statusFilter = e.target.value || "all"; renderPanel(); }
     if (e.target.id === "portal-disciple-dj-filter") { state.djStageFilter = e.target.value || "all"; renderPanel(); }
     if (e.target.id === "portal-disciple-missing-only") { state.missingOnly = Boolean(e.target.checked); renderPanel(); }
   });
 
-  container.addEventListener("click", (e) => {
-    if (!canManagePortalDisciples(state.profile)) return;
-    if (e.target.id === "btn-open-add-disciple") { state.editingId = ""; state.modalOpen = true; renderPanel(); }
+  document.addEventListener("click", (e) => {
+    const inScope = e.target.closest(`#${CONTAINER_ID}, #${MODAL_HOST_ID}`);
+    if (!inScope || !canManagePortalDisciples(state.profile)) return;
+    if (e.target.closest("#btn-open-add-disciple")) { state.editingId = ""; state.modalOpen = true; renderPanel(); return; }
     const editId = e.target.closest("[data-edit-disciple]")?.dataset.editDisciple;
-    if (editId) { state.editingId = editId; state.modalOpen = true; renderPanel(); }
-  });
-
-  modalHost.addEventListener("click", (e) => {
+    if (editId) { state.editingId = editId; state.modalOpen = true; renderPanel(); return; }
     if (["btn-close-disciple-modal", "btn-cancel-disciple-modal", "portal-disciple-modal"].includes(e.target.id)) {
       state.modalOpen = false; state.editingId = ""; renderPanel();
     }
   });
 
-  modalHost.addEventListener("submit", async (e) => {
+  document.addEventListener("submit", async (e) => {
     if (e.target.id !== "form-portal-disciple" || !canManagePortalDisciples(state.profile)) return;
     e.preventDefault();
     const payload = readDiscipleFormPayload();
@@ -177,6 +173,7 @@ function bindEvents() {
 
 export async function initPortalDisciplesUI(profile) {
   state.profile = profile;
+  bindEvents();
   const container = getDomHost(CONTAINER_ID);
   if (!canManagePortalDisciples(profile)) {
     if (container) container.innerHTML = "";
@@ -184,6 +181,5 @@ export async function initPortalDisciplesUI(profile) {
     if (modalHost) modalHost.innerHTML = "";
     return;
   }
-  bindEvents();
   await reloadAndRender("");
 }
