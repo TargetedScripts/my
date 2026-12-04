@@ -1,9 +1,12 @@
 /*
 Nama Script: js/tools/sync-merged-disciples.js
-Tujuan Script: Menggabungkan data CSV & RAW_DISCIPLES_LIST lalu meng-upsert ke koleksi Firestore `disciples` (melengkapi field kosong jika sudah ada, menambah jika belum ada).
+File Terkoneksi / Dipakai: js/firebase-config.js, js/disciples-seed-data.js
+Tujuan Script: Melengkapi field kosong pada dokumen Firestore `disciples` yang sudah ada dan menambahkan jemaat baru dari RAW_DISCIPLES_LIST.
 */
-import { collection, getDocs, doc, setDoc, updateDoc, serverTimestamp } from "firebase/firestore";
+
+import { collection, getDocs, doc, setDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db } from "../firebase-config.js";
+import { RAW_DISCIPLES_LIST } from "../disciples-seed-data.js";
 
 const normKey = (name = "") =>
   String(name).toLowerCase().replace(/\([^)]*\)/g, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
@@ -12,27 +15,27 @@ const mergeUnique = (a = [], b = []) => Array.from(new Set([...(a || []), ...(b 
 
 function buildPatch(existing, incoming) {
   const patch = {};
-  const scalarFields = [
+  const fields = [
     "member_id", "nick_name", "gender", "place_of_birth", "date_of_birth",
     "nz_status", "institution", "email", "phone", "address",
     "marital_status", "spouse_name", "children_names", "status"
   ];
-  for (const f of scalarFields) {
+  for (const f of fields) {
     if (!existing[f] && incoming[f]) patch[f] = incoming[f];
   }
-  const mergedGroups = mergeUnique(existing.icare_groups, incoming.icare_groups);
-  if (mergedGroups.length > (existing.icare_groups || []).length) patch.icare_groups = mergedGroups;
-  if (!existing.in_icare && (incoming.in_icare || mergedGroups.length > 0)) patch.in_icare = true;
+  const groups = mergeUnique(existing.icare_groups, incoming.icare_groups);
+  if (groups.length > (existing.icare_groups || []).length) patch.icare_groups = groups;
+  if (!existing.in_icare && (incoming.in_icare || groups.length > 0)) patch.in_icare = true;
 
-  const mergedInterests = mergeUnique(existing.ministry_interests, incoming.ministry_interests);
-  if (mergedInterests.length > (existing.ministry_interests || []).length) patch.ministry_interests = mergedInterests;
+  const interests = mergeUnique(existing.ministry_interests, incoming.ministry_interests);
+  if (interests.length > (existing.ministry_interests || []).length) patch.ministry_interests = interests;
 
   if (!existing.dj_progress && incoming.dj_progress) patch.dj_progress = incoming.dj_progress;
   if (Object.keys(patch).length > 0) patch.updated_at = serverTimestamp();
   return patch;
 }
 
-export async function syncDisciplesToFirebase(records) {
+export async function syncMergedDisciplesToFirebase(records = RAW_DISCIPLES_LIST) {
   const colRef = collection(db, "disciples");
   const snap = await getDocs(colRef);
   const byEmail = new Map();
@@ -61,8 +64,7 @@ export async function syncDisciplesToFirebase(records) {
         unchanged++;
       }
     } else {
-      const newRef = doc(colRef);
-      await setDoc(newRef, { ...item, created_at: serverTimestamp(), updated_at: serverTimestamp() });
+      await setDoc(doc(colRef), { ...item, created_at: serverTimestamp(), updated_at: serverTimestamp() });
       added++;
     }
   }
