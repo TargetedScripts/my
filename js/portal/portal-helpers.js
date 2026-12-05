@@ -5,9 +5,9 @@ Tujuan Script: Menyediakan helper aman HTML, format tanggal dd/mm/yyyy untuk tam
 */
 
 import { db } from "../firebase-config.js";
-import { collection, doc, getDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, doc, getDoc, getDocs, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { DJ_LEVEL_ORDER, normalizeDjKey } from "../db-dj-class.js";
-import { getDepartments, getRolesReference, getDisciples } from "../db-master.js";
+import { getDepartments, getRolesReference } from "../db-master.js";
 
 export const DEFAULT_CHURCH_PROFILE = {
   church_id: "ifgf_palmy",
@@ -170,10 +170,21 @@ export async function fetchAnnouncements() {
 
 export async function fetchHubSnapshotCounts() {
   try {
-    const [discSnap, deptSnap, roleSnap] = await Promise.all([getDocs(collection(db, "disciples")).catch(() => null), getDocs(collection(db, "departments")).catch(() => null), getDocs(collection(db, "roles_reference")).catch(() => null)]);
+    const [deptSnap, roleSnap, statSnap, discSnap] = await Promise.all([
+      getDocs(collection(db, "departments")).catch(() => null),
+      getDocs(collection(db, "roles_reference")).catch(() => null),
+      getDoc(doc(db, "public_stats", "hub_snapshot")).catch(() => null),
+      getDocs(collection(db, "disciples")).catch(() => null)
+    ]);
+    const liveActive = discSnap ? discSnap.docs.filter(d => (d.data().status || "Active") === "Active").length : null;
+    const statData = statSnap && statSnap.exists() ? statSnap.data() : {};
+    const snapshotActive = Number(statData.activeDisciples ?? statData.active_disciples ?? 0) || 0;
+    if (liveActive !== null && liveActive !== snapshotActive) {
+      setDoc(doc(db, "public_stats", "hub_snapshot"), { activeDisciples: liveActive }, { merge: true }).catch(() => null);
+    }
     return {
-      activeDisciples: discSnap ? discSnap.docs.filter(d => (d.data().status || "Active") === "Active").length : 0,
-      totalDisciples: discSnap ? discSnap.size : 0,
+      activeDisciples: liveActive !== null ? liveActive : snapshotActive,
+      totalDisciples: discSnap ? discSnap.size : Number(statData.totalDisciples || snapshotActive) || 0,
       departmentsCount: deptSnap ? deptSnap.docs.filter(d => d.data().active !== false && d.data().is_active !== false).length : 0,
       rolesCount: roleSnap ? roleSnap.docs.filter(d => d.data().active !== false && d.data().is_active !== false).length : 0
     };
