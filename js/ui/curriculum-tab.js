@@ -1,6 +1,6 @@
 /**
  * Nama Script: js/ui/curriculum-tab.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/main.js; memakai ../data/curriculum-defaults.js, ../services/curriculum-service.js, ./curriculum-monthly-view.js, ./curriculum-dj-view.js, dan ../utils/format-helpers.js
+ * File Terkoneksi / Dipakai: Diimpor oleh js/main.js; memakai ../data/curriculum-defaults.js, ../services/curriculum-service.js, ./curriculum-monthly-view.js, ./curriculum-monthly-form.js, ./curriculum-lists-view.js, dan ./curriculum-dj-view.js
  * Tujuan Script: Koordinator UI untuk sub-tab Monthly Themes, Weekly Themes, Daily Reflection, dan DJ Class di bawah batas 200 baris aktif.
  */
 
@@ -12,8 +12,11 @@ import {
   seed2027CurriculumBatch, seedDefaultDJClassesBatch
 } from "../services/curriculum-service.js";
 import { renderMonthlyThemesView } from "./curriculum-monthly-view.js";
+import {
+  bindMonthlyThemeForm, ensureMonthlyFormUI, fillMonthlyThemeForm, populateYearFilterUpTo2050
+} from "./curriculum-monthly-form.js";
+import { renderReflectionsListView, renderWeeklyThemesList } from "./curriculum-lists-view.js";
 import { bindDjClassEvents, renderDJClasses, resetDjChapterForm } from "./curriculum-dj-view.js";
-import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
 
 const currState = {
   monthlyItems: [], weeklyItems: [], dailyReflections: [], djClasses: [],
@@ -64,7 +67,13 @@ function getWeeklyPool() {
 function renderMonthlyThemes() {
   const listEl = document.getElementById("curr-monthly-list");
   if (!listEl) return;
-  const yr = document.getElementById("curr-year-filter")?.value || currState.yearFilter || "ALL";
+  const yearSelect = document.getElementById("curr-year-filter");
+  // Populate 2026–2050 once so future years can be filtered directly in the UI.
+  if (yearSelect && yearSelect.dataset.yearsReady !== "1") {
+    populateYearFilterUpTo2050(yearSelect, currState.yearFilter);
+    yearSelect.dataset.yearsReady = "1";
+  }
+  const yr = yearSelect?.value || currState.yearFilter || "ALL";
   currState.yearFilter = yr;
   const items = getMonthlyPool()
     .filter((i) => yr === "ALL" || String(i.month_key || i.id || "").startsWith(`${yr}-`))
@@ -78,22 +87,7 @@ function renderWeeklyThemes() {
   const mf = document.getElementById("curr-weekly-month-filter")?.value || currState.weeklyMonthFilter || "ALL";
   currState.weeklyMonthFilter = mf;
   const items = getWeeklyPool().filter((w) => mf === "ALL" || String(w.month_key || "") === mf);
-  listEl.innerHTML = items.length
-    ? items.map((w) => {
-        const key = w.service_date || "";
-        return `<div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-1.5 text-xs">
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${escapeHtml(formatDateAuckland(key))}</span>
-            <div class="flex gap-2">
-              <button type="button" data-curr-action="edit-weekly" data-curr-key="${escapeHtml(key)}" class="text-blue-600 hover:underline font-semibold">Edit</button>
-              <button type="button" data-curr-action="delete-weekly" data-curr-key="${escapeHtml(key)}" class="text-red-600 hover:underline font-semibold">Delete</button>
-            </div>
-          </div>
-          <h4 class="font-bold text-sm text-slate-900">${escapeHtml(w.title || "")}</h4>
-          <p class="text-slate-600">${escapeHtml(w.winning_point || w.connection_to_monthly || "")}</p>
-        </div>`;
-      }).join("")
-    : `<div class="p-6 bg-white rounded-xl border border-dashed text-center text-xs text-slate-500">No weekly guidelines found.</div>`;
+  renderWeeklyThemesList(listEl, items);
 }
 
 function renderDailyReflectionsList() {
@@ -107,24 +101,7 @@ function renderDailyReflectionsList() {
     .sort((a, b) => String(a.dateKey || "").localeCompare(String(b.dateKey || "")))
     .filter((item) => (mf === "ALL" || String(item.dateKey || "").startsWith(mf)) &&
       (!q || [item.dateKey, item.title, item.scripture, item.reflection].some((v) => String(v || "").toLowerCase().includes(q))));
-  listEl.innerHTML = items.length
-    ? items.map((item) => {
-        const key = item.id || item.dateKey || "";
-        return `<div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-1.5 text-xs">
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${escapeHtml(formatDateAuckland(item.dateKey || item.id))}</span>
-              <h5 class="font-bold text-sm text-slate-900 mt-1">${escapeHtml(item.title || "")}</h5>
-            </div>
-            <div class="flex gap-2">
-              <button type="button" data-curr-action="edit-reflection" data-curr-key="${escapeHtml(key)}" class="text-blue-600 hover:underline font-semibold">Edit</button>
-              <button type="button" data-curr-action="delete-reflection" data-curr-key="${escapeHtml(key)}" class="text-red-600 hover:underline font-semibold">Delete</button>
-            </div>
-          </div>
-          <p class="text-slate-700 whitespace-pre-line">${escapeHtml(item.reflection || "")}</p>
-        </div>`;
-      }).join("")
-    : `<div class="p-6 bg-slate-50 rounded-xl border border-dashed text-center text-xs text-slate-500 col-span-full">No reflections found.</div>`;
+  renderReflectionsListView(listEl, items);
 }
 
 export async function refreshCurriculumData() {
@@ -162,9 +139,35 @@ function bindSeedActions() {
   });
 }
 
-function bindDeleteActions() {
+function bindMonthlyCardActions() {
+  document.getElementById("curr-monthly-list")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-curr-action]");
+    if (!btn) return;
+    const key = btn.dataset.currKey || "";
+    if (!key) return;
+    if (btn.dataset.currAction === "edit-monthly") {
+      const item = getMonthlyPool().find((x) => (x.month_key || x.id) === key);
+      if (item) {
+        fillMonthlyThemeForm(item, key);
+        setStatus("curr-status", `Editing ${key}.`);
+      }
+      return;
+    }
+    if (btn.dataset.currAction === "delete-monthly") {
+      if (!window.confirm(`Delete monthly theme ${key}?`)) return;
+      try {
+        await deleteMonthlyThemeDoc(key);
+        await refreshCurriculumData();
+        setStatus("curr-status", `Deleted ${key}.`);
+      } catch (err) {
+        setStatus("curr-status", `Delete failed: ${err?.message || err}`, true);
+      }
+    }
+  });
+}
+
+function bindListDeleteActions() {
   const deletes = [
-    ["curr-monthly-list", "delete-monthly", "curr-status", "Delete monthly theme", (k) => deleteMonthlyThemeDoc(k)],
     ["curr-weekly-list", "delete-weekly", "curr-weekly-status", "Delete weekly guideline", (k) => deleteWeeklyGuidelineDoc(k)],
     ["curr-ref-list", "delete-reflection", "curr-ref-status", "Delete reflection", (k) => deleteDailyReflection(k)]
   ];
@@ -186,6 +189,7 @@ function bindDeleteActions() {
 }
 
 export async function initCurriculumTab() {
+  ensureMonthlyFormUI();
   switchSubtab(currState.activeSubtab);
   if (currState.bound) {
     await refreshCurriculumData();
@@ -197,7 +201,9 @@ export async function initCurriculumTab() {
     if (btn?.dataset.currSubtab) switchSubtab(btn.dataset.currSubtab);
   });
   bindSeedActions();
-  bindDeleteActions();
+  bindMonthlyThemeForm(refreshCurriculumData, (msg, err) => setStatus("curr-status", msg, err));
+  bindMonthlyCardActions();
+  bindListDeleteActions();
   document.getElementById("curr-year-filter")?.addEventListener("change", renderMonthlyThemes);
   document.getElementById("curr-weekly-month-filter")?.addEventListener("change", renderWeeklyThemes);
   document.getElementById("curr-ref-month-filter")?.addEventListener("change", renderDailyReflectionsList);
