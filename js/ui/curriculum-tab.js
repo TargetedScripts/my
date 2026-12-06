@@ -1,41 +1,25 @@
 /**
  * Nama Script: js/ui/curriculum-tab.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/main.js; memakai ../data/curriculum-defaults.js, ../services/curriculum-service.js, ./curriculum-dj-view.js, dan ../utils/format-helpers.js
+ * File Terkoneksi / Dipakai: Diimpor oleh js/main.js; memakai ../data/curriculum-defaults.js, ../services/curriculum-service.js, ./curriculum-monthly-view.js, ./curriculum-dj-view.js, dan ../utils/format-helpers.js
  * Tujuan Script: Koordinator UI untuk sub-tab Monthly Themes, Weekly Themes, Daily Reflection, dan DJ Class di bawah batas 200 baris aktif.
  */
 
 import { MONTHLY_THEMES_2026, MONTHS_2027, WEEKLY_THEMES_GUIDELINES } from "../data/curriculum-defaults.js";
 import {
-  fetchAllCurriculumData,
-  saveMonthlyThemeDoc,
-  deleteMonthlyThemeDoc,
-  saveWeeklyGuidelineDoc,
-  deleteWeeklyGuidelineDoc,
-  saveDailyReflection,
-  saveBulkDailyReflections,
-  deleteDailyReflection,
-  seedNov20toDec31Reflections,
-  seed2026MonthlyThemesBatch,
-  seedNovDec2026WeeklyBatch,
-  seed2027CurriculumBatch,
-  seedDefaultDJClassesBatch
+  fetchAllCurriculumData, saveMonthlyThemeDoc, deleteMonthlyThemeDoc, saveWeeklyGuidelineDoc,
+  deleteWeeklyGuidelineDoc, saveDailyReflection, saveBulkDailyReflections, deleteDailyReflection,
+  seedNov20toDec31Reflections, seed2026MonthlyThemesBatch, seedNovDec2026WeeklyBatch,
+  seed2027CurriculumBatch, seedDefaultDJClassesBatch
 } from "../services/curriculum-service.js";
+import { renderMonthlyThemesView } from "./curriculum-monthly-view.js";
 import { bindDjClassEvents, renderDJClasses, resetDjChapterForm } from "./curriculum-dj-view.js";
 import { escapeHtml, formatDateAuckland } from "../utils/format-helpers.js";
 
 const currState = {
-  monthlyItems: [],
-  weeklyItems: [],
-  dailyReflections: [],
-  djClasses: [],
-  activeSubtab: "monthly",
-  activeDjClass: "come",
-  editingChapterIdx: null,
-  yearFilter: "ALL",
-  weeklyMonthFilter: "ALL",
-  reflectionMonthFilter: "2026-12",
-  reflectionSearch: "",
-  bound: false
+  monthlyItems: [], weeklyItems: [], dailyReflections: [], djClasses: [],
+  activeSubtab: "monthly", activeDjClass: "come", editingChapterIdx: null,
+  yearFilter: "ALL", weeklyMonthFilter: "ALL", reflectionMonthFilter: "2026-12",
+  reflectionSearch: "", bound: false
 };
 
 function setStatus(id, msg, isError = false) {
@@ -85,23 +69,7 @@ function renderMonthlyThemes() {
   const items = getMonthlyPool()
     .filter((i) => yr === "ALL" || String(i.month_key || i.id || "").startsWith(`${yr}-`))
     .sort((a, b) => String(a.month_key || "").localeCompare(String(b.month_key || "")));
-
-  listEl.innerHTML = items.length
-    ? items.map((item) => {
-        const key = item.month_key || item.id || "";
-        return `<div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-1.5 text-xs">
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${escapeHtml(key)}</span>
-            <div class="flex gap-2">
-              <button type="button" data-curr-action="edit-monthly" data-curr-key="${escapeHtml(key)}" class="text-blue-600 hover:underline font-semibold">Edit</button>
-              <button type="button" data-curr-action="delete-monthly" data-curr-key="${escapeHtml(key)}" class="text-red-600 hover:underline font-semibold">Delete</button>
-            </div>
-          </div>
-          <h4 class="font-bold text-sm text-slate-900">${escapeHtml(item.title || "")}</h4>
-          <p class="text-slate-600">${escapeHtml(item.synopsis || item.subtitle || "")}</p>
-        </div>`;
-      }).join("")
-    : `<div class="p-6 bg-white rounded-xl border border-dashed text-center text-xs text-slate-500 col-span-full">No monthly themes found.</div>`;
+  renderMonthlyThemesView(listEl, items);
 }
 
 function renderWeeklyThemes() {
@@ -110,7 +78,6 @@ function renderWeeklyThemes() {
   const mf = document.getElementById("curr-weekly-month-filter")?.value || currState.weeklyMonthFilter || "ALL";
   currState.weeklyMonthFilter = mf;
   const items = getWeeklyPool().filter((w) => mf === "ALL" || String(w.month_key || "") === mf);
-
   listEl.innerHTML = items.length
     ? items.map((w) => {
         const key = w.service_date || "";
@@ -136,12 +103,10 @@ function renderDailyReflectionsList() {
   const q = (document.getElementById("curr-ref-search")?.value || currState.reflectionSearch || "").trim().toLowerCase();
   currState.reflectionMonthFilter = mf;
   currState.reflectionSearch = q;
-
   const items = [...currState.dailyReflections]
     .sort((a, b) => String(a.dateKey || "").localeCompare(String(b.dateKey || "")))
     .filter((item) => (mf === "ALL" || String(item.dateKey || "").startsWith(mf)) &&
       (!q || [item.dateKey, item.title, item.scripture, item.reflection].some((v) => String(v || "").toLowerCase().includes(q))));
-
   listEl.innerHTML = items.length
     ? items.map((item) => {
         const key = item.id || item.dateKey || "";
@@ -175,6 +140,51 @@ export async function refreshCurriculumData() {
   }
 }
 
+function bindSeedActions() {
+  const seeds = [
+    ["curr-seed-2026-btn", "curr-status", "Seeding 2026 monthly themes...", () => seed2026MonthlyThemesBatch(), (c) => `Seeded ${c} monthly themes for 2026.`],
+    ["curr-seed-nov-dec-btn", "curr-weekly-status", "Seeding Nov & Dec 2026 guidelines...", () => seedNovDec2026WeeklyBatch(), (c) => `Seeded ${c} weekly guidelines.`],
+    ["curr-seed-2027-btn", "curr-status", "Seeding 2027 curriculum...", () => seed2027CurriculumBatch(), (r) => `Seeded ${r.months} months and ${r.weeks} Sundays for 2027.`],
+    ["curr-dj-seed-btn", "curr-dj-status", "Seeding default DJ classes...", () => seedDefaultDJClassesBatch(), (c) => `Seeded ${c} DJ classes.`],
+    ["curr-ref-seed-novdec-btn", "curr-ref-status", "Seeding reflections...", () => seedNov20toDec31Reflections(), (c) => `Seeded ${c} reflections.`]
+  ];
+  seeds.forEach(([btnId, statusId, startMsg, fn, doneMsg]) => {
+    document.getElementById(btnId)?.addEventListener("click", async () => {
+      try {
+        setStatus(statusId, startMsg);
+        const res = await fn();
+        await refreshCurriculumData();
+        setStatus(statusId, doneMsg(res));
+      } catch (err) {
+        setStatus(statusId, `Action failed: ${err?.message || err}`, true);
+      }
+    });
+  });
+}
+
+function bindDeleteActions() {
+  const deletes = [
+    ["curr-monthly-list", "delete-monthly", "curr-status", "Delete monthly theme", (k) => deleteMonthlyThemeDoc(k)],
+    ["curr-weekly-list", "delete-weekly", "curr-weekly-status", "Delete weekly guideline", (k) => deleteWeeklyGuidelineDoc(k)],
+    ["curr-ref-list", "delete-reflection", "curr-ref-status", "Delete reflection", (k) => deleteDailyReflection(k)]
+  ];
+  deletes.forEach(([listId, action, statusId, label, fn]) => {
+    document.getElementById(listId)?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-curr-action]");
+      if (!btn || btn.dataset.currAction !== action) return;
+      const key = btn.dataset.currKey || "";
+      if (!key || !window.confirm(`${label} ${key}?`)) return;
+      try {
+        await fn(key);
+        await refreshCurriculumData();
+        setStatus(statusId, `Deleted ${key}.`);
+      } catch (err) {
+        setStatus(statusId, `Delete failed: ${err?.message || err}`, true);
+      }
+    });
+  });
+}
+
 export async function initCurriculumTab() {
   switchSubtab(currState.activeSubtab);
   if (currState.bound) {
@@ -182,114 +192,16 @@ export async function initCurriculumTab() {
     return;
   }
   currState.bound = true;
-
   document.getElementById("panel-curriculum")?.addEventListener("click", (e) => {
     const btn = e.target.closest(".curr-subtab");
     if (btn?.dataset.currSubtab) switchSubtab(btn.dataset.currSubtab);
   });
-
-  document.getElementById("curr-seed-2026-btn")?.addEventListener("click", async () => {
-    try {
-      setStatus("curr-status", "Seeding 2026 monthly themes...");
-      const count = await seed2026MonthlyThemesBatch();
-      await refreshCurriculumData();
-      setStatus("curr-status", `Seeded ${count} monthly themes for 2026.`);
-    } catch (err) {
-      setStatus("curr-status", `Seed 2026 failed: ${err?.message || err}`, true);
-    }
-  });
-
-  document.getElementById("curr-seed-nov-dec-btn")?.addEventListener("click", async () => {
-    try {
-      setStatus("curr-weekly-status", "Seeding Nov & Dec 2026 guidelines...");
-      const count = await seedNovDec2026WeeklyBatch();
-      await refreshCurriculumData();
-      setStatus("curr-weekly-status", `Seeded ${count} weekly guidelines.`);
-    } catch (err) {
-      setStatus("curr-weekly-status", `Seed failed: ${err?.message || err}`, true);
-    }
-  });
-
-  document.getElementById("curr-seed-2027-btn")?.addEventListener("click", async () => {
-    try {
-      setStatus("curr-status", "Seeding 2027 curriculum...");
-      const res = await seed2027CurriculumBatch();
-      await refreshCurriculumData();
-      setStatus("curr-status", `Seeded ${res.months} months and ${res.weeks} Sundays for 2027.`);
-    } catch (err) {
-      setStatus("curr-status", `Seed 2027 failed: ${err?.message || err}`, true);
-    }
-  });
-
-  document.getElementById("curr-dj-seed-btn")?.addEventListener("click", async () => {
-    try {
-      setStatus("curr-dj-status", "Seeding default DJ classes...");
-      const count = await seedDefaultDJClassesBatch();
-      await refreshCurriculumData();
-      setStatus("curr-dj-status", `Seeded ${count} DJ classes.`);
-    } catch (err) {
-      setStatus("curr-dj-status", `DJ seed failed: ${err?.message || err}`, true);
-    }
-  });
-
-  document.getElementById("curr-ref-seed-novdec-btn")?.addEventListener("click", async () => {
-    try {
-      setStatus("curr-ref-status", "Seeding reflections...");
-      const count = await seedNov20toDec31Reflections();
-      await refreshCurriculumData();
-      setStatus("curr-ref-status", `Seeded ${count} reflections.`);
-    } catch (err) {
-      setStatus("curr-ref-status", `Reflection seed failed: ${err?.message || err}`, true);
-    }
-  });
-
+  bindSeedActions();
+  bindDeleteActions();
   document.getElementById("curr-year-filter")?.addEventListener("change", renderMonthlyThemes);
   document.getElementById("curr-weekly-month-filter")?.addEventListener("change", renderWeeklyThemes);
   document.getElementById("curr-ref-month-filter")?.addEventListener("change", renderDailyReflectionsList);
   document.getElementById("curr-ref-search")?.addEventListener("input", renderDailyReflectionsList);
-
-  document.getElementById("curr-monthly-list")?.addEventListener("click", async (e) => {
-    const btn = e.target.closest("button[data-curr-action]");
-    if (!btn || btn.dataset.currAction !== "delete-monthly") return;
-    const key = btn.dataset.currKey || "";
-    if (!key || !window.confirm(`Delete monthly theme ${key}?`)) return;
-    try {
-      await deleteMonthlyThemeDoc(key);
-      await refreshCurriculumData();
-      setStatus("curr-status", `Deleted ${key}.`);
-    } catch (err) {
-      setStatus("curr-status", `Delete failed: ${err?.message || err}`, true);
-    }
-  });
-
-  document.getElementById("curr-weekly-list")?.addEventListener("click", async (e) => {
-    const btn = e.target.closest("button[data-curr-action]");
-    if (!btn || btn.dataset.currAction !== "delete-weekly") return;
-    const key = btn.dataset.currKey || "";
-    if (!key || !window.confirm(`Delete weekly guideline ${key}?`)) return;
-    try {
-      await deleteWeeklyGuidelineDoc(key);
-      await refreshCurriculumData();
-      setStatus("curr-weekly-status", `Deleted ${key}.`);
-    } catch (err) {
-      setStatus("curr-weekly-status", `Delete failed: ${err?.message || err}`, true);
-    }
-  });
-
-  document.getElementById("curr-ref-list")?.addEventListener("click", async (e) => {
-    const btn = e.target.closest("button[data-curr-action]");
-    if (!btn || btn.dataset.currAction !== "delete-reflection") return;
-    const key = btn.dataset.currKey || "";
-    if (!key || !window.confirm(`Delete reflection ${key}?`)) return;
-    try {
-      await deleteDailyReflection(key);
-      await refreshCurriculumData();
-      setStatus("curr-ref-status", `Deleted ${key}.`);
-    } catch (err) {
-      setStatus("curr-ref-status", `Delete failed: ${err?.message || err}`, true);
-    }
-  });
-
   bindDjClassEvents(currState, refreshCurriculumData);
   resetDjChapterForm(currState);
   await refreshCurriculumData();
