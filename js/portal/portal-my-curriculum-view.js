@@ -37,7 +37,7 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
               <div class="grid grid-cols-2 gap-2">
                 <div>
                   <label class="font-semibold text-slate-700">Month Key (YYYY-MM) *</label>
-                  <input type="text" id="curr-m-key" required placeholder="2026-01" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+                  <input type="text" id="curr-m-key" required placeholder="2027-01" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
                 </div>
                 <div>
                   <label class="font-semibold text-slate-700">Month Name</label>
@@ -46,24 +46,24 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
               </div>
               <div>
                 <label class="font-semibold text-slate-700">Phase / Series</label>
-                <input type="text" id="curr-m-phase" placeholder="2026 • GENESIS" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+                <input type="text" id="curr-m-phase" placeholder="2027 • Align in Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
               </div>
               <div>
                 <label class="font-semibold text-slate-700">Monthly Theme Title *</label>
-                <input type="text" id="curr-m-title" required placeholder="Begin with the end in mind" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5 font-semibold" />
+                <input type="text" id="curr-m-title" required placeholder="Begin to See" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5 font-semibold" />
               </div>
               <div>
                 <label class="font-semibold text-slate-700">Subtitle / Focus</label>
-                <input type="text" id="curr-m-subtitle" placeholder="Genesis • Align in Promise" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+                <input type="text" id="curr-m-subtitle" placeholder="Exodus • Align in Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
               </div>
               <div class="grid grid-cols-2 gap-2">
                 <div>
                   <label class="font-semibold text-slate-700">Passages</label>
-                  <input type="text" id="curr-m-passages" placeholder="Gen 1-3" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+                  <input type="text" id="curr-m-passages" placeholder="Exodus 1-2" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
                 </div>
                 <div>
                   <label class="font-semibold text-slate-700">Scripture</label>
-                  <input type="text" id="curr-m-scripture" placeholder="Gen 3:14-20" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+                  <input type="text" id="curr-m-scripture" placeholder="Mat 6:22" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
                 </div>
               </div>
               <div>
@@ -72,16 +72,16 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
               </div>
               <div>
                 <label class="font-semibold text-slate-700">Preacher Sermon Guideline</label>
-                <textarea id="curr-m-guideline" rows="2" placeholder="Guideline pembicara..." class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5"></textarea>
+                <textarea id="curr-m-guideline" rows="2" placeholder="Preacher guideline..." class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5"></textarea>
               </div>
               <div class="grid grid-cols-2 gap-2">
                 <div>
                   <label class="font-semibold text-slate-700">Topic / Pillar</label>
-                  <input type="text" id="curr-m-topic" placeholder="Resolution" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+                  <input type="text" id="curr-m-topic" placeholder="Vision (Mat 6:22)" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
                 </div>
                 <div>
                   <label class="font-semibold text-slate-700">Keyword</label>
-                  <input type="text" id="curr-m-keyword" placeholder="Planning, Reflection" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
+                  <input type="text" id="curr-m-keyword" placeholder="Vision, Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
                 </div>
               </div>
               <div>
@@ -100,9 +100,11 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
             <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
               <span class="font-bold text-sm text-slate-800">Monthly Themes List</span>
               <select id="curr-year-filter" class="px-2.5 py-1.5 border rounded-lg bg-white text-xs font-semibold">
-                <option value="ALL">All Years (2026 &amp; 2027)</option>
-                <option value="2026">2026</option>
-                <option value="2027">2027</option>
+                <option value="ALL">All Years (2026–2029)</option>
+                <option value="2026">2026 — Align in Promise</option>
+                <option value="2027">2027 — Align in Purpose</option>
+                <option value="2028">2028 — Align in Principle</option>
+                <option value="2029">2029 — Align in Power</option>
               </select>
             </div>
             <div id="curr-monthly-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
