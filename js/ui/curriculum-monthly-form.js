@@ -26,10 +26,25 @@ function getFormMountPoint() {
   return panel ? { parent: panel, beforeEl: null } : null;
 }
 
+function extractParentheticalScripture(topicInput) {
+  const raw = String(topicInput || "").trim();
+  const match = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  if (!match) return { topicOnly: raw, extractedScripture: "" };
+  return {
+    topicOnly: match[1].trim(),
+    extractedScripture: match[2].trim()
+  };
+}
+
 export function ensureMonthlyFormUI() {
   if (document.getElementById("form-curr-monthly")) return;
   const mount = getFormMountPoint();
   if (!mount?.parent) return;
+
+  const hasExternalStatus = Boolean(document.getElementById("curr-status"));
+  const statusHtml = hasExternalStatus
+    ? `<span id="curr-form-status" class="text-[11px] font-semibold text-emerald-700"></span>`
+    : `<span id="curr-status" class="text-[11px] font-semibold text-emerald-700"></span>`;
 
   const wrapper = document.createElement("div");
   wrapper.id = "curr-monthly-form-card";
@@ -94,7 +109,7 @@ export function ensureMonthlyFormUI() {
         <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg text-xs">
           Save Monthly Theme
         </button>
-        <span id="curr-status" class="text-[11px] font-semibold text-emerald-700"></span>
+        ${statusHtml}
       </div>
     </form>
   `;
@@ -139,6 +154,17 @@ export function bindMonthlyThemeForm(onSaved, onStatus) {
   if (!form || form.dataset.bound === "1") return;
   form.dataset.bound = "1";
 
+  const topicEl = document.getElementById("curr-topic");
+  const scriptureEl = document.getElementById("curr-scripture");
+
+  // Sync parenthetical verse into hidden scripture field so service layer receives it cleanly.
+  topicEl?.addEventListener("blur", () => {
+    const { extractedScripture } = extractParentheticalScripture(topicEl.value);
+    if (extractedScripture && scriptureEl && !scriptureEl.value.trim()) {
+      scriptureEl.value = extractedScripture;
+    }
+  });
+
   document.getElementById("curr-reset-btn")?.addEventListener("click", () => {
     resetMonthlyThemeForm();
     onStatus?.("");
@@ -152,6 +178,10 @@ export function bindMonthlyThemeForm(onSaved, onStatus) {
       return;
     }
 
+    const rawTopic = topicEl?.value.trim() || "";
+    const { extractedScripture } = extractParentheticalScripture(rawTopic);
+    const resolvedScripture = (scriptureEl?.value.trim() || extractedScripture || "");
+
     const payload = {
       month_key: monthKey,
       month_name: document.getElementById("curr-month-name")?.value.trim() || "",
@@ -159,8 +189,8 @@ export function bindMonthlyThemeForm(onSaved, onStatus) {
       title: document.getElementById("curr-title")?.value.trim() || "",
       subtitle: document.getElementById("curr-subtitle")?.value.trim() || "",
       passages: document.getElementById("curr-passages")?.value.trim() || "",
-      main_topic: document.getElementById("curr-topic")?.value.trim() || "",
-      scripture: document.getElementById("curr-scripture")?.value.trim() || "",
+      main_topic: rawTopic,
+      scripture: resolvedScripture,
       synopsis: document.getElementById("curr-synopsis")?.value.trim() || "",
       preacher_guide: document.getElementById("curr-preacher-guide")?.value.trim() || "",
       notable_events: document.getElementById("curr-events")?.value.trim() || "",
