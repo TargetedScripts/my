@@ -96,6 +96,7 @@ function renderMonthlyThemes() {
   const listEl = document.getElementById("curr-monthly-list");
   if (!listEl) return;
   const yearSelect = document.getElementById("curr-year-filter");
+  // Populate 2026–2050 once so future years can be filtered directly in the UI.
   if (yearSelect && yearSelect.dataset.yearsReady !== "1") {
     populateYearFilterUpTo2050(yearSelect, currState.yearFilter);
     yearSelect.dataset.yearsReady = "1";
