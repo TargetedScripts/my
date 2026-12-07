@@ -1,8 +1,8 @@
-/**
- * Nama Script: js/ui/curriculum-tab.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/main.js; memakai ../data/curriculum-defaults.js, ../services/curriculum-service.js, ./curriculum-monthly-view.js, ./curriculum-monthly-form.js, ./curriculum-lists-view.js, ./curriculum-actions.js, dan ./curriculum-dj-view.js
- * Tujuan Script: Koordinator UI untuk sub-tab Monthly Themes, Weekly Themes, Daily Reflection, dan DJ Class di bawah batas 200 baris aktif.
- */
+/*
+Nama Script: js/ui/curriculum-tab.js
+File Terkoneksi / Dipakai: Diimpor oleh js/main.js; memakai ../data/curriculum-defaults.js, ../services/curriculum-service.js, ./curriculum-monthly-view.js, ./curriculum-monthly-form.js, ./curriculum-lists-view.js, ./curriculum-actions.js, dan ./curriculum-dj-view.js
+Tujuan Script: Koordinator UI untuk sub-tab Monthly Themes, Weekly Themes, Daily Reflection, dan DJ Class di bawah batas 200 baris aktif.
+*/
 
 import { MONTHLY_THEMES_2026, MONTHS_2027, WEEKLY_THEMES_GUIDELINES } from "../data/curriculum-defaults.js";
 import {
@@ -50,6 +50,12 @@ function setStatus(id, msg, isError = false) {
     : "text-[11px] font-semibold text-emerald-700";
 }
 
+function ensureFormReady() {
+  // Re-ensure form and binding after DOM updates or subtab switches.
+  ensureMonthlyFormUI();
+  bindMonthlyThemeForm(refreshCurriculumData, (msg, err) => setStatus("curr-status", msg, err));
+}
+
 function switchSubtab(subtab) {
   const target = subtab || "monthly";
   currState.activeSubtab = target;
@@ -62,6 +68,7 @@ function switchSubtab(subtab) {
   document.querySelectorAll(".curr-subpanel").forEach((panel) => {
     panel.classList.toggle("hidden", panel.id !== `curr-subpanel-${target}`);
   });
+  if (target === "monthly") ensureFormReady();
 }
 
 function getMonthlyPool() {
@@ -85,10 +92,10 @@ function getWeeklyPool() {
 }
 
 function renderMonthlyThemes() {
+  ensureFormReady();
   const listEl = document.getElementById("curr-monthly-list");
   if (!listEl) return;
   const yearSelect = document.getElementById("curr-year-filter");
-  // Populate 2026–2050 once so future years can be filtered directly in the UI.
   if (yearSelect && yearSelect.dataset.yearsReady !== "1") {
     populateYearFilterUpTo2050(yearSelect, currState.yearFilter);
     yearSelect.dataset.yearsReady = "1";
@@ -142,7 +149,7 @@ export async function refreshCurriculumData() {
 }
 
 export async function initCurriculumTab() {
-  ensureMonthlyFormUI();
+  ensureFormReady();
   switchSubtab(currState.activeSubtab);
   if (currState.bound) {
     await refreshCurriculumData();
@@ -155,7 +162,6 @@ export async function initCurriculumTab() {
   });
   const actionDeps = { setStatus, refreshCurriculumData };
   bindSeedActions(actionDeps);
-  bindMonthlyThemeForm(refreshCurriculumData, (msg, err) => setStatus("curr-status", msg, err));
   bindMonthlyCardActions({ getMonthlyPool, ...actionDeps });
   bindListDeleteActions(actionDeps);
   document.getElementById("curr-year-filter")?.addEventListener("change", renderMonthlyThemes);
