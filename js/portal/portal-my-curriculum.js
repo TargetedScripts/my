@@ -15,9 +15,45 @@ import { renderMonthlySubtab, renderWeeklySubtab, bindMonthlyThemeEvents } from 
 const currPanelState = {
   profile: null, monthlyItems: [], weeklyItems: [], dailyReflections: [],
   activeSubtab: "monthly", editingMonthKey: null, yearFilter: "ALL",
-  weeklyMonthFilter: "ALL", reflectionMonthFilter: "2026-12", reflectionSearch: "",
+  weeklyMonthFilter: "ALL", reflectionMonthFilter: "2027-01", reflectionSearch: "",
   monthlyBound: false, bound: false
 };
+
+function normalizeReflectionItem(item = {}) {
+  const dateKey = String(
+    item.dateKey || item.reflection_date || item.devotion_date || item.tanggal || item.date || item.id || ""
+  ).trim();
+  const scripture =
+    item.scripture ||
+    item.verse ||
+    [item.ayat1Ref, item.ayat2Ref].filter(Boolean).join(" • ") ||
+    "";
+  const reflection =
+    item.reflection ||
+    item.body ||
+    item.coreMessage ||
+    item.formattedText ||
+    [item.ayat1Teks, item.ayat2Teks, item.keterangan].filter(Boolean).join("\n\n") ||
+    "";
+  const title =
+    item.title ||
+    item.englishTitle ||
+    item.temaMingguan ||
+    item.temaBulanan ||
+    (dateKey ? `Reflection ${dateKey}` : item.id || "");
+  const prayer = item.prayer || item.doa || "";
+
+  return {
+    ...item,
+    id: item.id || dateKey,
+    dateKey,
+    reflection_date: item.reflection_date || dateKey,
+    title,
+    scripture,
+    reflection,
+    prayer
+  };
+}
 
 async function fetchWeeklyGuidelinesForPortal() {
   try {
@@ -33,20 +69,25 @@ async function fetchWeeklyGuidelinesForPortal() {
 }
 
 async function fetchReflectionsForCurriculum() {
-  if (typeof dbPortal.getPublicDailyReflections === "function") {
-    const items = await dbPortal.getPublicDailyReflections().catch(() => []);
-    if (Array.isArray(items) && items.length > 0) return items;
-  }
-  if (typeof dbPortal.getPublicDailyDevotions === "function") {
-    const items = await dbPortal.getPublicDailyDevotions().catch(() => []);
-    if (Array.isArray(items) && items.length > 0) return items;
-  }
-  return await getDailyReflections().catch(() => []);
-}
+  const byDate = new Map();
 
-function normalizeReflectionItem(item = {}) {
-  const dateKey = String(item.reflection_date || item.devotion_date || item.dateKey || item.id || "").trim();
-  return { ...item, id: item.id || dateKey, dateKey };
+  if (typeof dbPortal.getPublicDailyReflections === "function") {
+    const pubItems = await dbPortal.getPublicDailyReflections().catch(() => []);
+    (Array.isArray(pubItems) ? pubItems : []).forEach((raw) => {
+      const norm = normalizeReflectionItem(raw);
+      if (norm.dateKey) byDate.set(norm.dateKey, norm);
+    });
+  }
+
+  const directItems = await getDailyReflections().catch(() => []);
+  (Array.isArray(directItems) ? directItems : []).forEach((raw) => {
+    const norm = normalizeReflectionItem(raw);
+    if (!norm.dateKey) return;
+    const prev = byDate.get(norm.dateKey);
+    byDate.set(norm.dateKey, prev ? { ...prev, ...norm, title: norm.title || prev.title, reflection: norm.reflection || prev.reflection, scripture: norm.scripture || prev.scripture, prayer: norm.prayer || prev.prayer } : norm);
+  });
+
+  return Array.from(byDate.values());
 }
 
 function switchInternalCurrSubtab(subtab) {
@@ -81,7 +122,7 @@ async function reloadMyPortalCurriculumData() {
 
   currPanelState.monthlyItems = Array.isArray(months) ? months : [];
   currPanelState.weeklyItems = Array.isArray(weeks) ? weeks : [];
-  currPanelState.dailyReflections = (Array.isArray(reflections) ? reflections : []).map(normalizeReflectionItem);
+  currPanelState.dailyReflections = Array.isArray(reflections) ? reflections : [];
 
   renderMonthlySubtab(currPanelState);
   renderWeeklySubtab(currPanelState);
