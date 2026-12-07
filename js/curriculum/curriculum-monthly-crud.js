@@ -46,7 +46,7 @@ export function canEditMonthlyThemes(profile = null) {
 }
 
 export function setMonthlyStatus(msg, isError = false) {
-  const el = document.getElementById("curr-monthly-status");
+  const el = document.getElementById("curr-monthly-status") || document.getElementById("curr-m-status");
   if (!el) return;
   el.textContent = msg || "";
   el.className = isError ? "text-xs font-bold text-red-600" : "text-xs font-semibold text-emerald-700";
@@ -87,6 +87,12 @@ export function populateMonthlyThemeForm(state, item = {}) {
 export function readMonthlyThemeForm() {
   const month_key = String(document.getElementById("curr-m-key")?.value || "").trim();
   const preacher_guideline = String(document.getElementById("curr-m-guideline")?.value || "").trim();
+  const rawTopic = String(document.getElementById("curr-m-topic")?.value || "").trim();
+  const rawScripture = String(document.getElementById("curr-m-scripture")?.value || "").trim();
+  const match = rawTopic.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  const topic = match ? match[1].trim() : rawTopic;
+  const scripture = rawScripture || (match ? match[2].trim() : "");
+
   return {
     month_key,
     month_name: String(document.getElementById("curr-m-name")?.value || "").trim(),
@@ -94,11 +100,11 @@ export function readMonthlyThemeForm() {
     title: String(document.getElementById("curr-m-title")?.value || "").trim(),
     subtitle: String(document.getElementById("curr-m-subtitle")?.value || "").trim(),
     passages: String(document.getElementById("curr-m-passages")?.value || "").trim(),
-    scripture: String(document.getElementById("curr-m-scripture")?.value || "").trim(),
+    scripture,
     synopsis: String(document.getElementById("curr-m-synopsis")?.value || "").trim(),
     preacher_guideline,
     winning_point: preacher_guideline,
-    topic: String(document.getElementById("curr-m-topic")?.value || "").trim(),
+    topic,
     keyword: String(document.getElementById("curr-m-keyword")?.value || "").trim(),
     events: String(document.getElementById("curr-m-events")?.value || "").trim()
   };
