@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-curriculum-themes.js
 File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ../curriculum/curriculum-data.js, ../curriculum/curriculum-monthly-crud.js
-Tujuan Script: Merender detail kartu Monthly Themes, event edit/hapus/simpan, dan daftar Weekly Themes Guideline.
+Tujuan Script: Merender detail kartu Monthly Themes, event edit/hapus/simpan, dan daftar Weekly Themes Guideline lengkap.
 */
 
 import { getMergedMonthlyThemes, formatDateDDMMYYYY } from "../curriculum/curriculum-data.js";
@@ -161,7 +161,7 @@ export function renderWeeklySubtab(state) {
   state.weeklyMonthFilter = monthFilter;
 
   const items = [...(state.weeklyItems || [])]
-    .sort((a, b) => String(a.service_date || "").localeCompare(String(b.service_date || "")))
+    .sort((a, b) => String(a.service_date || a.id || "").localeCompare(String(b.service_date || b.id || "")))
     .filter(w => monthFilter === "ALL" ? true : String(w.month_key || w.service_date || "").startsWith(monthFilter));
 
   if (!items.length) {
@@ -169,17 +169,25 @@ export function renderWeeklySubtab(state) {
     return;
   }
 
-  listEl.innerHTML = items.map(w => `
-    <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-1.5 text-xs">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${esc(formatDateDDMMYYYY(w.service_date || ""))}</span>
-          ${w.speaker ? `<span class="text-[11px] font-semibold text-blue-800">🎙️ ${esc(w.speaker)}</span>` : ""}
+  listEl.innerHTML = items.map(w => {
+    const rawDate = w.service_date || w.id || "";
+    const verseLine = [w.scripture_reading, w.key_verse ? `Key Verse: ${w.key_verse}` : ""].filter(Boolean).join(" • ");
+    return `
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${esc(formatDateDDMMYYYY(rawDate))}</span>
+            ${w.week_label ? `<span class="text-[11px] font-semibold text-slate-700">${esc(w.week_label)}</span>` : ""}
+            ${w.phase ? `<span class="px-2 py-0.5 bg-slate-100 text-slate-700 rounded font-bold text-[10px]">${esc(w.phase)}</span>` : ""}
+          </div>
+          <span class="text-[11px] font-mono text-slate-500">${esc(w.month_key || String(rawDate).slice(0, 7))}</span>
         </div>
-        <span class="text-[11px] text-slate-500">${esc(w.month_key || String(w.service_date || "").slice(0, 7))}</span>
+        <h5 class="font-bold text-sm text-slate-900">${esc(w.title || "")}</h5>
+        ${verseLine ? `<p class="text-[11px] font-semibold text-amber-800">📖 ${esc(verseLine)}</p>` : ""}
+        ${w.verse_text ? `<p class="text-[11px] italic text-slate-600">"${esc(w.verse_text)}"</p>` : ""}
+        ${w.connection_to_monthly ? `<p class="text-slate-700 leading-relaxed">${esc(w.connection_to_monthly)}</p>` : ""}
+        ${w.winning_point ? `<div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700"><strong class="text-slate-900">Winning Point:</strong> ${esc(w.winning_point)}</div>` : ""}
       </div>
-      <h5 class="font-bold text-sm text-slate-900">${esc(w.title || "")}</h5>
-      ${w.scripture_reading || w.key_verse ? `<p class="text-[11px] font-medium text-amber-800">📖 ${esc(w.scripture_reading || "")}${w.key_verse ? ` • ${esc(w.key_verse)}` : ""}</p>` : ""}
-    </div>
-  `).join("");
+    `;
+  }).join("");
 }
