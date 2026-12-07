@@ -8,8 +8,6 @@ import {
   setDoc,
   deleteDoc,
   writeBatch,
-  query,
-  orderBy,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { seedNov20toDec31Devotions } from "./seed-devotions-nov2026.js";
@@ -695,43 +693,74 @@ export async function deleteSermonArchive(id) {
   await deleteDoc(doc(db, "sermon_archives", id));
 }
 
-// --- 3. DAILY REFLECTIONS (with daily_devotions fallback) ---
+// --- 3. DAILY REFLECTIONS (with daily_devotions fallback & 2027 schema normalization) ---
+function normalizeReflectionDoc(docId = "", data = {}) {
+  const dateKey = String(
+    data.reflection_date || data.devotion_date || data.tanggal || data.date || docId || ""
+  ).trim();
+
+  const scripture =
+    data.scripture ||
+    data.verse ||
+    [data.ayat1Ref, data.ayat2Ref].filter(Boolean).join(" • ") ||
+    "";
+
+  const reflection =
+    data.reflection ||
+    data.body ||
+    data.coreMessage ||
+    data.formattedText ||
+    [data.ayat1Teks, data.ayat2Teks, data.keterangan].filter(Boolean).join("\n\n") ||
+    "";
+
+  const title =
+    data.title ||
+    data.englishTitle ||
+    data.temaMingguan ||
+    data.temaBulanan ||
+    (dateKey ? `Reflection ${dateKey}` : docId);
+
+  const prayer = data.prayer || data.doa || "";
+
+  return {
+    id: docId,
+    ...data,
+    dateKey,
+    reflection_date: dateKey,
+    devotion_date: data.devotion_date || dateKey,
+    title,
+    scripture,
+    reflection,
+    prayer
+  };
+}
+
 export async function getDailyReflections() {
   const [refSnap, devSnap] = await Promise.all([
-    getDocs(query(collection(db, "daily_reflections"), orderBy("reflection_date", "desc"))).catch(() => null),
-    getDocs(query(collection(db, "daily_devotions"), orderBy("devotion_date", "desc"))).catch(() => null)
+    getDocs(collection(db, "daily_reflections")).catch(() => null),
+    getDocs(collection(db, "daily_devotions")).catch(() => null)
   ]);
 
   const byDate = new Map();
 
   if (devSnap) {
     devSnap.docs.forEach(d => {
-      const data = d.data();
-      const dateKey = String(data.reflection_date || data.devotion_date || d.id || "").trim();
-      byDate.set(dateKey, {
-        id: d.id,
-        ...data,
-        reflection_date: dateKey,
-        devotion_date: data.devotion_date || dateKey
-      });
+      const norm = normalizeReflectionDoc(d.id, d.data());
+      if (norm.dateKey) byDate.set(norm.dateKey, norm);
     });
   }
 
   if (refSnap) {
     refSnap.docs.forEach(d => {
-      const data = d.data();
-      const dateKey = String(data.reflection_date || data.devotion_date || d.id || "").trim();
-      byDate.set(dateKey, {
-        id: d.id,
-        ...data,
-        reflection_date: dateKey,
-        devotion_date: data.devotion_date || dateKey
-      });
+      const norm = normalizeReflectionDoc(d.id, d.data());
+      if (norm.dateKey) byDate.set(norm.dateKey, norm);
     });
   }
 
   return Array.from(byDate.values()).sort((a, b) =>
-    (b.reflection_date || "").localeCompare(a.reflection_date || "")
+    String(b.dateKey || b.reflection_date || "").localeCompare(
+      String(a.dateKey || a.reflection_date || "")
+    )
   );
 }
 
