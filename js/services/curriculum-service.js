@@ -1,14 +1,13 @@
 /*
 Nama Script: js/services/curriculum-service.js
-File Terkoneksi / Dipakai: Diimpor oleh js/ui/curriculum-monthly-form.js dan js/ui/curriculum-tab.js; memakai ../firebase-config.js
-Tujuan Script: Menangani pembacaan dan penyimpanan dokumen Monthly Themes ke Firestore dengan field yang disesuaikan.
+File Terkoneksi / Dipakai: Diimpor oleh js/ui/curriculum-monthly-form.js, js/ui/curriculum-tab.js, dan js/ui/curriculum-actions.js
+Tujuan Script: Menangani penyimpanan, pembacaan, dan penghapusan dokumen Monthly Themes ke Firestore dengan penyesuaian field.
 */
 
 import { db } from "../firebase-config.js";
 import {
   collection,
   doc,
-  getDoc,
   getDocs,
   setDoc,
   deleteDoc,
@@ -16,46 +15,42 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const COL_MONTHLY = "monthly_themes";
-const YEAR_CYCLE_LABEL =
+const YEAR_CYCLE_2026_2029 =
   "2026: Align in Promise | 2027: Align in Purpose | 2028: Align in Principle | 2029: Align in Power";
 
-function parseTopicAndScripture(mainTopicRaw, explicitScripture) {
-  const raw = String(mainTopicRaw || "").trim();
+function splitMainTopicAndVerse(mainTopicInput, scriptureInput) {
+  const raw = String(mainTopicInput || "").trim();
   const match = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
   const topic = match ? match[1].trim() : raw;
-  const scripture = String(explicitScripture || (match ? match[2].trim() : "")).trim();
+  const scripture = String(scriptureInput || (match ? match[2].trim() : "")).trim();
   return { topic, scripture };
 }
 
-export function normalizeMonthlyThemePayload(monthKey, raw = {}) {
+export function buildMonthlyThemeDocument(monthKey, raw = {}) {
   const key = String(monthKey || raw.month_key || "").trim();
-  const yearPrefix = key.slice(0, 4);
-  const { topic, scripture } = parseTopicAndScripture(
+  const yearCode = key.slice(0, 4);
+  const { topic, scripture } = splitMainTopicAndVerse(
     raw.main_topic || raw.topic || "",
     raw.scripture || ""
   );
 
-  const annualTheme =
-    raw.annual_theme ||
-    (yearPrefix === "2027"
+  const defaultAnnualTheme =
+    yearCode === "2027"
       ? "Align in Purpose"
-      : yearPrefix === "2028"
+      : yearCode === "2028"
       ? "Align in Principle"
-      : yearPrefix === "2029"
+      : yearCode === "2029"
       ? "Align in Power"
-      : "Align in Promise");
-
-  const book = raw.book || (yearPrefix === "2027" ? "Exodus" : "Genesis");
+      : "Align in Promise";
 
   return {
     month_key: key,
     month_name: String(raw.month_name || "").trim(),
-    annual_theme: annualTheme,
-    year_themes_cycle: String(raw.year_themes_cycle || YEAR_CYCLE_LABEL).trim(),
-    phase: String(raw.phase || (yearPrefix === "2027" ? "2027 • EXODUS" : "")).trim(),
-    book,
+    annual_theme: String(raw.annual_theme || defaultAnnualTheme).trim(),
+    year_themes_2026_2029: YEAR_CYCLE_2026_2029,
+    phase: String(raw.phase || "").trim(),
     title: String(raw.title || "").trim(),
-    subtitle: String(raw.subtitle || `${book} • ${annualTheme}`).trim(),
+    subtitle: String(raw.subtitle || "").trim(),
     passages: String(raw.passages || "").trim(),
     scripture,
     main_topic: topic,
@@ -78,28 +73,18 @@ export async function fetchMonthlyThemes() {
   }
 }
 
-export async function getMonthlyThemeByKey(monthKey) {
-  try {
-    const snap = await getDoc(doc(db, COL_MONTHLY, monthKey));
-    return snap.exists() ? { id: snap.id, ...snap.data() } : null;
-  } catch (err) {
-    console.error("[curriculum-service] Failed to read monthly theme:", err);
-    return null;
-  }
-}
-
 export async function saveMonthlyThemeDoc(monthKey, rawData) {
   const key = String(monthKey || "").trim();
-  const payload = normalizeMonthlyThemePayload(key, rawData);
+  const docData = buildMonthlyThemeDocument(key, rawData);
   await setDoc(
     doc(db, COL_MONTHLY, key),
     {
-      ...payload,
+      ...docData,
       updated_at: serverTimestamp()
     },
     { merge: true }
   );
-  return payload;
+  return docData;
 }
 
 export async function deleteMonthlyThemeDoc(monthKey) {
