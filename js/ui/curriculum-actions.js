@@ -25,7 +25,10 @@ export function bindSeedActions({ setStatus, refreshCurriculumData }) {
     ["curr-ref-seed-novdec-btn", "curr-ref-status", "Seeding reflections...", () => seedNov20toDec31Reflections(), (c) => `Seeded ${c} reflections.`]
   ];
   seeds.forEach(([btnId, statusId, startMsg, fn, doneMsg]) => {
-    document.getElementById(btnId)?.addEventListener("click", async () => {
+    const btn = document.getElementById(btnId);
+    if (!btn || btn.dataset.seedBound === "1") return;
+    btn.dataset.seedBound = "1";
+    btn.addEventListener("click", async () => {
       try {
         setStatus(statusId, startMsg);
         const res = await fn();
@@ -40,7 +43,11 @@ export function bindSeedActions({ setStatus, refreshCurriculumData }) {
 }
 
 export function bindMonthlyCardActions({ getMonthlyPool, setStatus, refreshCurriculumData }) {
-  document.getElementById("curr-monthly-list")?.addEventListener("click", async (e) => {
+  const listEl = document.getElementById("curr-monthly-list");
+  if (!listEl || listEl.dataset.monthlyActionsBound === "1") return;
+  listEl.dataset.monthlyActionsBound = "1";
+
+  listEl.addEventListener("click", async (e) => {
     const btn = e.target.closest("button[data-curr-action]");
     if (!btn) return;
     const key = btn.dataset.currKey || "";
@@ -79,7 +86,10 @@ export function bindListDeleteActions({ setStatus, refreshCurriculumData }) {
     ["curr-ref-list", "delete-reflection", "curr-ref-status", "Delete reflection", (k) => deleteDailyReflection(k)]
   ];
   deletes.forEach(([listId, action, statusId, label, fn]) => {
-    document.getElementById(listId)?.addEventListener("click", async (e) => {
+    const listEl = document.getElementById(listId);
+    if (!listEl || listEl.dataset.deleteBound === "1") return;
+    listEl.dataset.deleteBound = "1";
+    listEl.addEventListener("click", async (e) => {
       const btn = e.target.closest("button[data-curr-action]");
       if (!btn || btn.dataset.currAction !== action) return;
       const key = btn.dataset.currKey || "";
