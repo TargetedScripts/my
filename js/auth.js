@@ -4,7 +4,7 @@
  * Tujuan Script: Menangani login Google, Magic Sign-In Link, logout, dan pemantauan status login anggota MyIFGFPalmy.
  */
 
-import { auth, isFirebaseConfigured } from "./firebase-config.js";
+import { auth, db, isFirebaseConfigured } from "./firebase-config.js";
 import {
   GoogleAuthProvider,
   signInWithPopup,
@@ -15,6 +15,14 @@ import {
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  where
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const googleProvider = new GoogleAuthProvider();
 
@@ -26,14 +34,58 @@ function showAuthFeedback(message, isError = true) {
   statusEl.textContent = message;
 }
 
-function buildUserProfile(user) {
+async function resolveFirestoreRoleData(user) {
+  const fallback = { role: "member", accessLevel: "member", system_role: "", permissions: [], discipleDoc: null };
+  if (!db || !user) return fallback;
+
+  try {
+    const emailLower = String(user.email || "").trim().toLowerCase();
+    let matchedDoc = null;
+
+    if (emailLower) {
+      const qEmail = query(collection(db, "disciples"), where("email", "==", emailLower));
+      const snapEmail = await getDocs(qEmail);
+      if (!snapEmail.empty) {
+        matchedDoc = { id: snapEmail.docs[0].id, ...snapEmail.docs[0].data() };
+      } else {
+        const qOrig = query(collection(db, "disciples"), where("email", "==", user.email));
+        const snapOrig = await getDocs(qOrig);
+        if (!snapOrig.empty) {
+          matchedDoc = { id: snapOrig.docs[0].id, ...snapOrig.docs[0].data() };
+        }
+      }
+    }
+
+    if (!matchedDoc && user.uid) {
+      const snapUid = await getDoc(doc(db, "users", user.uid));
+      if (snapUid.exists()) matchedDoc = { id: snapUid.id, ...snapUid.data() };
+    }
+
+    if (!matchedDoc) return fallback;
+
+    const rawRole = String(matchedDoc.system_role || matchedDoc.role || matchedDoc.accessLevel || "member").trim();
+    return {
+      role: rawRole || "member",
+      accessLevel: rawRole || "member",
+      system_role: String(matchedDoc.system_role || "").trim(),
+      permissions: Array.isArray(matchedDoc.permissions) ? matchedDoc.permissions : [],
+      isAdmin: ["super_admin", "admin", "coordinator"].includes(rawRole.toLowerCase()),
+      discipleDoc: matchedDoc
+    };
+  } catch (err) {
+    console.warn("[auth] Role lookup skipped/fallback to member:", err);
+    return fallback;
+  }
+}
+
+async function buildUserProfile(user) {
   if (!user) return null;
+  const roleData = await resolveFirestoreRoleData(user);
   return {
     uid: user.uid,
     email: user.email || "",
-    displayName: user.displayName || user.email || "Member",
-    role: "member",
-    accessLevel: "member"
+    displayName: roleData.discipleDoc?.nick_name || roleData.discipleDoc?.name || user.displayName || user.email || "Member",
+    ...roleData
   };
 }
 
@@ -115,9 +167,10 @@ export function observeAuthState(onSignedIn, onSignedOut) {
     }
   }
 
-  return onAuthStateChanged(auth, user => {
+  return onAuthStateChanged(auth, async user => {
     if (user) {
-      onSignedIn?.(buildUserProfile(user));
+      const profile = await buildUserProfile(user);
+      onSignedIn?.(profile);
     } else {
       onSignedOut?.();
     }
