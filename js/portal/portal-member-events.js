@@ -29,7 +29,7 @@ export function applyMyPortalSubtabView(portalState, subtabKey) {
     Array.from(memberBody?.children || []).forEach(child => {
       if (child.id !== "myportal-curriculum-subpanel") child.classList.add("hidden");
     });
-    renderMyPortalCurriculumSubtab(memberBody).catch(err => {
+    renderMyPortalCurriculumSubtab(memberBody, portalState.profile).catch(err => {
       console.error("[portal-member-events] Failed to render Curriculum subtab:", err);
     });
   } else {
