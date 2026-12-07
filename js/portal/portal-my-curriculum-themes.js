@@ -12,6 +12,40 @@ import {
 
 const esc = (s = "") => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+function ensureEditorCardInDom(listEl) {
+  if (!listEl || document.getElementById("curr-monthly-editor-card")) return;
+  const card = document.createElement("div");
+  card.id = "curr-monthly-editor-card";
+  card.className = "bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 mb-4 text-xs";
+  card.innerHTML = `
+    <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+      <h5 class="font-bold text-sm text-slate-900">Monthly Theme Entry / Editor</h5>
+      <button type="button" id="curr-m-reset-btn" class="text-[11px] font-semibold text-slate-600 hover:underline">Clear</button>
+    </div>
+    <form id="form-curr-monthly" class="space-y-2.5">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div><label class="font-semibold text-slate-600">Month Key (YYYY-MM)</label><input type="text" id="curr-m-key" required placeholder="2027-01" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 font-mono" /></div>
+        <div><label class="font-semibold text-slate-600">Month Name</label><input type="text" id="curr-m-month" placeholder="January 2027" class="w-full px-2.5 py-1.5 border rounded-lg mt-1" /></div>
+        <div><label class="font-semibold text-slate-600">Phase / Year Theme</label><input type="text" id="curr-m-phase" placeholder="2027 - Align in Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-1" /></div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div><label class="font-semibold text-slate-600">Title</label><input type="text" id="curr-m-title" required placeholder="Title" class="w-full px-2.5 py-1.5 border rounded-lg mt-1" /></div>
+        <div><label class="font-semibold text-slate-600">Subtitle</label><input type="text" id="curr-m-subtitle" placeholder="Subtitle" class="w-full px-2.5 py-1.5 border rounded-lg mt-1" /></div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div><label class="font-semibold text-slate-600">Passage</label><input type="text" id="curr-m-passages" placeholder="Exodus 1-2" class="w-full px-2.5 py-1.5 border rounded-lg mt-1" /></div>
+        <div><label class="font-semibold text-slate-600">Main Topic & Scripture</label><input type="text" id="curr-m-topic" placeholder="Topic (Verse)" class="w-full px-2.5 py-1.5 border rounded-lg mt-1" /></div>
+      </div>
+      <div><label class="font-semibold text-slate-600">Synopsis</label><textarea id="curr-m-synopsis" rows="3" placeholder="Synopsis..." class="w-full px-2.5 py-1.5 border rounded-lg mt-1"></textarea></div>
+      <div class="flex items-center gap-3">
+        <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg text-xs">Save Monthly Theme</button>
+        <span id="curr-m-status" class="text-[11px] font-semibold text-emerald-700"></span>
+      </div>
+    </form>
+  `;
+  listEl.parentElement?.insertBefore(card, listEl);
+}
+
 function renderMonthlyCard(m, canEdit) {
   const key = esc(m.month_key || m.id || "");
   const guideline = m.preacher_guideline || m.winning_point || m.guideline || "";
@@ -49,8 +83,9 @@ function renderMonthlyCard(m, canEdit) {
 
 export function renderMonthlySubtab(state) {
   const listEl = document.getElementById("curr-monthly-list");
-  const formCard = document.getElementById("curr-monthly-editor-card");
   if (!listEl) return;
+  ensureEditorCardInDom(listEl);
+  const formCard = document.getElementById("curr-monthly-editor-card");
 
   const canEdit = canEditMonthlyThemes(state.profile);
   if (formCard) formCard.classList.toggle("hidden", !canEdit);
@@ -72,6 +107,7 @@ export function renderMonthlySubtab(state) {
 export function bindMonthlyThemeEvents(state, refreshFn) {
   if (state.monthlyBound) return;
   state.monthlyBound = true;
+  ensureEditorCardInDom(document.getElementById("curr-monthly-list"));
 
   document.getElementById("curr-year-filter")?.addEventListener("change", () => renderMonthlySubtab(state));
   document.getElementById("curr-weekly-month-filter")?.addEventListener("change", () => renderWeeklySubtab(state));
