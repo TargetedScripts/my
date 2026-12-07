@@ -1,8 +1,8 @@
-/**
- * Nama Script: js/ui/curriculum-monthly-view.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/ui/curriculum-tab.js; memakai ../utils/format-helpers.js
- * Tujuan Script: Merender kartu Monthly Themes secara lengkap (termasuk synopsis & Guideline Pembicara) dan menangani aksi Edit/Delete.
- */
+/*
+Nama Script: js/ui/curriculum-monthly-view.js
+File Terkoneksi / Dipakai: Diimpor oleh js/ui/curriculum-tab.js; memakai ../utils/format-helpers.js
+Tujuan Script: Merender kartu Monthly Themes secara lengkap (termasuk synopsis & Guideline Pembicara) dan tombol Edit/Delete.
+*/
 
 import { escapeHtml } from "../utils/format-helpers.js";
 
@@ -16,8 +16,9 @@ function buildVerseLine(item) {
 }
 
 function renderBadges(item) {
+  const mainTopic = item.topic || item.main_topic || "";
   const badges = [
-    item.topic ? `Topic: ${item.topic}` : "",
+    mainTopic ? `Topic: ${mainTopic}` : "",
     item.keyword ? `Keyword: ${item.keyword}` : "",
     item.notable_events ? `Events: ${item.notable_events}` : ""
   ].filter(Boolean);
