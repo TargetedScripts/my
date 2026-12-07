@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-curriculum-view.js
 File Terkoneksi / Dipakai: ./portal-my-curriculum.js
-Tujuan Script: Membangun struktur DOM sub-tab Curriculum di My Portal termasuk form Add/Edit Monthly Theme dan daftar detailnya.
+Tujuan Script: Membangun struktur DOM sub-tab Curriculum di My Portal termasuk filter bulan Weekly Themes 2027 dan form Daily Reflection.
 */
 
 export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
@@ -120,6 +120,17 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
             <option value="2026-11">2026-11</option>
             <option value="2026-12">2026-12</option>
             <option value="2027-01">2027-01</option>
+            <option value="2027-02">2027-02</option>
+            <option value="2027-03">2027-03</option>
+            <option value="2027-04">2027-04</option>
+            <option value="2027-05">2027-05</option>
+            <option value="2027-06">2027-06</option>
+            <option value="2027-07">2027-07</option>
+            <option value="2027-08">2027-08</option>
+            <option value="2027-09">2027-09</option>
+            <option value="2027-10">2027-10</option>
+            <option value="2027-11">2027-11</option>
+            <option value="2027-12">2027-12</option>
           </select>
         </div>
         <div id="curr-weekly-list" class="space-y-3"></div>
