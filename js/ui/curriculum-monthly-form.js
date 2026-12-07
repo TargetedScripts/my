@@ -1,14 +1,14 @@
 /*
 Nama Script: js/ui/curriculum-monthly-form.js
 File Terkoneksi / Dipakai: Diimpor oleh js/ui/curriculum-tab.js; memakai ../services/curriculum-service.js
-Tujuan Script: Menampilkan form input/edit Monthly Theme di sub-tab Monthly Themes dan menyimpannya ke Firestore.
+Tujuan Script: Menyediakan form data entry manual Monthly Theme di subtab Monthly Themes pada repository my.ifgfpalmy.org.
 */
 
 import { saveMonthlyThemeDoc } from "../services/curriculum-service.js";
 
-function setVal(id, value) {
+function setVal(id, val) {
   const el = document.getElementById(id);
-  if (el) el.value = value ?? "";
+  if (el) el.value = val ?? "";
 }
 
 function setText(id, text) {
@@ -16,8 +16,8 @@ function setText(id, text) {
   if (el) el.textContent = text;
 }
 
-function findMonthlyTargetContainer() {
-  // Place form cleanly above #curr-monthly-list, or fallback to #panel-curriculum if list ID differs.
+function getFormMountPoint() {
+  // Mount form directly above #curr-monthly-list when present, otherwise inside #panel-curriculum.
   const listEl = document.getElementById("curr-monthly-list");
   if (listEl && listEl.parentElement) {
     return { parent: listEl.parentElement, beforeEl: listEl };
@@ -28,15 +28,15 @@ function findMonthlyTargetContainer() {
 
 export function ensureMonthlyFormUI() {
   if (document.getElementById("form-curr-monthly")) return;
-  const target = findMonthlyTargetContainer();
-  if (!target?.parent) return;
+  const mount = getFormMountPoint();
+  if (!mount?.parent) return;
 
-  const box = document.createElement("div");
-  box.id = "curr-monthly-form-box";
-  box.className = "bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 mb-4 text-xs";
-  box.innerHTML = `
+  const wrapper = document.createElement("div");
+  wrapper.id = "curr-monthly-form-card";
+  wrapper.className = "bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 mb-4 text-xs";
+  wrapper.innerHTML = `
     <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
-      <h4 id="curr-form-title" class="font-bold text-sm text-slate-900">Monthly Theme Entry (2027 - Align in Purpose)</h4>
+      <h4 id="curr-form-title" class="font-bold text-sm text-slate-900">Monthly Theme Data Entry</h4>
       <button type="button" id="curr-reset-btn" class="text-[11px] font-semibold text-slate-600 hover:underline">Clear Form</button>
     </div>
     <form id="form-curr-monthly" class="space-y-2.5">
@@ -46,12 +46,12 @@ export function ensureMonthlyFormUI() {
           <input type="text" id="curr-month-key" required placeholder="2027-01" pattern="\\d{4}-\\d{2}" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white font-mono" />
         </div>
         <div>
-          <label class="font-semibold text-slate-600">Month Name</label>
-          <input type="text" id="curr-month-name" placeholder="January" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
+          <label class="font-semibold text-slate-600">Month</label>
+          <input type="text" id="curr-month-name" placeholder="January 2027" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
         </div>
         <div>
-          <label class="font-semibold text-slate-600">Phase</label>
-          <input type="text" id="curr-phase" placeholder="2027 • EXODUS" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
+          <label class="font-semibold text-slate-600">Year Theme / Phase</label>
+          <input type="text" id="curr-phase" placeholder="2027 - Align in Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
         </div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -61,7 +61,7 @@ export function ensureMonthlyFormUI() {
         </div>
         <div>
           <label class="font-semibold text-slate-600">Subtitle</label>
-          <input type="text" id="curr-subtitle" placeholder="Exodus • Align in Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
+          <input type="text" id="curr-subtitle" placeholder="Optional subtitle" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
         </div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -99,11 +99,11 @@ export function ensureMonthlyFormUI() {
     </form>
   `;
 
-  target.parent.insertBefore(box, target.beforeEl || null);
+  mount.parent.insertBefore(wrapper, mount.beforeEl || null);
 }
 
 export function resetMonthlyThemeForm() {
-  setText("curr-form-title", "Monthly Theme Entry (2027 - Align in Purpose)");
+  setText("curr-form-title", "Monthly Theme Data Entry");
   [
     "curr-month-key", "curr-month-name", "curr-phase", "curr-title", "curr-subtitle",
     "curr-passages", "curr-topic", "curr-synopsis", "curr-preacher-guide",
@@ -121,10 +121,10 @@ export function fillMonthlyThemeForm(item, key) {
   setVal("curr-subtitle", item.subtitle || "");
   setVal("curr-passages", item.passages || "");
   const topicText = item.main_topic || item.topic || "";
-  const combinedTopic = item.scripture && !topicText.includes(item.scripture)
+  const combined = item.scripture && !topicText.includes(item.scripture)
     ? `${topicText} (${item.scripture})`.trim()
     : topicText;
-  setVal("curr-topic", combinedTopic);
+  setVal("curr-topic", combined);
   setVal("curr-scripture", item.scripture || "");
   setVal("curr-synopsis", item.synopsis || "");
   setVal("curr-preacher-guide", item.preacher_guide || "");
@@ -151,6 +151,7 @@ export function bindMonthlyThemeForm(onSaved, onStatus) {
       onStatus?.("Use YYYY-MM format (e.g., 2027-01).", true);
       return;
     }
+
     const payload = {
       month_key: monthKey,
       month_name: document.getElementById("curr-month-name")?.value.trim() || "",
@@ -171,9 +172,9 @@ export function bindMonthlyThemeForm(onSaved, onStatus) {
       await saveMonthlyThemeDoc(monthKey, payload);
       resetMonthlyThemeForm();
       await onSaved?.();
-      onStatus?.(`Saved ${monthKey} to Firestore.`);
+      onStatus?.(`Saved ${monthKey}.`);
     } catch (err) {
-      console.error("[curriculum-monthly-form] Save failed:", err);
+      console.error("[curriculum-monthly-form] Failed to save monthly theme:", err);
       onStatus?.(`Save failed: ${err?.message || err}`, true);
     }
   });
