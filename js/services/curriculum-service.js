@@ -34,6 +34,7 @@ export function buildMonthlyThemeDocument(monthKey, raw = {}) {
     raw.scripture || ""
   );
 
+  // Default annual theme follows the 2026-2029 cycle when not explicitly provided.
   const defaultAnnualTheme =
     yearCode === "2027"
       ? "Align in Purpose"
@@ -43,11 +44,14 @@ export function buildMonthlyThemeDocument(monthKey, raw = {}) {
       ? "Align in Power"
       : "Align in Promise";
 
+  const defaultBook = yearCode === "2027" ? "Exodus" : yearCode === "2026" ? "Genesis" : "";
+
   return {
     month_key: key,
     month_name: String(raw.month_name || "").trim(),
     annual_theme: String(raw.annual_theme || defaultAnnualTheme).trim(),
     year_themes_2026_2029: YEAR_CYCLE_2026_2029,
+    book: String(raw.book || defaultBook).trim(),
     phase: String(raw.phase || "").trim(),
     title: String(raw.title || "").trim(),
     subtitle: String(raw.subtitle || "").trim(),
@@ -75,6 +79,9 @@ export async function fetchMonthlyThemes() {
 
 export async function saveMonthlyThemeDoc(monthKey, rawData) {
   const key = String(monthKey || "").trim();
+  if (!/^\d{4}-\d{2}$/.test(key)) {
+    throw new Error("Invalid month key format. Expected YYYY-MM.");
+  }
   const docData = buildMonthlyThemeDocument(key, rawData);
   await setDoc(
     doc(db, COL_MONTHLY, key),
@@ -88,5 +95,9 @@ export async function saveMonthlyThemeDoc(monthKey, rawData) {
 }
 
 export async function deleteMonthlyThemeDoc(monthKey) {
-  await deleteDoc(doc(db, COL_MONTHLY, String(monthKey || "").trim()));
+  const key = String(monthKey || "").trim();
+  if (!/^\d{4}-\d{2}$/.test(key)) {
+    throw new Error("Invalid month key format. Expected YYYY-MM.");
+  }
+  await deleteDoc(doc(db, COL_MONTHLY, key));
 }
