@@ -18,6 +18,7 @@ function buildVerseLine(item) {
 function renderBadges(item) {
   const mainTopic = item.topic || item.main_topic || "";
   const badges = [
+    item.annual_theme ? `Annual: ${item.annual_theme}` : "",
     mainTopic ? `Topic: ${mainTopic}` : "",
     item.keyword ? `Keyword: ${item.keyword}` : "",
     item.notable_events ? `Events: ${item.notable_events}` : ""
@@ -35,6 +36,7 @@ function renderSingleCard(item) {
     <div class="flex items-center justify-between gap-2">
       <div class="flex items-center gap-1.5 flex-wrap">
         <span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${escapeHtml(key)}</span>
+        ${item.month_name ? `<span class="px-2 py-0.5 bg-amber-50 text-amber-900 border border-amber-200 rounded text-[10px] font-semibold">${escapeHtml(item.month_name)}</span>` : ""}
         ${item.phase ? `<span class="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-semibold">${escapeHtml(item.phase)}</span>` : ""}
       </div>
       <div class="flex gap-2 shrink-0">
