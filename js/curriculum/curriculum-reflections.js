@@ -11,6 +11,27 @@ const esc = (s = "") => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&l
 const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
 const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ""; };
 
+function extractYearMonth(item = {}) {
+  const candidates = [
+    item.dateKey,
+    item.reflection_date,
+    item.devotion_date,
+    item.tanggal,
+    item.date,
+    item.id
+  ].filter(Boolean);
+
+  for (const raw of candidates) {
+    const s = String(raw).trim();
+    const iso = s.match(/\b(\d{4})-(\d{2})(?:-\d{2})?\b/);
+    if (iso) return `${iso[1]}-${iso[2]}`;
+
+    const dmy = s.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
+    if (dmy) return `${dmy[3]}-${String(Number(dmy[2])).padStart(2, "0")}`;
+  }
+  return "";
+}
+
 function formatMonthLabel(ym = "") {
   const [y, m] = String(ym || "").split("-");
   const yearNum = Number(y);
@@ -30,7 +51,7 @@ function syncReflectionMonthOptions(currState) {
   const months = Array.from(
     new Set(
       (currState.dailyReflections || [])
-        .map(item => String(item.dateKey || item.reflection_date || "").slice(0, 7))
+        .map(extractYearMonth)
         .filter(ym => /^\d{4}-\d{2}$/.test(ym))
     )
   ).sort();
@@ -108,9 +129,9 @@ export function renderDailyReflectionsList(currState) {
   currState.reflectionSearch = search;
 
   const items = [...(currState.dailyReflections || [])]
-    .sort((a, b) => String(a.dateKey || "").localeCompare(String(b.dateKey || "")))
+    .sort((a, b) => String(a.dateKey || a.reflection_date || "").localeCompare(String(b.dateKey || b.reflection_date || "")))
     .filter(item => {
-      if (monthFilter !== "ALL" && !String(item.dateKey || "").startsWith(monthFilter)) return false;
+      if (monthFilter !== "ALL" && extractYearMonth(item) !== monthFilter) return false;
       if (!search) return true;
       return [item.dateKey, formatDateDDMMYYYY(item.dateKey), item.title, item.scripture, item.reflection, item.prayer]
         .filter(Boolean).some(v => String(v).toLowerCase().includes(search));
