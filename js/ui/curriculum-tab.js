@@ -144,6 +144,7 @@ export async function refreshCurriculumData() {
     renderWeeklyThemes();
     renderDailyReflectionsList();
     renderDJClasses(currState);
+    if (currState.activeSubtab === "monthly") ensureFormReady();
   } catch (err) {
     console.error("[curriculum-tab] Failed to refresh curriculum data:", err);
   }
