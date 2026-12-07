@@ -1,8 +1,8 @@
-/**
- * Nama Script: js/ui/curriculum-monthly-form.js
- * File Terkoneksi / Dipakai: Diimpor oleh js/ui/curriculum-tab.js; memakai ../services/curriculum-service.js
- * Tujuan Script: Menyediakan form UI Monthly Themes (termasuk Year/Month picker, Synopsis, dan Preacher Guideline) untuk pembaruan lintas tahun hingga 2050 tanpa edit kode.
- */
+/*
+Nama Script: js/ui/curriculum-monthly-form.js
+File Terkoneksi / Dipakai: Diimpor oleh js/ui/curriculum-tab.js; memakai ../services/curriculum-service.js
+Tujuan Script: Menyediakan form UI Monthly Themes (termasuk Year/Month picker, Synopsis, dan Preacher Guideline) untuk pembaruan lintas tahun hingga 2050 tanpa edit kode.
+*/
 
 import { saveMonthlyThemeDoc } from "../services/curriculum-service.js";
 
@@ -16,11 +16,26 @@ function setFormText(id, text) {
   if (el) el.textContent = text;
 }
 
-export function ensureMonthlyFormUI() {
+function resolveFormMountTarget() {
+  // Prioritize #curr-monthly-list parent, with fallbacks to subpanel/tab container if list is not mounted yet.
   const listEl = document.getElementById("curr-monthly-list");
-  if (!listEl || document.getElementById("form-curr-monthly")) return;
+  if (listEl && listEl.parentElement) {
+    return { parent: listEl.parentElement, beforeEl: listEl };
+  }
+  const subpanel =
+    document.getElementById("curr-subpanel-monthly") ||
+    document.querySelector('[data-curr-subpanel="monthly"]') ||
+    document.getElementById("panel-curriculum");
+  return subpanel ? { parent: subpanel, beforeEl: subpanel.firstChild } : null;
+}
+
+export function ensureMonthlyFormUI() {
+  if (document.getElementById("form-curr-monthly")) return;
+  const target = resolveFormMountTarget();
+  if (!target?.parent) return;
 
   const wrapper = document.createElement("div");
+  wrapper.id = "curr-monthly-form-wrapper";
   wrapper.className = "bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 mb-4 text-xs";
   wrapper.innerHTML = `
     <div class="flex items-center justify-between gap-2">
@@ -31,7 +46,7 @@ export function ensureMonthlyFormUI() {
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <div>
           <label class="font-semibold text-slate-600">Month Key (YYYY-MM)</label>
-          <input type="text" id="curr-month-key" required placeholder="2028-01" pattern="\\d{4}-\\d{2}" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white font-mono" />
+          <input type="text" id="curr-month-key" required placeholder="2027-01" pattern="\\d{4}-\\d{2}" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white font-mono" />
         </div>
         <div>
           <label class="font-semibold text-slate-600">Month Name</label>
@@ -39,7 +54,7 @@ export function ensureMonthlyFormUI() {
         </div>
         <div>
           <label class="font-semibold text-slate-600">Phase / Series</label>
-          <input type="text" id="curr-phase" placeholder="2028 • SERIES NAME" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
+          <input type="text" id="curr-phase" placeholder="2027 • EXODUS" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
         </div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -49,17 +64,17 @@ export function ensureMonthlyFormUI() {
         </div>
         <div>
           <label class="font-semibold text-slate-600">Subtitle</label>
-          <input type="text" id="curr-subtitle" placeholder="Book • Annual Theme" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
+          <input type="text" id="curr-subtitle" placeholder="Exodus • Align in Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
         </div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div>
           <label class="font-semibold text-slate-600">Passages</label>
-          <input type="text" id="curr-passages" placeholder="e.g., Exodus 1-3" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
+          <input type="text" id="curr-passages" placeholder="e.g., Exodus 1-2" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
         </div>
         <div>
           <label class="font-semibold text-slate-600">Key Scripture</label>
-          <input type="text" id="curr-scripture" placeholder="e.g., Exodus 3:14-20" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
+          <input type="text" id="curr-scripture" placeholder="e.g., Mat 6:22" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 bg-white" />
         </div>
       </div>
       <div>
@@ -89,13 +104,12 @@ export function ensureMonthlyFormUI() {
       </button>
     </form>
   `;
-  listEl.parentElement?.insertBefore(wrapper, listEl);
+  target.parent.insertBefore(wrapper, target.beforeEl || null);
 }
 
 export function populateYearFilterUpTo2050(selectEl, currentValue = "ALL") {
   if (!selectEl) return;
   const years = ["ALL"];
-  // Pre-populate 2026–2050 so future annual planning works without touching code.
   for (let y = 2026; y <= 2050; y += 1) years.push(String(y));
   selectEl.innerHTML = years
     .map((y) => `<option value="${y}">${y === "ALL" ? "All Years" : y}</option>`)
@@ -113,6 +127,7 @@ export function resetMonthlyThemeForm() {
 }
 
 export function fillMonthlyThemeForm(item, key) {
+  ensureMonthlyFormUI();
   setFormText("curr-form-title", `Edit Monthly Theme (${key})`);
   setFormVal("curr-month-key", item.month_key || key);
   setFormVal("curr-month-name", item.month_name || "");
@@ -130,6 +145,7 @@ export function fillMonthlyThemeForm(item, key) {
 }
 
 export function bindMonthlyThemeForm(onSaved, onStatus) {
+  ensureMonthlyFormUI();
   const form = document.getElementById("form-curr-monthly");
   if (!form || form.dataset.bound === "1") return;
   form.dataset.bound = "1";
@@ -143,7 +159,7 @@ export function bindMonthlyThemeForm(onSaved, onStatus) {
     e.preventDefault();
     const monthKey = document.getElementById("curr-month-key")?.value.trim() || "";
     if (!/^\d{4}-\d{2}$/.test(monthKey)) {
-      onStatus?.("Month Key must use YYYY-MM format (e.g., 2028-01).", true);
+      onStatus?.("Month Key must use YYYY-MM format (e.g., 2027-01).", true);
       return;
     }
     const payload = {
