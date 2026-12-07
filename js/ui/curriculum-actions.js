@@ -1,59 +1,97 @@
 /*
-Nama Script: js/ui/curriculum-monthly-view.js
-File Terkoneksi / Dipakai: Diimpor oleh js/ui/curriculum-tab.js; memakai ../utils/format-helpers.js
-Tujuan Script: Merender kartu Monthly Themes secara lengkap (termasuk synopsis & Guideline Pembicara) dan tombol Edit/Delete.
+Nama Script: js/ui/curriculum-actions.js
+File Terkoneksi / Dipakai: Diimpor oleh js/ui/curriculum-tab.js; memakai ../services/curriculum-service.js dan ./curriculum-monthly-form.js
+Tujuan Script: Menangani binding aksi seed, edit/delete kartu Monthly Themes, dan hapus item Weekly/Reflection agar curriculum-tab.js tetap ringkas.
 */
 
-import { escapeHtml } from "../utils/format-helpers.js";
+import {
+  deleteMonthlyThemeDoc,
+  deleteWeeklyGuidelineDoc,
+  deleteDailyReflection,
+  seedNov20toDec31Reflections,
+  seed2026MonthlyThemesBatch,
+  seedNovDec2026WeeklyBatch,
+  seed2027CurriculumBatch,
+  seedDefaultDJClassesBatch
+} from "../services/curriculum-service.js";
+import { ensureMonthlyFormUI, fillMonthlyThemeForm } from "./curriculum-monthly-form.js";
 
-function buildVerseLine(item) {
-  const parts = [];
-  if (item.passages) parts.push(item.passages);
-  if (item.scripture && item.scripture !== item.passages) {
-    parts.push(`Ayat: ${item.scripture}`);
-  }
-  return parts.join(" • ");
+export function bindSeedActions({ setStatus, refreshCurriculumData }) {
+  const seeds = [
+    ["curr-seed-2026-btn", "curr-status", "Seeding 2026 monthly themes...", () => seed2026MonthlyThemesBatch(), (c) => `Seeded ${c} monthly themes for 2026.`],
+    ["curr-seed-nov-dec-btn", "curr-weekly-status", "Seeding Nov & Dec 2026 guidelines...", () => seedNovDec2026WeeklyBatch(), (c) => `Seeded ${c} weekly guidelines.`],
+    ["curr-seed-2027-btn", "curr-status", "Seeding 2027 curriculum...", () => seed2027CurriculumBatch(), (r) => `Seeded ${r.months} months and ${r.weeks} Sundays for 2027.`],
+    ["curr-dj-seed-btn", "curr-dj-status", "Seeding default DJ classes...", () => seedDefaultDJClassesBatch(), (c) => `Seeded ${c} DJ classes.`],
+    ["curr-ref-seed-novdec-btn", "curr-ref-status", "Seeding reflections...", () => seedNov20toDec31Reflections(), (c) => `Seeded ${c} reflections.`]
+  ];
+  seeds.forEach(([btnId, statusId, startMsg, fn, doneMsg]) => {
+    document.getElementById(btnId)?.addEventListener("click", async () => {
+      try {
+        setStatus(statusId, startMsg);
+        const res = await fn();
+        await refreshCurriculumData();
+        setStatus(statusId, doneMsg(res));
+      } catch (err) {
+        console.error(`[curriculum-actions] Seed action failed for ${btnId}:`, err);
+        setStatus(statusId, `Action failed: ${err?.message || err}`, true);
+      }
+    });
+  });
 }
 
-function renderBadges(item) {
-  const mainTopic = item.topic || item.main_topic || "";
-  const badges = [
-    mainTopic ? `Topic: ${mainTopic}` : "",
-    item.keyword ? `Keyword: ${item.keyword}` : "",
-    item.notable_events ? `Events: ${item.notable_events}` : ""
-  ].filter(Boolean);
-  if (!badges.length) return "";
-  return `<div class="flex flex-wrap gap-1.5 pt-1">${badges
-    .map((b) => `<span class="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-semibold">${escapeHtml(b)}</span>`)
-    .join("")}</div>`;
+export function bindMonthlyCardActions({ getMonthlyPool, setStatus, refreshCurriculumData }) {
+  document.getElementById("curr-monthly-list")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-curr-action]");
+    if (!btn) return;
+    const key = btn.dataset.currKey || "";
+    if (!key) return;
+
+    if (btn.dataset.currAction === "edit-monthly") {
+      ensureMonthlyFormUI();
+      const item = getMonthlyPool().find((x) => (x.month_key || x.id) === key);
+      if (item) {
+        fillMonthlyThemeForm(item, key);
+        setStatus("curr-status", `Editing ${key}.`);
+      } else {
+        console.warn(`[curriculum-actions] Monthly theme ${key} not found in pool.`);
+        setStatus("curr-status", `Item ${key} not found.`, true);
+      }
+      return;
+    }
+
+    if (btn.dataset.currAction === "delete-monthly") {
+      if (!window.confirm(`Delete monthly theme ${key}?`)) return;
+      try {
+        await deleteMonthlyThemeDoc(key);
+        await refreshCurriculumData();
+        setStatus("curr-status", `Deleted ${key}.`);
+      } catch (err) {
+        console.error(`[curriculum-actions] Failed to delete monthly theme ${key}:`, err);
+        setStatus("curr-status", `Delete failed: ${err?.message || err}`, true);
+      }
+    }
+  });
 }
 
-function renderSingleCard(item) {
-  const key = item.month_key || item.id || "";
-  const verse = buildVerseLine(item);
-  return `<div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2 text-xs">
-    <div class="flex items-center justify-between gap-2">
-      <div class="flex items-center gap-1.5 flex-wrap">
-        <span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${escapeHtml(key)}</span>
-        ${item.phase ? `<span class="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-semibold">${escapeHtml(item.phase)}</span>` : ""}
-      </div>
-      <div class="flex gap-2 shrink-0">
-        <button type="button" data-curr-action="edit-monthly" data-curr-key="${escapeHtml(key)}" class="text-blue-600 hover:underline font-semibold">Edit</button>
-        <button type="button" data-curr-action="delete-monthly" data-curr-key="${escapeHtml(key)}" class="text-red-600 hover:underline font-semibold">Delete</button>
-      </div>
-    </div>
-    <h4 class="font-bold text-sm text-slate-900">${escapeHtml(item.title || "")}</h4>
-    ${item.subtitle ? `<p class="text-[11px] font-medium text-slate-700">${escapeHtml(item.subtitle)}</p>` : ""}
-    ${verse ? `<p class="text-[11px] text-amber-800 font-semibold">📖 ${escapeHtml(verse)}</p>` : ""}
-    ${item.synopsis ? `<p class="text-slate-600 leading-relaxed">${escapeHtml(item.synopsis)}</p>` : ""}
-    ${item.preacher_guide ? `<p class="text-[11px] text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5"><strong>Guideline Pembicara:</strong> ${escapeHtml(item.preacher_guide)}</p>` : ""}
-    ${renderBadges(item)}
-  </div>`;
-}
-
-export function renderMonthlyThemesView(listEl, items) {
-  if (!listEl) return;
-  listEl.innerHTML = items.length
-    ? items.map(renderSingleCard).join("")
-    : `<div class="p-6 bg-white rounded-xl border border-dashed text-center text-xs text-slate-500 col-span-full">No monthly themes found.</div>`;
+export function bindListDeleteActions({ setStatus, refreshCurriculumData }) {
+  const deletes = [
+    ["curr-weekly-list", "delete-weekly", "curr-weekly-status", "Delete weekly guideline", (k) => deleteWeeklyGuidelineDoc(k)],
+    ["curr-ref-list", "delete-reflection", "curr-ref-status", "Delete reflection", (k) => deleteDailyReflection(k)]
+  ];
+  deletes.forEach(([listId, action, statusId, label, fn]) => {
+    document.getElementById(listId)?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-curr-action]");
+      if (!btn || btn.dataset.currAction !== action) return;
+      const key = btn.dataset.currKey || "";
+      if (!key || !window.confirm(`${label} ${key}?`)) return;
+      try {
+        await fn(key);
+        await refreshCurriculumData();
+        setStatus(statusId, `Deleted ${key}.`);
+      } catch (err) {
+        console.error(`[curriculum-actions] Failed to delete ${key}:`, err);
+        setStatus(statusId, `Delete failed: ${err?.message || err}`, true);
+      }
+    });
+  });
 }
