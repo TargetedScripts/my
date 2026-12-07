@@ -11,6 +11,47 @@ const esc = (s = "") => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&l
 const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
 const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ""; };
 
+function formatMonthLabel(ym = "") {
+  const [y, m] = String(ym || "").split("-");
+  const yearNum = Number(y);
+  const monthIdx = Number(m) - 1;
+  if (!yearNum || monthIdx < 0 || monthIdx > 11) return ym;
+  return new Date(Date.UTC(yearNum, monthIdx, 1)).toLocaleDateString("en-NZ", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC"
+  });
+}
+
+function syncReflectionMonthOptions(currState) {
+  const selectEl = document.getElementById("curr-ref-month-filter");
+  if (!selectEl) return;
+
+  const months = Array.from(
+    new Set(
+      (currState.dailyReflections || [])
+        .map(item => String(item.dateKey || item.reflection_date || "").slice(0, 7))
+        .filter(ym => /^\d{4}-\d{2}$/.test(ym))
+    )
+  ).sort();
+
+  const currentVal = selectEl.value || currState.reflectionMonthFilter || "ALL";
+  const optionsHtml = [
+    `<option value="ALL">All Periods</option>`,
+    ...months.map(ym => `<option value="${esc(ym)}">${esc(formatMonthLabel(ym))}</option>`)
+  ].join("");
+
+  if (selectEl.innerHTML !== optionsHtml) {
+    selectEl.innerHTML = optionsHtml;
+  }
+
+  if (currentVal && Array.from(selectEl.options).some(o => o.value === currentVal)) {
+    selectEl.value = currentVal;
+  } else {
+    selectEl.value = "ALL";
+  }
+}
+
 export function setReflectionStatus(msg, isError = false) {
   const el = document.getElementById("curr-ref-status");
   if (!el) return;
@@ -58,12 +99,15 @@ export function parseBulkReflectionsInput(rawText) {
 export function renderDailyReflectionsList(currState) {
   const listEl = document.getElementById("curr-ref-list");
   if (!listEl) return;
+
+  syncReflectionMonthOptions(currState);
+
   const monthFilter = document.getElementById("curr-ref-month-filter")?.value || currState.reflectionMonthFilter || "ALL";
   const search = (document.getElementById("curr-ref-search")?.value || currState.reflectionSearch || "").trim().toLowerCase();
   currState.reflectionMonthFilter = monthFilter;
   currState.reflectionSearch = search;
 
-  const items = [...currState.dailyReflections]
+  const items = [...(currState.dailyReflections || [])]
     .sort((a, b) => String(a.dateKey || "").localeCompare(String(b.dateKey || "")))
     .filter(item => {
       if (monthFilter !== "ALL" && !String(item.dateKey || "").startsWith(monthFilter)) return false;
