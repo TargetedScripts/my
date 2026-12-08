@@ -1,16 +1,17 @@
 /*
 Nama Script: js/portal/portal-my-curriculum.js
-File Terkoneksi / Dipakai: ./portal-member-ui.js, ./portal-member-events.js, ./portal-my-curriculum-view.js, ./portal-my-curriculum-themes.js, ../db-portal.js, ../db-content.js, ../curriculum/curriculum-reflections.js, ../firebase-config.js
+File Terkoneksi / Dipakai: ./portal-member-ui.js, ./portal-member-events.js, ./portal-my-curriculum-view.js, ./portal-my-curriculum-themes.js, ./portal-reflection-modal.js, ../db-portal.js, ../db-content.js, ../curriculum/curriculum-reflections.js, ../firebase-config.js
 Tujuan Script: Mengontrol state, hak akses user, pemuatan data Firestore (termasuk weekly_guidelines), dan pergantian sub-tab Curriculum di dalam My Portal.
 */
 
 import { db } from "../firebase-config.js";
 import { collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as dbPortal from "../db-portal.js";
-import { getDailyReflections, seedNov20toDec31Reflections } from "../db-content.js";
+import { getDailyReflections } from "../db-content.js";
 import { renderDailyReflectionsList, bindReflectionEvents } from "../curriculum/curriculum-reflections.js";
 import { getOrCreateMyPortalCurriculumPanel } from "./portal-my-curriculum-view.js";
 import { renderMonthlySubtab, renderWeeklySubtab, bindMonthlyThemeEvents } from "./portal-my-curriculum-themes.js";
+import { openReflectionEditModal } from "./portal-reflection-modal.js";
 
 const currPanelState = {
   profile: null, monthlyItems: [], weeklyItems: [], dailyReflections: [],
@@ -42,7 +43,6 @@ function normalizeReflectionItem(item = {}) {
     item.temaBulanan ||
     (dateKey ? `Reflection ${dateKey}` : item.id || "");
   const prayer = item.prayer || item.doa || "";
-  // Pertahankan pertanyaan refleksi agar siap dirender di kartu daftar renungan
   const reflectionQuestion = String(
     item.pertanyaanRefleksi || item.reflectionQuestion || item.reflection_question || ""
   ).trim();
@@ -124,20 +124,12 @@ function switchInternalCurrSubtab(subtab) {
 }
 
 async function reloadMyPortalCurriculumData() {
-  let [months, weeks, reflections] = await Promise.all([
+  // Data 2027 sudah berada di Firestore; auto-seed lama tidak dijalankan lagi
+  const [months, weeks, reflections] = await Promise.all([
     typeof dbPortal.getPublicMonthlyThemes === "function" ? dbPortal.getPublicMonthlyThemes().catch(() => []) : Promise.resolve([]),
     fetchWeeklyGuidelinesForPortal(),
     fetchReflectionsForCurriculum()
   ]);
-
-  if (!Array.isArray(reflections) || reflections.length === 0) {
-    try {
-      await seedNov20toDec31Reflections();
-      reflections = await fetchReflectionsForCurriculum();
-    } catch (err) {
-      console.warn("[portal-my-curriculum] Auto-seed reflections skipped:", err);
-    }
-  }
 
   currPanelState.monthlyItems = Array.isArray(months) ? months : [];
   currPanelState.weeklyItems = Array.isArray(weeks) ? weeks : [];
@@ -146,6 +138,21 @@ async function reloadMyPortalCurriculumData() {
   renderMonthlySubtab(currPanelState);
   renderWeeklySubtab(currPanelState);
   renderDailyReflectionsList(currPanelState);
+}
+
+function bindReflectionModalTriggers(panel) {
+  // Buka popup edit otomatis saat tombol Edit pada daftar renungan diklik
+  panel.addEventListener("click", (e) => {
+    const editBtn = e.target.closest("[data-edit-reflection], .btn-edit-reflection, [data-ref-edit]");
+    if (!editBtn) return;
+    const dateKey = String(
+      editBtn.dataset.editReflection || editBtn.dataset.dateKey || editBtn.dataset.date || editBtn.dataset.refEdit || ""
+    ).trim();
+    const found = currPanelState.dailyReflections.find(
+      (row) => String(row.dateKey || row.id || row.reflection_date || "") === dateKey
+    );
+    openReflectionEditModal(found || { dateKey }, reloadMyPortalCurriculumData);
+  });
 }
 
 export async function renderMyPortalCurriculumSubtab(bodyEl, profile = null) {
@@ -164,6 +171,7 @@ export async function renderMyPortalCurriculumSubtab(bodyEl, profile = null) {
     document.getElementById("curr-weekly-month-filter")?.addEventListener("change", () => renderWeeklySubtab(currPanelState));
     bindMonthlyThemeEvents(currPanelState, reloadMyPortalCurriculumData);
     bindReflectionEvents(currPanelState, reloadMyPortalCurriculumData);
+    bindReflectionModalTriggers(panel);
   }
 
   await reloadMyPortalCurriculumData();
