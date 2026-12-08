@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-curriculum-view.js
-File Terkoneksi / Dipakai: ./portal-my-curriculum.js
-Tujuan Script: Membangun struktur DOM sub-tab Curriculum di My Portal termasuk filter bulan Weekly Themes 2027 dan form Daily Reflection tanpa tombol seed atau panel bulk import.
+File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ./portal-reflection-modal.js
+Tujuan Script: Membangun struktur DOM sub-tab Curriculum di My Portal tanpa tombol seed atau panel bulk import, serta memakai popup modal untuk form Daily Reflection.
 */
 
 export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
@@ -137,29 +137,22 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
       </div>
 
       <div id="curr-subpanel-daily-reflection" class="curr-subpanel hidden space-y-4">
-        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h4 class="font-bold text-sm text-slate-900">Daily Reflection Manager</h4>
-              <p class="text-[11px] text-slate-500">Single entry, search, edit, and delete daily reflections.</p>
-            </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 class="font-bold text-sm text-slate-900">Daily Reflection Manager</h4>
+            <p class="text-[11px] text-slate-500">Single entry, search, edit in popup, and delete daily reflections.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="curr-ref-open-modal-btn" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg text-xs">New / Edit Reflection</button>
             <span id="curr-ref-status" class="text-[11px] font-semibold text-emerald-700"></span>
           </div>
-          <form id="form-curr-reflection" class="space-y-2.5 bg-slate-50/70 p-3.5 rounded-xl border border-slate-200 text-xs pt-3">
-            <div class="flex items-center justify-between">
-              <h5 id="curr-ref-form-title" class="font-bold text-slate-900">Single Entry / Edit Reflection</h5>
-              <button type="button" id="curr-ref-reset-btn" class="text-[11px] text-slate-600 hover:underline">Reset</button>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input type="date" id="curr-ref-date" required class="px-2.5 py-1.5 border rounded-lg bg-white" />
-              <input type="text" id="curr-ref-verse" placeholder="Scripture / Verse" class="px-2.5 py-1.5 border rounded-lg bg-white" />
-            </div>
-            <input type="text" id="curr-ref-title" required placeholder="Reflection Title" class="w-full px-2.5 py-1.5 border rounded-lg bg-white" />
-            <textarea id="curr-ref-body" rows="4" required placeholder="Reflection text..." class="w-full px-2.5 py-1.5 border rounded-lg bg-white"></textarea>
-            <input type="text" id="curr-ref-prayer" placeholder="Prayer (Optional)" class="w-full px-2.5 py-1.5 border rounded-lg bg-white" />
-            <button type="submit" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg text-xs">Save Daily Reflection</button>
-          </form>
         </div>
+        <form id="form-curr-reflection" class="hidden"></form>
+        <input type="hidden" id="curr-ref-date" />
+        <input type="hidden" id="curr-ref-verse" />
+        <input type="hidden" id="curr-ref-title" />
+        <textarea id="curr-ref-body" class="hidden"></textarea>
+        <input type="hidden" id="curr-ref-prayer" />
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h5 class="font-bold text-sm text-slate-900">Query &amp; Daily Reflections List</h5>
