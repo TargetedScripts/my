@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/media-publications-tab.js
  * File Terkoneksi / Dipakai: ./firebase-config.js, ./content/publications-draft-helpers.js, ./content/annual-anchor-monthly-sync.js, ./content/gemini-compass-ai.js, ./content/monthly-compass-ui.js
- * Tujuan Script: Mengelola subtab The Monthly Compass (mulai Jan 2027) & The Annual Anchor (< 200 baris aktif).
+ * Tujuan Script: Mengelola subtab The Monthly Compass (mulai Jan 2027 dari weekly_guidelines) & The Annual Anchor (< 200 baris aktif).
  */
 
 import { db } from "./firebase-config.js";
@@ -31,11 +31,11 @@ export function initMediaPublicationsTab() {
   ensureGeminiApiKeyTabUI();
   ensureCompassActionButtons();
 
-  let monthlyThemesCache = [], weeklyInsightsCache = [], rosterMapCache = {}, monthlyMapCache = new Map(), currentMcData = null, currentAaData = null;
+  let monthlyThemesCache = [], weeklyGuidelinesCache = [], rosterMapCache = {}, monthlyMapCache = new Map(), currentMcData = null, currentAaData = null;
 
   function buildPublicWeeksFromGuideline(monthKey, existingWeeks = [], monthDoc = null) {
     const byDate = new Map((Array.isArray(existingWeeks) ? existingWeeks : []).filter(w => w?.date).map(w => [String(w.date).trim(), w]));
-    const docs = weeklyInsightsCache.filter(w => {
+    const docs = weeklyGuidelinesCache.filter(w => {
       const d = String(w.serviceDate || w.service_date || w.date || w.id || "").trim();
       const mk = String(w.monthKey || w.month_key || d.slice(0, 7) || "").trim();
       return mk === monthKey && /^\d{4}-\d{2}-\d{2}$/.test(d);
@@ -50,7 +50,7 @@ export function initMediaPublicationsTab() {
       const rosterSpk = rosterMapCache?.[dateStr] ? String(rosterMapCache[dateStr]).trim() : "";
       const speaker = prev?.speaker && prev.speaker !== "TBA" ? prev.speaker : (rosterSpk || guideSpeaker || "TBA");
       const speakerSource = prev?.speaker && prev.speaker !== "TBA" ? (prev.speakerSource || "manual") : (rosterSpk ? "roster" : (guideSpeaker ? "guideline" : "manual"));
-      const publicSummary = String(w.summary || w.description || w.subtitle || w.narrative || "").trim() || (themeRef ? `Pesan mingguan "${title}" dalam rangkaian tema "${themeRef}".` : `Pesan mingguan "${title}" bagi jemaat.`);
+      const publicSummary = String(w.summary || w.description || w.subtitle || w.focus || w.narrative || "").trim() || (themeRef ? `Pesan mingguan "${title}" dalam rangkaian tema "${themeRef}".` : `Pesan mingguan "${title}" bagi jemaat.`);
       const [yr, mm, dd] = dateStr.split("-");
       return { date: dateStr, weekLabel: `Minggu ${idx + 1} (${Number(dd)}/${mm}/${yr})`, title, speaker, speakerSource, narrative: publicSummary };
     });
@@ -83,7 +83,7 @@ export function initMediaPublicationsTab() {
   async function freshMcDraft(monthKey) {
     rosterMapCache = await fetchRosterSpeakerMap();
     const mDoc = monthlyThemesCache.find(m => String(m.monthKey || m.month_key || m.id || "") === monthKey) || null;
-    const wDocs = weeklyInsightsCache.filter(w => String(w.monthKey || w.month_key || w.serviceDate || w.service_date || w.date || w.id || "").slice(0, 7) === monthKey);
+    const wDocs = weeklyGuidelinesCache.filter(w => String(w.monthKey || w.month_key || w.serviceDate || w.service_date || w.date || w.id || "").slice(0, 7) === monthKey);
     const base = generateMonthlyCompassDraft(monthKey, mDoc, wDocs, rosterMapCache);
     return { ...base, weeks: buildPublicWeeksFromGuideline(monthKey, base.weeks, mDoc), closing: "Kiranya Tuhan Yesus memberkati." };
   }
@@ -97,10 +97,10 @@ export function initMediaPublicationsTab() {
       if (snap.exists()) {
         const rawSaved = snap.data() || {};
         const syncedWeeks = buildPublicWeeksFromGuideline(monthKey, rawSaved.weeks, mDoc);
-        const saved = { monthKey, ...rawSaved, weeks: syncedWeeks, closing: "Kiranya Tuhan Yesus memberkati." };
+        const saved = { monthKey, ...rawSaved, monthThemeTitle: mDoc?.title || rawSaved.monthThemeTitle || "", weeks: syncedWeeks, closing: "Kiranya Tuhan Yesus memberkati." };
         populateMc(saved);
         if (mcDbBadge) { mcDbBadge.textContent = saved.published === false ? "Saved (Draft)" : "Published in DB"; mcDbBadge.className = "inline-block px-3 py-2 rounded-xl text-xs font-bold bg-emerald-100 text-emerald-800"; }
-        if (mcStatusMsg) mcStatusMsg.textContent = `Data ${monthKey} dimuat & disinkronkan dengan Weekly Themes Guideline (klik Save & Publish untuk menyimpan).`;
+        if (mcStatusMsg) mcStatusMsg.textContent = `Data ${monthKey} disinkronkan dari Weekly Themes Guideline (klik Save & Publish untuk menyimpan).`;
         return;
       }
       showEl(mcEditorContainer, false);
@@ -248,12 +248,13 @@ export function initMediaPublicationsTab() {
 
   (async () => {
     try {
-      const [mSnap, wSnap] = await Promise.all([getDocs(collection(db, "monthly_themes")), getDocs(collection(db, "weekly_insights"))]);
+      const [mSnap, wgSnap, wiSnap] = await Promise.all([getDocs(collection(db, "monthly_themes")), getDocs(collection(db, "weekly_guidelines")).catch(() => ({ docs: [] })), getDocs(collection(db, "weekly_insights")).catch(() => ({ docs: [] }))]);
       monthlyMapCache = new Map();
       mSnap.forEach(d => { const raw = d.data() || {}, k = String(raw.month_key || raw.monthKey || d.id || "").trim(); if (/^\d{4}-\d{2}$/.test(k)) monthlyMapCache.set(k, { id: d.id, month_key: k, ...raw }); });
       monthlyThemesCache = Array.from(monthlyMapCache.values());
-      weeklyInsightsCache = wSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-      const rawMonths = [...monthlyThemesCache.map(m => m.month_key), ...weeklyInsightsCache.map(w => String(w.monthKey || w.month_key || w.serviceDate || w.service_date || w.date || w.id || "").slice(0, 7).trim())];
+      const srcDocs = wgSnap.docs.length > 0 ? wgSnap.docs : wiSnap.docs;
+      weeklyGuidelinesCache = srcDocs.map(d => ({ id: d.id, ...d.data() }));
+      const rawMonths = [...monthlyThemesCache.map(m => m.month_key), ...weeklyGuidelinesCache.map(w => String(w.monthKey || w.month_key || w.serviceDate || w.service_date || w.date || w.id || "").slice(0, 7).trim())];
       const months = buildCompassMonthOptions(rawMonths);
       if (mcMonthSelect) {
         mcMonthSelect.innerHTML = months.map(k => `<option value="${k}">${formatMonthOptionLabel(k)}</option>`).join("");
