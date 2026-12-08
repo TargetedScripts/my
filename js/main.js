@@ -1,11 +1,12 @@
 /**
  * Nama Script: js/main.js
- * File Terkoneksi / Dipakai: index.html, js/ui/header-nav.js, js/ui/portal-sections.js, js/ui/public-portal-fallback.js, js/ui-portal.js, js/auth.js
- * Tujuan Script: Entry point utama MyIFGFPalmy (< 200 baris aktif) yang menginisialisasi portal publik terhubung Firestore serta menampilkan error fallback jika gagal.
+ * File Terkoneksi / Dipakai: index.html, js/ui/header-nav.js, js/ui/media-services-bridge.js, js/ui/portal-sections.js, js/ui/public-portal-fallback.js, js/ui-portal.js, js/auth.js
+ * Tujuan Script: Entry point utama MyIFGFPalmy (< 200 baris aktif) yang menginisialisasi portal publik, autentikasi, serta bridge sub-tab Media & Services.
  */
 
 import { renderFallbackChurchPortal } from "./ui/public-portal-fallback.js";
 import { bindThreeTabNavigation, enforceThreeTabHeader, switchPrimaryTab } from "./ui/header-nav.js";
+import { bindMediaServicesTabBridge } from "./ui/media-services-bridge.js";
 
 const BOOT_TIMEOUT_MS = 15000;
 let isBootstrapped = false;
@@ -62,7 +63,6 @@ function getEls() {
 
 async function loadPortalFeed(portalMod, initMemberFn) {
   try {
-    // Prioritaskan initPublicPortal dari ui-portal.js agar data Firestore tampil sesuai struktur asli
     if (typeof portalMod?.initPublicPortal === "function") {
       await portalMod.initPublicPortal();
     }
@@ -145,6 +145,7 @@ async function initApp() {
   els.app?.classList.remove("hidden");
 
   bindThreeTabNavigation();
+  bindMediaServicesTabBridge();
   switchPrimaryTab("public");
   await loadPortalFeed(portalMod, null);
 
