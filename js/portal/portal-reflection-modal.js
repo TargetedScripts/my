@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-reflection-modal.js
 File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ../curriculum/curriculum-reflections.js
-Tujuan Script: Menampilkan popup window edit harian saat tombol Edit diklik dan menyinkronkan penyimpanan ke form utama.
+Tujuan Script: Menampilkan popup window edit harian saat tombol Edit diklik, mengisi Reflection Title secara otomatis bila tersedia atau default tanggal, dan menyinkronkan penyimpanan ke form utama.
 */
 
 let modalState = { bound: false, onSaved: null };
@@ -17,7 +17,7 @@ function getOrCreateReflectionModal() {
     <div id="curr-ref-modal-card" class="w-full max-w-xl rounded-2xl bg-white border border-slate-200 shadow-2xl p-4 sm:p-5 space-y-3 text-xs max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
         <div>
-          <h5 id="curr-ref-modal-title" class="font-bold text-sm text-slate-900">Single Entry / Edit Reflection</h5>
+          <h5 id="curr-ref-modal-header" class="font-bold text-sm text-slate-900">Single Entry / Edit Reflection</h5>
           <p id="curr-ref-modal-date-label" class="text-[11px] font-semibold text-slate-500"></p>
         </div>
         <button type="button" id="curr-ref-modal-close-btn" aria-label="Close modal" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">Close</button>
@@ -61,6 +61,22 @@ function formatIsoToDisplayDate(isoDate = "") {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : String(isoDate || "");
 }
 
+function resolveReflectionTitle(item = {}, isoDate = "") {
+  const direct = String(
+    item.title ||
+      item.englishTitle ||
+      item.reflectionTitle ||
+      item.judulRefleksi ||
+      item.judul ||
+      item.temaMingguan ||
+      item.temaBulanan ||
+      ""
+  ).trim();
+  if (direct) return direct;
+  const disp = isoDate ? formatIsoToDisplayDate(isoDate) : "";
+  return disp ? `Daily Reflection (${disp})` : "";
+}
+
 function syncReflectionSourceForm(payload) {
   const dateEl = document.getElementById("curr-ref-date");
   const verseEl = document.getElementById("curr-ref-verse");
@@ -101,14 +117,16 @@ function bindModalEventsOnce(modal) {
 
   document.getElementById("form-curr-ref-modal")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const dateVal = String(document.getElementById("curr-ref-modal-date")?.value || "").trim();
+    const rawTitle = String(document.getElementById("curr-ref-modal-title")?.value || "").trim();
+    const finalTitle = rawTitle || resolveReflectionTitle({}, dateVal) || "Daily Reflection";
     const payload = {
-      date: document.getElementById("curr-ref-modal-date")?.value || "",
+      date: dateVal,
       scripture: document.getElementById("curr-ref-modal-verse")?.value || "",
-      title: document.getElementById("curr-ref-modal-title")?.value || "",
+      title: finalTitle,
       reflection: document.getElementById("curr-ref-modal-body")?.value || "",
       prayer: document.getElementById("curr-ref-modal-prayer")?.value || ""
     };
-    // Sinkronkan ke form sumber lalu submit agar logika simpan yang sudah berjalan tetap dipakai
     syncReflectionSourceForm(payload);
     const sourceForm = document.getElementById("form-curr-reflection");
     if (sourceForm) {
@@ -130,7 +148,7 @@ export function openReflectionEditModal(item = {}, onSaved = null) {
     item.dateKey || item.reflection_date || item.devotion_date || item.tanggal || item.date || ""
   ).trim();
   const verse = item.scripture || item.verse || [item.ayat1Ref, item.ayat2Ref].filter(Boolean).join(" • ") || "";
-  const title = item.title || item.englishTitle || item.temaMingguan || item.temaBulanan || "";
+  const title = resolveReflectionTitle(item, isoDate);
   const body = item.reflection || item.body || item.coreMessage || item.formattedText || "";
   const prayer = item.prayer || item.doa || "";
 
