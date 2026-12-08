@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-curriculum-view.js
 File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ./portal-reflection-modal.js
-Tujuan Script: Membangun struktur DOM sub-tab Curriculum di My Portal tanpa tombol seed atau panel bulk import, serta memakai popup modal untuk form Daily Reflection.
+Tujuan Script: Membangun struktur DOM sub-tab Curriculum di My Portal tanpa tombol seed, panel bulk import, atau box header ekstra di atas daftar Daily Reflection.
 */
 
 export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
@@ -137,15 +137,9 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
       </div>
 
       <div id="curr-subpanel-daily-reflection" class="curr-subpanel hidden space-y-4">
-        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h4 class="font-bold text-sm text-slate-900">Daily Reflection Manager</h4>
-            <p class="text-[11px] text-slate-500">Single entry, search, edit in popup, and delete daily reflections.</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <button type="button" id="curr-ref-open-modal-btn" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg text-xs">New / Edit Reflection</button>
-            <span id="curr-ref-status" class="text-[11px] font-semibold text-emerald-700"></span>
-          </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+          <span id="curr-ref-status" class="text-[11px] font-semibold text-emerald-700"></span>
+          <button type="button" id="curr-ref-open-modal-btn" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg text-xs">New / Edit Reflection</button>
         </div>
         <form id="form-curr-reflection" class="hidden"></form>
         <input type="hidden" id="curr-ref-date" />
