@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-member-events.js
-File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-my-curriculum.js, js/ui/portal-disciples-ui.js
-Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal, dan mendelegasikan aksi sub-tab ke modul masing-masing.
+File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-my-curriculum.js, js/service-archives-tab.js
+Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal (termasuk Media & Services), dan mendelegasikan aksi sub-tab ke modul masing-masing.
 */
 
 import { updateMyContactProfile } from "../db-portal.js";
@@ -15,25 +15,53 @@ import { renderMyPortalSubtabs } from "./portal-my-subtabs.js";
 import { handleChurchInfoSubmit } from "./portal-subtab-church-info.js";
 import { handleAnnouncementSubmit, handleAnnouncementDelete } from "./portal-subtab-announcements.js";
 import { renderMyPortalCurriculumSubtab, hideMyPortalCurriculumSubtab } from "./portal-my-curriculum.js";
+import { initMediaServicesTab, refreshServiceArchives } from "../service-archives-tab.js";
 
 const VALID_MY_SUBTABS = new Set(["profile", "church-info", "announcements", "dept-roles", "curriculum", "media-services", "disciples"]);
+
+function toggleMediaServicesSubpanel(show) {
+  const profilePanel = document.getElementById("myportal-subpanel-profile");
+  const mediaPanel = document.getElementById("myportal-subpanel-media-services");
+  if (mediaPanel) {
+    mediaPanel.classList.toggle("hidden", !show);
+    mediaPanel.style.display = show ? "block" : "none";
+  }
+  if (profilePanel && show) {
+    profilePanel.classList.add("hidden");
+  }
+  if (show) {
+    initMediaServicesTab();
+    refreshServiceArchives();
+  }
+}
 
 export function applyMyPortalSubtabView(portalState, subtabKey) {
   if (!portalState) return;
   const resolvedKey = VALID_MY_SUBTABS.has(subtabKey) ? subtabKey : "profile";
   portalState.activeMySubtab = resolvedKey;
+
+  const profilePanel = document.getElementById("myportal-subpanel-profile");
+  if (profilePanel && resolvedKey !== "media-services") {
+    profilePanel.classList.remove("hidden");
+  }
+
   applyMemberPortalLayoutOrder(portalState);
 
   const memberBody = document.getElementById("member-selfservice-body");
   if (resolvedKey === "curriculum") {
+    toggleMediaServicesSubpanel(false);
     Array.from(memberBody?.children || []).forEach(child => {
       if (child.id !== "myportal-curriculum-subpanel") child.classList.add("hidden");
     });
     renderMyPortalCurriculumSubtab(memberBody, portalState.profile).catch(err => {
       console.error("[portal-member-events] Failed to render Curriculum subtab:", err);
     });
+  } else if (resolvedKey === "media-services") {
+    hideMyPortalCurriculumSubtab();
+    toggleMediaServicesSubpanel(true);
   } else {
     hideMyPortalCurriculumSubtab();
+    toggleMediaServicesSubpanel(false);
   }
 
   renderMyPortalSubtabs({ ...portalState, activeSubtab: resolvedKey });
