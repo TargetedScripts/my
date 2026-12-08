@@ -1,8 +1,10 @@
 /**
  * Nama Script: js/ui/portal-sections.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/main.js; menyuplai wadah DOM untuk Church Portal dan My Portal
- * Tujuan Script: Merender kerangka bagian Church Portal dan My Portal (beserta sub-tab Departments & Service Roles, Curriculum, dan Media & Services).
+ * Tujuan Script: Merender kerangka bagian Church Portal dan My Portal beserta sub-tab Sunday Service Archive dan The Annual Anchor (< 200 baris aktif).
  */
+
+import { ensureAnnualAnchorPanelUI } from "./annual-anchor-panel-ui.js";
 
 let isPortalSectionsMounted = false;
 
@@ -179,9 +181,6 @@ function buildMyPortalSectionHtml() {
   `;
 }
 
-/**
- * Menyisipkan bagian Church Portal dan My Portal ke dalam container mount secara idempoten.
- */
 export function mountPortalSections(mountId = "portal-panels-mount") {
   const mountEl = document.getElementById(mountId);
   if (!mountEl) {
@@ -190,6 +189,7 @@ export function mountPortalSections(mountId = "portal-panels-mount") {
   }
 
   if (isPortalSectionsMounted && mountEl.querySelector("#panel-public") && mountEl.querySelector("#panel-myportal")) {
+    ensureAnnualAnchorPanelUI();
     return true;
   }
 
@@ -198,6 +198,7 @@ export function mountPortalSections(mountId = "portal-panels-mount") {
     wrapper.className = "space-y-4";
     wrapper.innerHTML = `${buildPublicSectionHtml()}${buildMyPortalSectionHtml()}`;
     mountEl.appendChild(wrapper);
+    ensureAnnualAnchorPanelUI();
     isPortalSectionsMounted = true;
     return true;
   } catch (err) {
