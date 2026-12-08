@@ -48,6 +48,48 @@ function buildPublicSectionHtml() {
   `;
 }
 
+function buildMediaServicesArchiveHtml() {
+  return `
+    <div id="sa-tab-archive-card" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="font-bold text-sm text-slate-900">🎬 Sunday Service Archive</h3>
+        <span id="sa-tab-count" class="text-xs font-semibold text-slate-500"></span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <input type="text" id="sa-tab-search" placeholder="Search date, title, speaker, link..." class="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white" />
+        <select id="sa-tab-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white">
+          <option value="ALL">All Status</option>
+          <option value="PUBLISHED">Published Only</option>
+          <option value="DRAFT">Draft Only</option>
+        </select>
+      </div>
+      <div id="sa-tab-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </div>
+
+    <form id="sa-tab-form" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <h3 id="sa-tab-form-title" class="font-bold text-sm text-slate-900">➕ Add Sunday Service Archive</h3>
+        <button type="button" id="sa-tab-reset" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs">New Entry</button>
+      </div>
+      <input type="hidden" id="sa-tab-edit-id" value="" />
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div><label class="font-semibold text-slate-700">Service Date *</label><input type="date" id="sa-tab-date" required class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" /></div>
+        <div><label class="font-semibold text-slate-700">Sermon Title *</label><input type="text" id="sa-tab-title" required class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1 font-semibold" /></div>
+        <div><label class="font-semibold text-slate-700">Speaker *</label><input type="text" id="sa-tab-speaker" required class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" /></div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div><label class="font-semibold text-slate-700">YouTube Link</label><input type="url" id="sa-tab-youtube" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" /></div>
+        <div><label class="font-semibold text-slate-700">Post Link</label><input type="url" id="sa-tab-post" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" /></div>
+        <div><label class="font-semibold text-slate-700">Poster Link *</label><input type="url" id="sa-tab-poster" required class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" /></div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="sa-tab-published" checked class="rounded border-slate-300" /><span class="font-semibold text-slate-700">Published</span></label>
+        <div class="flex items-center gap-3"><span id="sa-tab-status" class="text-xs font-semibold text-emerald-700"></span><button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg">💾 Save Archive</button></div>
+      </div>
+    </form>
+  `;
+}
+
 function buildMyPortalSectionHtml() {
   return `
     <section id="panel-myportal" class="tab-panel hidden space-y-4">
@@ -131,7 +173,7 @@ function buildMyPortalSectionHtml() {
       </div>
 
       <div id="myportal-subpanel-media-services" class="myportal-subpanel hidden space-y-4">
-        <div id="media-services-mount" class="space-y-4"></div>
+        <div id="media-services-mount" class="space-y-4">${buildMediaServicesArchiveHtml()}</div>
       </div>
     </section>
   `;
