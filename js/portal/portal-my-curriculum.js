@@ -42,6 +42,10 @@ function normalizeReflectionItem(item = {}) {
     item.temaBulanan ||
     (dateKey ? `Reflection ${dateKey}` : item.id || "");
   const prayer = item.prayer || item.doa || "";
+  // Pertahankan pertanyaan refleksi agar siap dirender di kartu daftar renungan
+  const reflectionQuestion = String(
+    item.pertanyaanRefleksi || item.reflectionQuestion || item.reflection_question || ""
+  ).trim();
 
   return {
     ...item,
@@ -51,7 +55,9 @@ function normalizeReflectionItem(item = {}) {
     title,
     scripture,
     reflection,
-    prayer
+    prayer,
+    pertanyaanRefleksi: reflectionQuestion,
+    reflectionQuestion
   };
 }
 
@@ -84,7 +90,20 @@ async function fetchReflectionsForCurriculum() {
     const norm = normalizeReflectionItem(raw);
     if (!norm.dateKey) return;
     const prev = byDate.get(norm.dateKey);
-    byDate.set(norm.dateKey, prev ? { ...prev, ...norm, title: norm.title || prev.title, reflection: norm.reflection || prev.reflection, scripture: norm.scripture || prev.scripture, prayer: norm.prayer || prev.prayer } : norm);
+    byDate.set(
+      norm.dateKey,
+      prev
+        ? {
+            ...prev,
+            ...norm,
+            title: norm.title || prev.title,
+            reflection: norm.reflection || prev.reflection,
+            scripture: norm.scripture || prev.scripture,
+            prayer: norm.prayer || prev.prayer,
+            pertanyaanRefleksi: norm.pertanyaanRefleksi || prev.pertanyaanRefleksi
+          }
+        : norm
+    );
   });
 
   return Array.from(byDate.values());
