@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-my-curriculum.js
 File Terkoneksi / Dipakai: ./portal-member-ui.js, ./portal-member-events.js, ./portal-my-curriculum-view.js, ./portal-my-curriculum-themes.js, ./portal-reflection-modal.js, ../db-portal.js, ../db-content.js, ../curriculum/curriculum-reflections.js, ../firebase-config.js
-Tujuan Script: Mengontrol state, hak akses user, pemuatan data Firestore (termasuk weekly_guidelines), dan pergantian sub-tab Curriculum di dalam My Portal.
+Tujuan Script: Mengontrol state, hak akses user, pemuatan data Firestore (termasuk weekly_guidelines), pergantian sub-tab Curriculum, dan pemicu popup edit renungan.
 */
 
 import { db } from "../firebase-config.js";
@@ -124,7 +124,6 @@ function switchInternalCurrSubtab(subtab) {
 }
 
 async function reloadMyPortalCurriculumData() {
-  // Data 2027 sudah berada di Firestore; auto-seed lama tidak dijalankan lagi
   const [months, weeks, reflections] = await Promise.all([
     typeof dbPortal.getPublicMonthlyThemes === "function" ? dbPortal.getPublicMonthlyThemes().catch(() => []) : Promise.resolve([]),
     fetchWeeklyGuidelinesForPortal(),
@@ -140,22 +139,43 @@ async function reloadMyPortalCurriculumData() {
   renderDailyReflectionsList(currPanelState);
 }
 
+function findReflectionByTrigger(btn) {
+  const dateKey = String(
+    btn.dataset.editReflection || btn.dataset.dateKey || btn.dataset.date || btn.dataset.refEdit || ""
+  ).trim();
+  if (dateKey) {
+    const match = currPanelState.dailyReflections.find(
+      (row) => String(row.dateKey || row.id || row.reflection_date || "") === dateKey
+    );
+    if (match) return match;
+  }
+  const card = btn.closest("[data-date-key], [data-date], article, .bg-white");
+  const text = card ? card.textContent : "";
+  const dmy = text.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/);
+  if (dmy) {
+    const iso = `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+    const byDmy = currPanelState.dailyReflections.find(
+      (row) => String(row.dateKey || row.id || row.reflection_date || "") === iso
+    );
+    if (byDmy) return byDmy;
+  }
+  return { dateKey };
+}
+
 function bindReflectionModalTriggers(panel) {
-  // Buka popup edit otomatis saat tombol Edit atau tombol New / Edit Reflection diklik
   panel.addEventListener("click", (e) => {
     if (e.target.closest("#curr-ref-open-modal-btn")) {
       openReflectionEditModal({}, reloadMyPortalCurriculumData);
       return;
     }
-    const editBtn = e.target.closest("[data-edit-reflection], .btn-edit-reflection, [data-ref-edit]");
-    if (!editBtn) return;
-    const dateKey = String(
-      editBtn.dataset.editReflection || editBtn.dataset.dateKey || editBtn.dataset.date || editBtn.dataset.refEdit || ""
-    ).trim();
-    const found = currPanelState.dailyReflections.find(
-      (row) => String(row.dateKey || row.id || row.reflection_date || "") === dateKey
-    );
-    openReflectionEditModal(found || { dateKey }, reloadMyPortalCurriculumData);
+    const btn = e.target.closest("button, a");
+    if (!btn) return;
+    const isEdit =
+      btn.matches("[data-edit-reflection], .btn-edit-reflection, [data-ref-edit]") ||
+      /\bedit\b/i.test(btn.textContent || "");
+    if (!isEdit) return;
+    const item = findReflectionByTrigger(btn);
+    openReflectionEditModal(item, reloadMyPortalCurriculumData);
   });
 }
 
