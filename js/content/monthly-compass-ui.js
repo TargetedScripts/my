@@ -1,6 +1,6 @@
 /**
  * Nama Script: js/content/monthly-compass-ui.js
- * File Terkoneksi / Dipakai: ../media-publications-tab.js, ./gemini-compass-ai.js
+ * File Terkoneksi / Dipakai: ../media-publications-tab.js, ./gemini-compass-ai.js, ./publications-draft-helpers.js
  * Tujuan Script: Menyiapkan tombol AI di Bagian 1 & 3, tab/panel record Gemini API key, dan opsi bulan 2027 (< 200 baris aktif).
  */
 
@@ -46,18 +46,29 @@ export function ensureCompassActionButtons() {
   }
 }
 
-export function ensureGeminiApiKeyTabUI() {
+function findCompassContainer() {
   const monthSelect = document.getElementById("mc-month-select");
-  const anchorContainer = monthSelect?.closest(".space-y-4, .grid, div")?.parentElement;
-  if (!anchorContainer || document.getElementById("mc-apikey-tab-bar")) return;
+  return (
+    monthSelect?.closest("#archive-subpanel-monthly-compass") ||
+    monthSelect?.closest(".bg-white, .rounded-2xl, .rounded-xl") ||
+    document.getElementById("media-services-mount") ||
+    document.getElementById("myportal-subpanel-media-services") ||
+    document.body
+  );
+}
+
+export function ensureGeminiApiKeyTabUI() {
+  if (document.getElementById("mc-apikey-tab-bar")) return;
+  const target = findCompassContainer();
+  if (!target) return;
 
   const savedKey = getSavedGeminiApiKey();
   const tabBar = document.createElement("div");
   tabBar.id = "mc-apikey-tab-bar";
-  tabBar.className = "flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 text-xs";
+  tabBar.className = "flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-white text-xs";
   tabBar.innerHTML = `
     <div class="flex items-center gap-2">
-      <button type="button" id="mc-toggle-apikey-tab" class="px-3 py-1.5 rounded-lg font-bold bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-300">
+      <button type="button" id="mc-toggle-apikey-tab" class="px-3 py-1.5 rounded-lg font-bold bg-slate-900 text-amber-400 hover:bg-slate-800">
         🔑 Gemini API Key Tab
       </button>
       <span id="mc-apikey-status-badge" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${
@@ -66,17 +77,17 @@ export function ensureGeminiApiKeyTabUI() {
         ${savedKey ? `Key Recorded (...${esc(savedKey.slice(-4))})` : "No Key Recorded"}
       </span>
     </div>
-    <span class="text-[11px] text-slate-500">Saved locally in browser (not committed to GitHub)</span>
+    <span class="text-[11px] text-slate-500">Stored in browser localStorage (not in GitHub repo)</span>
   `;
 
   const panel = document.createElement("div");
   panel.id = "mc-apikey-panel";
   panel.className = "hidden p-3.5 rounded-xl border border-slate-300 bg-slate-50 space-y-2 text-xs";
   panel.innerHTML = `
-    <div class="font-bold text-slate-900">Record Gemini API Key (Browser Storage)</div>
-    <p class="text-[11px] text-slate-600">Enter your Gemini API key from Google AI Studio for AI draft generation. If you previously pasted a key in chat, revoke it and record a new key here.</p>
+    <div class="font-bold text-slate-900">Record Gemini API Key</div>
+    <p class="text-[11px] text-slate-600">Save your Gemini API key for AI draft generation. Revoke any key previously shared in chat and use a fresh key.</p>
     <div class="flex flex-col sm:flex-row gap-2">
-      <input type="password" id="mc-gemini-key-input" value="${esc(savedKey)}" placeholder="Paste Gemini API key here..." class="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg font-mono text-xs" />
+      <input type="password" id="mc-gemini-key-input" value="${esc(savedKey)}" placeholder="Enter Gemini API key..." class="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg font-mono text-xs" />
       <button type="button" id="mc-save-apikey-btn" class="px-3.5 py-1.5 rounded-lg font-bold bg-slate-900 text-amber-400 hover:bg-slate-800">
         Save Key
       </button>
@@ -87,8 +98,8 @@ export function ensureGeminiApiKeyTabUI() {
     <p id="mc-apikey-feedback" class="text-[11px] text-slate-600"></p>
   `;
 
-  anchorContainer.appendChild(tabBar);
-  anchorContainer.appendChild(panel);
+  target.appendChild(tabBar);
+  target.appendChild(panel);
 }
 
 export function formatMonthOptionLabel(monthKey = "") {
