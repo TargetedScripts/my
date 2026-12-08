@@ -7,8 +7,11 @@
 import { MONTH_NAMES_ID } from "./publications-draft-helpers.js";
 
 const STORAGE_KEY = "myifgf_gemini_api_key";
-const GEMINI_ENDPOINT =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+const GEMINI_MODELS = [
+  "gemini-2.0-flash",
+  "gemini-1.5-flash-latest",
+  "gemini-1.5-flash"
+];
 
 export function getSavedGeminiApiKey() {
   try {
@@ -39,22 +42,29 @@ function formatMonthLabel(monthKey = "") {
 }
 
 async function callGeminiText(prompt, apiKey) {
-  const res = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.7, maxOutputTokens: 512 }
-    })
-  });
-  if (!res.ok) {
+  let lastErr = null;
+  for (const model of GEMINI_MODELS) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.7, maxOutputTokens: 512 }
+      })
+    });
+    if (res.ok) {
+      const json = await res.json();
+      const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      if (String(text).trim()) return String(text).trim();
+      lastErr = new Error(`Empty response from ${model}.`);
+      continue;
+    }
     const errText = await res.text().catch(() => "");
-    throw new Error(`Gemini API error (${res.status}): ${errText.slice(0, 140)}`);
+    lastErr = new Error(`${model} (${res.status}): ${errText.slice(0, 120)}`);
+    if (res.status !== 404 && res.status !== 400) break;
   }
-  const json = await res.json();
-  const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-  if (!String(text).trim()) throw new Error("Empty response from Gemini API.");
-  return String(text).trim();
+  throw lastErr || new Error("Gemini API request failed.");
 }
 
 export function buildFallbackOpening(monthKey, monthDoc) {
