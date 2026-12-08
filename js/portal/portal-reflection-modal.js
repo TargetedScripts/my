@@ -1,7 +1,7 @@
 /*
 Nama Script: js/portal/portal-reflection-modal.js
 File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ../curriculum/curriculum-reflections.js
-Tujuan Script: Menampilkan popup modal edit harian saat tombol Edit pada daftar Daily Reflection diklik dan menyinkronkan penyimpanan ke form utama.
+Tujuan Script: Menampilkan popup window edit harian saat tombol Edit diklik dan menyinkronkan penyimpanan ke form utama.
 */
 
 let modalState = { bound: false, onSaved: null };
@@ -17,7 +17,7 @@ function getOrCreateReflectionModal() {
     <div id="curr-ref-modal-card" class="w-full max-w-xl rounded-2xl bg-white border border-slate-200 shadow-2xl p-4 sm:p-5 space-y-3 text-xs max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
         <div>
-          <h5 id="curr-ref-modal-title" class="font-bold text-sm text-slate-900">Edit Daily Reflection</h5>
+          <h5 id="curr-ref-modal-title" class="font-bold text-sm text-slate-900">Single Entry / Edit Reflection</h5>
           <p id="curr-ref-modal-date-label" class="text-[11px] font-semibold text-slate-500"></p>
         </div>
         <button type="button" id="curr-ref-modal-close-btn" aria-label="Close modal" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">Close</button>
@@ -25,7 +25,7 @@ function getOrCreateReflectionModal() {
       <form id="form-curr-ref-modal" class="space-y-2.5">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
-            <label class="font-semibold text-slate-700">Date (YYYY-MM-DD) *</label>
+            <label class="font-semibold text-slate-700">Date (dd/mm/yyyy) *</label>
             <input type="date" id="curr-ref-modal-date" required class="w-full px-2.5 py-1.5 border rounded-lg bg-white mt-0.5" />
           </div>
           <div>
