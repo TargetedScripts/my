@@ -1,13 +1,15 @@
 /**
  * Nama Script: js/media-publications-tab.js
- * File Terkoneksi / Dipakai: ./firebase-config.js, ./content/publications-draft-helpers.js, ./content/annual-anchor-monthly-sync.js
- * Tujuan Script: Mengelola subtab The Monthly Compass dan The Annual Anchor (< 200 baris aktif) dengan sinkronisasi dua arah ke monthly_themes.
+ * File Terkoneksi / Dipakai: ./firebase-config.js, ./content/publications-draft-helpers.js, ./content/annual-anchor-monthly-sync.js, ./content/gemini-compass-ai.js, ./content/monthly-compass-ui.js
+ * Tujuan Script: Mengelola subtab The Monthly Compass (mulai Jan 2027) & The Annual Anchor (< 200 baris aktif).
  */
 
 import { db } from "./firebase-config.js";
 import { collection, doc, getDoc, getDocs, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { MONTH_NAMES_ID, esc, setVal, showEl, generateAnnualAnchorDraft, generateMonthlyCompassDraft, fetchRosterSpeakerMap } from "./content/publications-draft-helpers.js";
 import { fetchMonthlyThemesMap, mergeMonthsWithCurriculum, syncMonthsToMonthlyThemes } from "./content/annual-anchor-monthly-sync.js";
+import { getSavedGeminiApiKey, setSavedGeminiApiKey, generateOpeningDraftWithAI, generateReflectionDraftWithAI } from "./content/gemini-compass-ai.js";
+import { buildCompassMonthOptions, ensureCompassActionButtons, ensureGeminiApiKeyTabUI, formatMonthOptionLabel } from "./content/monthly-compass-ui.js";
 
 export function initMediaPublicationsTab() {
   const subtabButtons = document.querySelectorAll(".archive-subtab");
@@ -26,6 +28,9 @@ export function initMediaPublicationsTab() {
   const mcMonthSelect = document.getElementById("mc-month-select"), mcDbBadge = document.getElementById("mc-db-badge"), mcStatusMsg = document.getElementById("mc-status-msg"), mcEditorContainer = document.getElementById("mc-editor-container"), mcPublishedCheck = document.getElementById("mc-published-check"), mcGreeting = document.getElementById("mc-greeting"), mcThemeRef = document.getElementById("mc-theme-ref"), mcIntro = document.getElementById("mc-intro"), mcWeeksEditor = document.getElementById("mc-weeks-editor"), mcReflection = document.getElementById("mc-reflection"), mcClosing = document.getElementById("mc-closing"), mcSyncRosterBtn = document.getElementById("mc-sync-roster-btn"), mcRegenerateBtn = document.getElementById("mc-regenerate-btn"), mcPublishBtn = document.getElementById("mc-publish-btn");
   const aaYearSelect = document.getElementById("aa-year-select"), aaDbBadge = document.getElementById("aa-db-badge"), aaStatusMsg = document.getElementById("aa-status-msg"), aaEditorContainer = document.getElementById("aa-editor-container"), aaPublishedCheck = document.getElementById("aa-published-check"), aaTitle = document.getElementById("aa-title"), aaSubtitle = document.getElementById("aa-subtitle"), aaPrologue = document.getElementById("aa-prologue"), aaGreeting = document.getElementById("aa-greeting"), aaWelcome = document.getElementById("aa-welcome"), aaMonthsEditor = document.getElementById("aa-months-editor"), aaReflection = document.getElementById("aa-reflection"), aaClosing = document.getElementById("aa-closing"), aaRegenerateBtn = document.getElementById("aa-regenerate-btn"), aaPublishBtn = document.getElementById("aa-publish-btn");
 
+  ensureGeminiApiKeyTabUI();
+  ensureCompassActionButtons();
+
   let monthlyThemesCache = [], weeklyInsightsCache = [], rosterMapCache = {}, monthlyMapCache = new Map(), currentMcData = null, currentAaData = null;
 
   function renderMcWeeks(weeks = []) {
@@ -40,14 +45,15 @@ export function initMediaPublicationsTab() {
       const base = currentMcData?.weeks?.[idx] || {}, spk = card.querySelector('[data-field="speaker"]')?.value.trim() || base.speaker || "";
       return { date: base.date || "", weekLabel: base.weekLabel || `Minggu ${idx + 1}`, title: card.querySelector('[data-field="title"]')?.value.trim() || base.title || "", speaker: spk, speakerSource: spk !== (base.speaker || "") ? "manual" : (base.speakerSource || "manual"), narrative: card.querySelector('[data-field="narrative"]')?.value.trim() || base.narrative || "" };
     });
-    return { monthKey, year: yr, monthThemeTitle: (mcThemeRef?.value || "").trim(), greeting: (mcGreeting?.value || "").trim() || "Shalom,", intro: (mcIntro?.value || "").trim(), weeks, reflection: (mcReflection?.value || "").trim(), closing: (mcClosing?.value || "").trim() || "Kiranya Tuhan Yesus memberkati.", published: Boolean(mcPublishedCheck?.checked) };
+    return { monthKey, year: yr, monthThemeTitle: (mcThemeRef?.value || "").trim(), greeting: (mcGreeting?.value || "").trim() || "Shalom,", intro: (mcIntro?.value || "").trim(), weeks, reflection: (mcReflection?.value || "").trim(), closing: "Kiranya Tuhan Yesus memberkati.", published: Boolean(mcPublishedCheck?.checked) };
   }
 
   function populateMc(data) {
     currentMcData = data;
+    ensureCompassActionButtons();
     if (mcPublishedCheck) mcPublishedCheck.checked = data.published !== false;
     setVal(mcGreeting, data.greeting || "Shalom,"); setVal(mcThemeRef, data.monthThemeTitle || ""); setVal(mcIntro, data.intro || "");
-    renderMcWeeks(data.weeks || []); setVal(mcReflection, data.reflection || ""); setVal(mcClosing, data.closing || "Kiranya Tuhan Yesus memberkati.");
+    renderMcWeeks(data.weeks || []); setVal(mcReflection, data.reflection || ""); setVal(mcClosing, "Kiranya Tuhan Yesus memberkati.");
     showEl(mcEditorContainer, true);
   }
 
@@ -64,7 +70,7 @@ export function initMediaPublicationsTab() {
     try {
       const snap = await getDoc(doc(db, "monthly_compass", monthKey));
       if (snap.exists()) {
-        const saved = { monthKey, ...snap.data() };
+        const saved = { monthKey, ...snap.data(), closing: "Kiranya Tuhan Yesus memberkati." };
         populateMc(saved);
         if (mcDbBadge) { mcDbBadge.textContent = saved.published === false ? "Saved (Draft)" : "Published in DB"; mcDbBadge.className = "inline-block px-3 py-2 rounded-xl text-xs font-bold bg-emerald-100 text-emerald-800"; }
         if (mcStatusMsg) mcStatusMsg.textContent = `Data The Monthly Compass untuk ${monthKey} sudah ada di database dan dimuat ke editor.`;
@@ -76,6 +82,23 @@ export function initMediaPublicationsTab() {
       populateMc(await freshMcDraft(monthKey));
       if (mcStatusMsg) mcStatusMsg.textContent = `Draf baru ${monthKey} berhasil di-generate ke editor.`;
     } catch (err) { if (mcStatusMsg) mcStatusMsg.textContent = `Gagal memuat ${monthKey}: ${err.message}`; }
+  }
+
+  async function handleRegenerateIntro() {
+    const mk = mcMonthSelect?.value; if (!mk) return;
+    const mDoc = monthlyThemesCache.find(m => String(m.monthKey || m.month_key || m.id || "") === mk) || { title: mcThemeRef?.value || "" };
+    const res = await generateOpeningDraftWithAI(mk, mDoc, mcIntro?.value || "");
+    setVal(mcIntro, res.text);
+    if (mcStatusMsg) mcStatusMsg.textContent = `${mk} Intro: ${res.reason}`;
+  }
+
+  async function handleRegenerateReflection() {
+    const mk = mcMonthSelect?.value; if (!mk) return;
+    const cur = collectMcState();
+    const res = await generateReflectionDraftWithAI(mk, cur.monthThemeTitle, cur.weeks, mcReflection?.value || "");
+    setVal(mcReflection, res.text);
+    setVal(mcClosing, "Kiranya Tuhan Yesus memberkati.");
+    if (mcStatusMsg) mcStatusMsg.textContent = `${mk} Reflection: ${res.reason}`;
   }
 
   function renderAaMonths(months = []) {
@@ -130,6 +153,31 @@ export function initMediaPublicationsTab() {
     } catch (err) { if (aaStatusMsg) aaStatusMsg.textContent = `Gagal memuat tahun ${yearStr}: ${err.message}`; }
   }
 
+  document.getElementById("mc-toggle-apikey-tab")?.addEventListener("click", () => {
+    document.getElementById("mc-apikey-panel")?.classList.toggle("hidden");
+  });
+  document.getElementById("mc-save-apikey-btn")?.addEventListener("click", () => {
+    const val = document.getElementById("mc-gemini-key-input")?.value || "";
+    const ok = setSavedGeminiApiKey(val);
+    const badge = document.getElementById("mc-apikey-status-badge");
+    const fb = document.getElementById("mc-apikey-feedback");
+    const cur = getSavedGeminiApiKey();
+    if (badge) {
+      badge.textContent = cur ? `Key Recorded (...${cur.slice(-4)})` : "No Key Recorded";
+      badge.className = `px-2.5 py-1 rounded-full text-[11px] font-bold ${cur ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"}`;
+    }
+    if (fb) fb.textContent = ok ? (cur ? "Gemini API key saved to browser storage." : "Gemini API key removed.") : "Unable to save key in browser storage.";
+  });
+  document.getElementById("mc-clear-apikey-btn")?.addEventListener("click", () => {
+    setSavedGeminiApiKey("");
+    const inp = document.getElementById("mc-gemini-key-input");
+    if (inp) inp.value = "";
+    const badge = document.getElementById("mc-apikey-status-badge");
+    const fb = document.getElementById("mc-apikey-feedback");
+    if (badge) { badge.textContent = "No Key Recorded"; badge.className = "px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900"; }
+    if (fb) fb.textContent = "Gemini API key cleared.";
+  });
+
   mcMonthSelect?.addEventListener("change", () => selectMcMonth(mcMonthSelect.value, true));
   mcSyncRosterBtn?.addEventListener("click", async () => {
     const mk = mcMonthSelect.value; if (!mk) return;
@@ -138,11 +186,9 @@ export function initMediaPublicationsTab() {
     populateMc({ ...cur, weeks: (cur.weeks || []).map(w => w.date && rosterMapCache[w.date] ? { ...w, speaker: rosterMapCache[w.date].trim(), speakerSource: "roster" } : w) });
     if (mcStatusMsg) mcStatusMsg.textContent = "Nama pembicara disinkronkan dari Sunday Roster.";
   });
-  mcRegenerateBtn?.addEventListener("click", async () => {
-    const mk = mcMonthSelect.value; if (!mk || !window.confirm(`Generate ulang draf The Monthly Compass untuk ${mk}?`)) return;
-    populateMc(await freshMcDraft(mk));
-    if (mcStatusMsg) mcStatusMsg.textContent = `Draf ${mk} telah di-generate ulang ke editor.`;
-  });
+  mcRegenerateBtn?.addEventListener("click", handleRegenerateIntro);
+  document.getElementById("mc-regen-intro-btn")?.addEventListener("click", handleRegenerateIntro);
+  document.getElementById("mc-regen-reflection-btn")?.addEventListener("click", handleRegenerateReflection);
   mcPublishBtn?.addEventListener("click", async () => {
     const mk = mcMonthSelect.value; if (!mk) return;
     const payload = collectMcState();
@@ -180,14 +226,15 @@ export function initMediaPublicationsTab() {
       mSnap.forEach(d => { const raw = d.data() || {}, k = String(raw.month_key || raw.monthKey || d.id || "").trim(); if (/^\d{4}-\d{2}$/.test(k)) monthlyMapCache.set(k, { id: d.id, month_key: k, ...raw }); });
       monthlyThemesCache = Array.from(monthlyMapCache.values());
       weeklyInsightsCache = wSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-      const months = [...new Set([...monthlyThemesCache.map(m => m.month_key), ...weeklyInsightsCache.map(w => String(w.monthKey || w.month_key || w.serviceDate || w.service_date || w.date || w.id || "").slice(0, 7).trim()), "2026-11", "2026-12", "2027-01"])].filter(k => /^\d{4}-\d{2}$/.test(k)).sort();
+      const rawMonths = [...monthlyThemesCache.map(m => m.month_key), ...weeklyInsightsCache.map(w => String(w.monthKey || w.month_key || w.serviceDate || w.service_date || w.date || w.id || "").slice(0, 7).trim())];
+      const months = buildCompassMonthOptions(rawMonths);
       if (mcMonthSelect) {
-        mcMonthSelect.innerHTML = months.map(k => `<option value="${k}">${MONTH_NAMES_ID[k.split("-")[1]] || k.split("-")[1]} ${k.split("-")[0]} (${k})</option>`).join("");
-        const defM = months.includes("2026-11") ? "2026-11" : (months[months.length - 1] || "2026-11");
+        mcMonthSelect.innerHTML = months.map(k => `<option value="${k}">${formatMonthOptionLabel(k)}</option>`).join("");
+        const defM = months.includes("2027-01") ? "2027-01" : (months[0] || "2027-01");
         mcMonthSelect.value = defM;
         await selectMcMonth(defM, false);
       }
-      const years = [...new Set([...months.map(k => k.slice(0, 4)), "2026", "2027"])].filter(y => /^\d{4}$/.test(y)).sort();
+      const years = [...new Set([...rawMonths.map(k => k.slice(0, 4)), "2026", "2027"])].filter(y => /^\d{4}$/.test(y)).sort();
       if (aaYearSelect) {
         aaYearSelect.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join("");
         const defY = years.includes("2026") ? "2026" : years[0];
