@@ -1,12 +1,20 @@
 /**
  * Nama Script: js/ui/annual-anchor-panel-ui.js
- * File Terkoneksi / Dipakai: ./portal-sections.js, ../media-publications-tab.js
- * Tujuan Script: Menyisipkan bar sub-tab dan panel form The Annual Anchor (aa-*) di dalam Media & Services (< 200 baris aktif).
+ * File Terkoneksi / Dipakai: ./portal-sections.js, ./monthly-compass-panel-ui.js, ../media-publications-tab.js
+ * Tujuan Script: Menyisipkan bar sub-tab, panel The Annual Anchor (aa-*), dan panel The Monthly Compass di Media & Services (< 200 baris aktif).
  */
+
+import { ensureMonthlyCompassPanelUI } from "./monthly-compass-panel-ui.js";
 
 export function ensureAnnualAnchorPanelUI() {
   const mount = document.getElementById("media-services-mount");
-  if (!mount || document.getElementById("archive-subpanel-annual-anchor")) return;
+  if (!mount) return;
+
+  if (document.getElementById("archive-subpanel-annual-anchor")) {
+    const existingBar = mount.querySelector(".flex.flex-wrap.gap-2");
+    ensureMonthlyCompassPanelUI(mount, existingBar);
+    return;
+  }
 
   const subtabBar = document.createElement("div");
   subtabBar.className = "bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-wrap gap-2";
@@ -75,4 +83,5 @@ export function ensureAnnualAnchorPanelUI() {
   mount.appendChild(subtabBar);
   mount.appendChild(sundayWrap);
   mount.appendChild(anchorPanel);
+  ensureMonthlyCompassPanelUI(mount, subtabBar);
 }
