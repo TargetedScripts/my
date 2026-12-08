@@ -7,32 +7,20 @@
 import { MONTH_NAMES_ID } from "./publications-draft-helpers.js";
 
 const STORAGE_KEY = "myifgf_gemini_api_key";
-const GEMINI_MODELS = [
-  "gemini-2.0-flash",
-  "gemini-1.5-flash-latest",
-  "gemini-1.5-flash"
-];
+const STATIC_MODELS = ["gemini-2.0-flash-lite", "gemini-2.0-flash"];
+let discoveredModels = null;
 
 export function getSavedGeminiApiKey() {
-  try {
-    return String(window.localStorage?.getItem(STORAGE_KEY) || "").trim();
-  } catch {
-    return "";
-  }
+  try { return String(window.localStorage?.getItem(STORAGE_KEY) || "").trim(); } catch { return ""; }
 }
 
 export function setSavedGeminiApiKey(apiKey = "") {
   const clean = String(apiKey || "").trim();
   try {
-    if (clean) {
-      window.localStorage?.setItem(STORAGE_KEY, clean);
-    } else {
-      window.localStorage?.removeItem(STORAGE_KEY);
-    }
+    if (clean) window.localStorage?.setItem(STORAGE_KEY, clean);
+    else window.localStorage?.removeItem(STORAGE_KEY);
     return true;
-  } catch {
-    return false;
-  }
+  } catch { return false; }
 }
 
 function formatMonthLabel(monthKey = "") {
@@ -41,10 +29,27 @@ function formatMonthLabel(monthKey = "") {
   return yr ? `${name} ${yr}` : name;
 }
 
+async function listAvailableGeminiModels(apiKey) {
+  if (Array.isArray(discoveredModels) && discoveredModels.length) return discoveredModels;
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+  if (!res.ok) return [];
+  const data = await res.json().catch(() => ({}));
+  const names = (Array.isArray(data?.models) ? data.models : [])
+    .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+    .map(m => String(m.name || "").replace(/^models\//, "").trim())
+    .filter(Boolean);
+  const preferred = names.filter(n => n.includes("flash") || n.includes("pro"));
+  discoveredModels = [...new Set([...preferred, ...names])];
+  return discoveredModels;
+}
+
 async function callGeminiText(prompt, apiKey) {
+  const dynamicList = await listAvailableGeminiModels(apiKey).catch(() => []);
+  const candidates = [...new Set([...STATIC_MODELS, ...dynamicList])];
   let lastErr = null;
-  for (const model of GEMINI_MODELS) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  for (const model of candidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -56,8 +61,8 @@ async function callGeminiText(prompt, apiKey) {
     if (res.ok) {
       const json = await res.json();
       const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-      if (String(text).trim()) return String(text).trim();
-      lastErr = new Error(`Empty response from ${model}.`);
+      if (String(text).trim()) return { text: String(text).trim(), model };
+      lastErr = new Error(`Empty response from ${model}`);
       continue;
     }
     const errText = await res.text().catch(() => "");
@@ -71,104 +76,42 @@ export function buildFallbackOpening(monthKey, monthDoc) {
   const label = formatMonthLabel(monthKey);
   const title = String(monthDoc?.title || monthDoc?.theme || `Tema ${label}`).trim();
   const focus = String(monthDoc?.subtitle || monthDoc?.focus || monthDoc?.topic || "").trim();
-  const synopsis = String(monthDoc?.synopsis || "").trim();
-  const focusLine = focus ? ` dengan fokus: ${focus}` : "";
-  const extra = synopsis
-    ? ` ${synopsis.split(/(?<=[.!?])\s+/).filter(Boolean).slice(0, 2).join(" ")}`
-    : " Mari mengarahkan hati dan langkah kita untuk berjalan selaras dengan rencana Tuhan.";
-  return `Memasuki bulan ${label}, kita menyambut tema "${title}"${focusLine}.${extra}`;
+  return `Memasuki bulan ${label}, kita menyambut tema "${title}"${focus ? ` dengan fokus ${focus}` : ""}. Mari mengarahkan hati dan langkah kita untuk berjalan selaras dengan rencana Tuhan.`;
 }
 
 export function buildFallbackReflection(monthKey, monthThemeTitle, weeks = []) {
   const label = formatMonthLabel(monthKey);
   const theme = String(monthThemeTitle || `Tema ${label}`).trim();
-  const weekHighlights = (Array.isArray(weeks) ? weeks : [])
-    .filter(w => w?.title)
-    .map((w, i) => `${w.weekLabel || `Minggu ${i + 1}`}: "${w.title}"`)
-    .join("; ");
-  const pathwayPart = weekHighlights
-    ? ` Sepanjang rangkaian pesan mingguan (${weekHighlights}), Tuhan menuntun kita untuk bertumbuh dari minggu ke minggu.`
-    : "";
-  return `Di sepanjang bulan ${label}, tema "${theme}" mengajak kita merenungkan kesetiaan Tuhan yang bekerja di setiap proses hidup kita.${pathwayPart} Kiranya firman yang kita terima menguatkan iman, meluruskan arah pelayanan, dan memampukan kita hidup dalam ketaatan setiap hari.`;
+  const list = (Array.isArray(weeks) ? weeks : []).filter(w => w?.title).map((w, i) => `${w.weekLabel || `Minggu ${i + 1}`}: "${w.title}"`).join("; ");
+  return `Di sepanjang bulan ${label}, tema "${theme}" mengajak kita merenungkan kesetiaan Tuhan di setiap langkah hidup kita.${list ? ` Melalui rangkaian pesan (${list}),` : ""} kiranya firman Tuhan menguatkan iman dan menuntun pelayanan kita.`;
 }
 
 export async function generateOpeningDraftWithAI(monthKey, monthDoc, fallbackText = "") {
   const apiKey = getSavedGeminiApiKey();
+  if (!apiKey) return { text: fallbackText || buildFallbackOpening(monthKey, monthDoc), usedAI: false, reason: "API key belum tersimpan." };
   const label = formatMonthLabel(monthKey);
   const title = String(monthDoc?.title || monthDoc?.theme || `Tema ${label}`).trim();
   const focus = String(monthDoc?.subtitle || monthDoc?.focus || monthDoc?.topic || "").trim();
-  const scripture = String(monthDoc?.scripture || monthDoc?.passages || "").trim();
-  const synopsis = String(monthDoc?.synopsis || "").trim();
-
-  if (!apiKey) {
-    return {
-      text: fallbackText || buildFallbackOpening(monthKey, monthDoc),
-      usedAI: false,
-      reason: "API key belum tersimpan (memakai draf lokal)."
-    };
-  }
-
-  const prompt = [
-    "Anda adalah asisten penulisan konten rohani gereja IFGF Palmerston North.",
-    "Tulis paragraf pembuka (Intro / Monthly Opening) dalam Bahasa Indonesia yang hangat, jelas, pastoral, dan menginspirasi (sekitar 3-4 kalimat, tanpa markdown atau bullet).",
-    `Bulan: ${label} (${monthKey})`,
-    `Tema Bulanan: ${title}`,
-    focus ? `Fokus / Subtitle: ${focus}` : "",
-    scripture ? `Ayat / Bacaan: ${scripture}` : "",
-    synopsis ? `Sinopsis Tema: ${synopsis}` : ""
-  ].filter(Boolean).join("\n");
-
+  const prompt = `Tulis paragraf pembuka (Intro) rohani dalam Bahasa Indonesia yang hangat, jelas, dan pastoral (3-4 kalimat, tanpa markdown/bullet) untuk gereja IFGF Palmerston North.\nBulan: ${label} (${monthKey})\nTema Bulanan: ${title}${focus ? `\nFokus: ${focus}` : ""}`;
   try {
-    const text = await callGeminiText(prompt, apiKey);
-    return { text, usedAI: true, reason: "Berhasil di-generate dengan Gemini AI." };
+    const out = await callGeminiText(prompt, apiKey);
+    return { text: out.text, usedAI: true, reason: `Berhasil di-generate dengan Gemini (${out.model}).` };
   } catch (err) {
-    return {
-      text: fallbackText || buildFallbackOpening(monthKey, monthDoc),
-      usedAI: false,
-      reason: `Fallback lokal: ${err.message}`
-    };
+    return { text: fallbackText || buildFallbackOpening(monthKey, monthDoc), usedAI: false, reason: `Fallback lokal: ${err.message}` };
   }
 }
 
 export async function generateReflectionDraftWithAI(monthKey, monthThemeTitle, weeks = [], fallbackText = "") {
   const apiKey = getSavedGeminiApiKey();
+  if (!apiKey) return { text: fallbackText || buildFallbackReflection(monthKey, monthThemeTitle, weeks), usedAI: false, reason: "API key belum tersimpan." };
   const label = formatMonthLabel(monthKey);
   const theme = String(monthThemeTitle || `Tema ${label}`).trim();
-  const weekSummary = (Array.isArray(weeks) ? weeks : [])
-    .map((w, idx) => {
-      const wLbl = w.weekLabel || `Minggu ${idx + 1}`;
-      const wTitle = w.title || "";
-      const wSpk = w.speaker ? ` (Speaker: ${w.speaker})` : "";
-      const wNar = w.narrative ? ` — ${w.narrative}` : "";
-      return `- ${wLbl}: ${wTitle}${wSpk}${wNar}`;
-    })
-    .join("\n");
-
-  if (!apiKey) {
-    return {
-      text: fallbackText || buildFallbackReflection(monthKey, theme, weeks),
-      usedAI: false,
-      reason: "API key belum tersimpan (memakai draf lokal)."
-    };
-  }
-
-  const prompt = [
-    "Anda adalah asisten penulisan konten rohani gereja IFGF Palmerston North.",
-    "Tulis bagian Monthly Reflection dalam Bahasa Indonesia yang menyatukan dan merefleksikan perjalanan mingguan di bawah ini agar selaras dengan tema bulanan (sekitar 1 paragraf padat dan pastoral, tanpa markdown atau bullet).",
-    `Bulan: ${label} (${monthKey})`,
-    `Tema Bulanan: ${theme}`,
-    "Rangkaian Mingguan (Monthly Pathway):",
-    weekSummary || "- (Belum ada detail mingguan)"
-  ].join("\n");
-
+  const weekLines = (Array.isArray(weeks) ? weeks : []).map((w, i) => `- ${w.weekLabel || `Minggu ${i + 1}`}: ${w.title || ""}${w.narrative ? ` — ${w.narrative}` : ""}`).join("\n");
+  const prompt = `Tulis paragraf Monthly Reflection dalam Bahasa Indonesia yang menyatukan perjalanan mingguan berikut dengan tema bulanan secara pastoral (1 paragraf padat, tanpa markdown/bullet).\nBulan: ${label} (${monthKey})\nTema Bulanan: ${theme}\nMingguan:\n${weekLines || "- Belum ada detail mingguan"}`;
   try {
-    const text = await callGeminiText(prompt, apiKey);
-    return { text, usedAI: true, reason: "Berhasil di-generate dengan Gemini AI." };
+    const out = await callGeminiText(prompt, apiKey);
+    return { text: out.text, usedAI: true, reason: `Berhasil di-generate dengan Gemini (${out.model}).` };
   } catch (err) {
-    return {
-      text: fallbackText || buildFallbackReflection(monthKey, theme, weeks),
-      usedAI: false,
-      reason: `Fallback lokal: ${err.message}`
-    };
+    return { text: fallbackText || buildFallbackReflection(monthKey, theme, weeks), usedAI: false, reason: `Fallback lokal: ${err.message}` };
   }
 }
