@@ -82,7 +82,6 @@ function buildReflectionCardHtml(item) {
   const key = item.id || item.dateKey || "";
   const dispDate = formatDateDDMMYYYY(item.dateKey || item.id);
   const scriptureHtml = buildScriptureBlocks(item);
-  // Tampilkan Pertanyaan Refleksi hanya jika tersedia pada dokumen Firestore
   const questionText = String(item.pertanyaanRefleksi || item.reflectionQuestion || item.reflection_question || "").trim();
   const questionHtml = questionText
     ? `<p class="text-xs text-slate-700 bg-slate-50 border border-slate-200/80 rounded-lg p-2.5"><span class="font-semibold text-slate-900">💭 Reflection Question:</span> ${esc(questionText)}</p>`
