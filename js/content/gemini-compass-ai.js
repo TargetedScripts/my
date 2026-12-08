@@ -7,7 +7,7 @@
 import { MONTH_NAMES_ID } from "./publications-draft-helpers.js";
 
 const STORAGE_KEY = "myifgf_gemini_api_key";
-const STATIC_MODELS = ["gemini-2.0-flash-lite", "gemini-2.0-flash"];
+const EXCLUDED_KEYWORDS = ["tts", "image", "embed", "aqa", "audio", "robotics", "computer-use", "deep-research", "veo", "imagen", "lyria"];
 let discoveredModels = null;
 
 export function getSavedGeminiApiKey() {
@@ -29,24 +29,36 @@ function formatMonthLabel(monthKey = "") {
   return yr ? `${name} ${yr}` : name;
 }
 
-async function listAvailableGeminiModels(apiKey) {
+function isStandardTextModel(name = "") {
+  const low = name.toLowerCase();
+  if (!low.startsWith("gemini-")) return false;
+  return !EXCLUDED_KEYWORDS.some(bad => low.includes(bad));
+}
+
+async function listAvailableTextModels(apiKey) {
   if (Array.isArray(discoveredModels) && discoveredModels.length) return discoveredModels;
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
-  if (!res.ok) return [];
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`ListModels (${res.status}): ${errText.slice(0, 120)}`);
+  }
   const data = await res.json().catch(() => ({}));
   const names = (Array.isArray(data?.models) ? data.models : [])
     .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
     .map(m => String(m.name || "").replace(/^models\//, "").trim())
-    .filter(Boolean);
-  const preferred = names.filter(n => n.includes("flash") || n.includes("pro"));
-  discoveredModels = [...new Set([...preferred, ...names])];
+    .filter(isStandardTextModel);
+
+  const flashLite = names.filter(n => n.includes("flash-lite"));
+  const flash = names.filter(n => n.includes("flash") && !n.includes("flash-lite"));
+  const others = names.filter(n => !n.includes("flash"));
+  discoveredModels = [...new Set([...flashLite, ...flash, ...others])];
   return discoveredModels;
 }
 
 async function callGeminiText(prompt, apiKey) {
-  const dynamicList = await listAvailableGeminiModels(apiKey).catch(() => []);
-  const candidates = [...new Set([...STATIC_MODELS, ...dynamicList])];
-  let lastErr = null;
+  const candidates = await listAvailableTextModels(apiKey);
+  if (!candidates.length) throw new Error("Tidak ada model teks Gemini aktif untuk API key ini.");
+  const errors = [];
 
   for (const model of candidates) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -62,14 +74,15 @@ async function callGeminiText(prompt, apiKey) {
       const json = await res.json();
       const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
       if (String(text).trim()) return { text: String(text).trim(), model };
-      lastErr = new Error(`Empty response from ${model}`);
+      errors.push(`${model}: empty`);
       continue;
     }
-    const errText = await res.text().catch(() => "");
-    lastErr = new Error(`${model} (${res.status}): ${errText.slice(0, 120)}`);
-    if (res.status !== 404 && res.status !== 400) break;
+    const errJson = await res.json().catch(() => ({}));
+    const msg = errJson?.error?.message || `HTTP ${res.status}`;
+    errors.push(`${model} (${res.status}): ${msg.slice(0, 90)}`);
+    if (res.status === 401 || res.status === 403) break;
   }
-  throw lastErr || new Error("Gemini API request failed.");
+  throw new Error(errors.slice(0, 2).join(" | ") || "Gemini API request failed.");
 }
 
 export function buildFallbackOpening(monthKey, monthDoc) {
