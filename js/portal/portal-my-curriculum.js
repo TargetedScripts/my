@@ -141,8 +141,12 @@ async function reloadMyPortalCurriculumData() {
 }
 
 function bindReflectionModalTriggers(panel) {
-  // Buka popup edit otomatis saat tombol Edit pada daftar renungan diklik
+  // Buka popup edit otomatis saat tombol Edit atau tombol New / Edit Reflection diklik
   panel.addEventListener("click", (e) => {
+    if (e.target.closest("#curr-ref-open-modal-btn")) {
+      openReflectionEditModal({}, reloadMyPortalCurriculumData);
+      return;
+    }
     const editBtn = e.target.closest("[data-edit-reflection], .btn-edit-reflection, [data-ref-edit]");
     if (!editBtn) return;
     const dateKey = String(
