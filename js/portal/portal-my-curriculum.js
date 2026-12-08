@@ -36,12 +36,16 @@ function normalizeReflectionItem(item = {}) {
     item.formattedText ||
     [item.ayat1Teks, item.ayat2Teks, item.keterangan].filter(Boolean).join("\n\n") ||
     "";
-  const title =
+  const title = String(
     item.title ||
-    item.englishTitle ||
-    item.temaMingguan ||
-    item.temaBulanan ||
-    (dateKey ? `Reflection ${dateKey}` : item.id || "");
+      item.englishTitle ||
+      item.reflectionTitle ||
+      item.judulRefleksi ||
+      item.judul ||
+      item.temaMingguan ||
+      item.temaBulanan ||
+      ""
+  ).trim() || (dateKey ? `Reflection ${dateKey}` : item.id || "");
   const prayer = item.prayer || item.doa || "";
   const reflectionQuestion = String(
     item.pertanyaanRefleksi || item.reflectionQuestion || item.reflection_question || ""
@@ -139,56 +143,35 @@ async function reloadMyPortalCurriculumData() {
   renderDailyReflectionsList(currPanelState);
 }
 
-function readHiddenReflectionValues() {
-  return {
-    dateKey: String(document.getElementById("curr-ref-date")?.value || "").trim(),
-    scripture: String(document.getElementById("curr-ref-verse")?.value || "").trim(),
-    title: String(document.getElementById("curr-ref-title")?.value || "").trim(),
-    reflection: String(document.getElementById("curr-ref-body")?.value || "").trim(),
-    prayer: String(document.getElementById("curr-ref-prayer")?.value || "").trim()
-  };
-}
-
-function findReflectionByTrigger(btn) {
-  const dateKey = String(
-    btn.dataset.editReflection || btn.dataset.dateKey || btn.dataset.date || btn.dataset.refEdit || ""
+function findReflectionByKeyOrCard(editBtn, explicitKey = "") {
+  const key = String(
+    explicitKey || editBtn.dataset.currKey || editBtn.dataset.editReflection || editBtn.dataset.dateKey || ""
   ).trim();
-  if (dateKey) {
-    const match = currPanelState.dailyReflections.find(
-      (row) => String(row.dateKey || row.id || row.reflection_date || "") === dateKey
+  if (key) {
+    const exact = currPanelState.dailyReflections.find(
+      (row) => String(row.id || "") === key || String(row.dateKey || "") === key || String(row.reflection_date || "") === key
     );
-    if (match) return match;
+    if (exact) return exact;
   }
-  const card = btn.closest("[data-date-key], [data-date], article, .bg-white, .border");
-  const text = card ? card.textContent : "";
-  const dmy = text.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/);
+  const card = editBtn.closest(".bg-white.p-3\\.5, article, .bg-white");
+  const dmy = (card ? card.textContent : "").match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/);
   if (dmy) {
     const iso = `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
-    const byDmy = currPanelState.dailyReflections.find(
+    const byDate = currPanelState.dailyReflections.find(
       (row) => String(row.dateKey || row.id || row.reflection_date || "") === iso
     );
-    if (byDmy) return byDmy;
+    if (byDate) return byDate;
   }
-  const hiddenVals = readHiddenReflectionValues();
-  if (hiddenVals.title || hiddenVals.reflection || hiddenVals.dateKey) {
-    return { ...hiddenVals, date: hiddenVals.dateKey };
-  }
-  return { dateKey };
+  return { dateKey: key };
 }
 
 function bindReflectionModalTriggers(panel) {
   panel.addEventListener("click", (e) => {
-    const btn = e.target.closest("button, a");
-    if (!btn) return;
-    const isEdit =
-      btn.matches("[data-edit-reflection], .btn-edit-reflection, [data-ref-edit]") ||
-      /^edit$/i.test((btn.textContent || "").trim());
-    if (!isEdit) return;
-    // Beri jeda microtask agar handler edit bawaan mengisi field tersembunyi bila ada
-    setTimeout(() => {
-      const item = findReflectionByTrigger(btn);
-      openReflectionEditModal(item, reloadMyPortalCurriculumData);
-    }, 0);
+    const editBtn = e.target.closest('[data-curr-action="edit-reflection"], [data-edit-reflection], .btn-edit-reflection');
+    if (!editBtn) return;
+    const key = String(editBtn.dataset.currKey || "").trim();
+    const item = findReflectionByKeyOrCard(editBtn, key);
+    openReflectionEditModal(item, reloadMyPortalCurriculumData);
   });
 }
 
