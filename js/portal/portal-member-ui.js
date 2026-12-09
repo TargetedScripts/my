@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-member-ui.js
  * File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-subtab-dj-syllabus.js, js/db-dj-class.js
- * Tujuan Script: Merender badge DJ di header atas, menyembunyikan box profil di sub-tab, serta merender minat pelayanan, DJ classes, duties, dan blockouts.
+ * Tujuan Script: Merender status DJ & progress dari disciples di header atas, menyembunyikan box profil di sub-tab, serta merender minat pelayanan, DJ classes, duties, dan blockouts.
  */
 import { DJ_LEVEL_ORDER, normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOfferingHidden, isRegistrationOpen, isDjLevelCompleted, getHighestCompletedDjLevel, validateDjEnrollmentEligibility, registerDiscipleToDjClass, getAllDjEnrollments } from "../db-dj-class.js";
 import { esc, formatDisplayDate, isSystemAdminUser, canManageChurchPortal, canManageAnnouncements, canManageDjClasses, getFacilitatorDisplayName } from "./portal-helpers.js";
@@ -31,6 +31,26 @@ function hideSubtabPanels(panels) {
   panels.forEach(el => el?.classList.add("hidden"));
 }
 
+function buildHeaderDjProgressLabel(discipleDoc = {}, djColor = "red") {
+  const progress = discipleDoc?.dj_progress && typeof discipleDoc.dj_progress === "object" ? discipleDoc.dj_progress : {};
+  const allCompleted = DJ_LEVEL_ORDER.every(lvl => String(progress[lvl] || "").trim().toLowerCase() === "completed");
+  if (allCompleted && Object.keys(progress).length > 0) return `DJ: ${djColor.toUpperCase()} • ALL COMPLETED`;
+
+  const activeItems = [];
+  for (const lvl of DJ_LEVEL_ORDER) {
+    const rawVal = String(progress[lvl] || "").trim();
+    if (!rawVal) continue;
+    const low = rawVal.toLowerCase();
+    if (low === "in progress" || low === "completed") {
+      activeItems.push(`${lvl.toUpperCase()}: ${rawVal.toUpperCase()}`);
+    }
+  }
+  if (!activeItems.length) return `DJ: ${djColor.toUpperCase()} • COME: NOT STARTED`;
+  const inProgressOnly = activeItems.filter(item => item.endsWith(": IN PROGRESS"));
+  const chosen = inProgressOnly.length ? inProgressOnly : activeItems.slice(-1);
+  return `DJ: ${djColor.toUpperCase()} • ${chosen.join(" • ")}`;
+}
+
 export function applyMemberPortalLayoutOrder(state) {
   const bodyEl = document.getElementById("member-selfservice-body");
   if (!bodyEl) return;
@@ -57,7 +77,6 @@ export function applyMemberPortalLayoutOrder(state) {
     if (card.parentElement !== twoColGrid) safeAppendChild(twoColGrid, card);
   });
   [dutiesCard, rosterManagerCard, announcementManagerCard, djTeachingCard, myDjCard, deptRolesCard, disciplesCard].forEach(card => card?.classList.remove("mt-4", "mt-5", "mt-6", "mb-4", "mb-6"));
-  // Sembunyikan box profil ringkas di sub-tab; status DJ dipindahkan ke header atas.
   profileHeaderCard?.classList.add("hidden");
   hideSubtabPanels([churchInfoPanel, announcementsPanel, djSyllabusPanel, deptRolesCard, disciplesCard]);
   if (activeSubtab === "church-info") {
@@ -124,7 +143,7 @@ export function renderMyProfileHeader(state, discipleDoc) {
   const headerBadge = document.getElementById("header-dj-badge");
   if (headerBadge) {
     headerBadge.className = `text-[10px] px-2 py-0.5 rounded font-bold border ${headerDjStyle}`;
-    headerBadge.textContent = `DJ: ${djColor.toUpperCase()}`;
+    headerBadge.textContent = buildHeaderDjProgressLabel(discipleDoc, djColor);
     headerBadge.classList.remove("hidden");
   }
   const nameEl = document.getElementById("my-profile-name");
