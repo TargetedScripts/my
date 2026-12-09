@@ -1,17 +1,20 @@
 /**
  * Nama Script: js/media-publications-tab.js
- * File Terkoneksi / Dipakai: ./firebase-config.js, ./content/publications-draft-helpers.js, ./content/annual-anchor-monthly-sync.js, ./content/gemini-compass-ai.js, ./content/monthly-compass-ui.js
- * Tujuan Script: Mengelola subtab The Monthly Compass (mulai Jan 2027 dari weekly_guidelines) & The Annual Anchor (< 200 baris aktif).
+ * File Terkoneksi / Dipakai: ./firebase-config.js, ./content/publications-draft-helpers.js, ./content/annual-anchor-monthly-sync.js, ./content/gemini-compass-ai.js, ./content/monthly-compass-ui.js, ./content/editors-insight-tab.js
+ * Tujuan Script: Mengelola subtab The Editor's Insight, The Monthly Compass & The Annual Anchor di Media & Services (< 200 baris aktif).
  */
 
 import { db } from "./firebase-config.js";
 import { collection, doc, getDoc, getDocs, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { MONTH_NAMES_ID, esc, setVal, showEl, generateAnnualAnchorDraft, generateMonthlyCompassDraft, fetchRosterSpeakerMap } from "./content/publications-draft-helpers.js";
 import { fetchMonthlyThemesMap, mergeMonthsWithCurriculum, syncMonthsToMonthlyThemes } from "./content/annual-anchor-monthly-sync.js";
-import { getSavedGeminiApiKey, setSavedGeminiApiKey, generateOpeningDraftWithAI, generateReflectionDraftWithAI } from "./content/gemini-compass-ai.js";
+import { getSavedGeminiApiKey, setSavedGeminiApiKey, generateCompassPairWithAI } from "./content/gemini-compass-ai.js";
 import { buildCompassMonthOptions, ensureCompassActionButtons, ensureGeminiApiKeyTabUI, formatMonthOptionLabel } from "./content/monthly-compass-ui.js";
+import { initEditorsInsightTab } from "./content/editors-insight-tab.js";
 
 export function initMediaPublicationsTab() {
+  initEditorsInsightTab(document.getElementById("media-services-mount"));
+
   const subtabButtons = document.querySelectorAll(".archive-subtab");
   const subpanels = document.querySelectorAll(".archive-subpanel");
   subtabButtons.forEach(btn => btn.addEventListener("click", e => {
@@ -96,8 +99,7 @@ export function initMediaPublicationsTab() {
       const snap = await getDoc(doc(db, "monthly_compass", monthKey));
       if (snap.exists()) {
         const rawSaved = snap.data() || {};
-        const syncedWeeks = buildPublicWeeksFromGuideline(monthKey, rawSaved.weeks, mDoc);
-        const saved = { monthKey, ...rawSaved, monthThemeTitle: mDoc?.title || rawSaved.monthThemeTitle || "", weeks: syncedWeeks, closing: "Kiranya Tuhan Yesus memberkati." };
+        const saved = { monthKey, ...rawSaved, monthThemeTitle: mDoc?.title || rawSaved.monthThemeTitle || "", weeks: buildPublicWeeksFromGuideline(monthKey, rawSaved.weeks, mDoc), closing: "Kiranya Tuhan Yesus memberkati." };
         populateMc(saved);
         if (mcDbBadge) { mcDbBadge.textContent = saved.published === false ? "Saved (Draft)" : "Published in DB"; mcDbBadge.className = "inline-block px-3 py-2 rounded-xl text-xs font-bold bg-emerald-100 text-emerald-800"; }
         if (mcStatusMsg) mcStatusMsg.textContent = `Data ${monthKey} disinkronkan dari Weekly Themes Guideline (klik Save & Publish untuk menyimpan).`;
@@ -111,21 +113,13 @@ export function initMediaPublicationsTab() {
     } catch (err) { if (mcStatusMsg) mcStatusMsg.textContent = `Gagal memuat ${monthKey}: ${err.message}`; }
   }
 
-  async function handleRegenerateIntro() {
-    const mk = mcMonthSelect?.value; if (!mk) return;
-    const mDoc = monthlyThemesCache.find(m => String(m.monthKey || m.month_key || m.id || "") === mk) || { title: mcThemeRef?.value || "" };
-    const res = await generateOpeningDraftWithAI(mk, mDoc, mcIntro?.value || "");
-    setVal(mcIntro, res.text);
-    if (mcStatusMsg) mcStatusMsg.textContent = `${mk} Intro: ${res.reason}`;
-  }
-
-  async function handleRegenerateReflection() {
+  async function handleRegeneratePair() {
     const mk = mcMonthSelect?.value; if (!mk) return;
     const cur = collectMcState();
-    const res = await generateReflectionDraftWithAI(mk, cur.monthThemeTitle, cur.weeks, mcReflection?.value || "");
-    setVal(mcReflection, res.text);
-    setVal(mcClosing, "Kiranya Tuhan Yesus memberkati.");
-    if (mcStatusMsg) mcStatusMsg.textContent = `${mk} Reflection: ${res.reason}`;
+    const mDoc = monthlyThemesCache.find(m => String(m.monthKey || m.month_key || m.id || "") === mk) || { title: cur.monthThemeTitle };
+    const res = await generateCompassPairWithAI(mk, mDoc, cur.weeks, mcIntro?.value || "", mcReflection?.value || "");
+    setVal(mcIntro, res.opening); setVal(mcReflection, res.reflection); setVal(mcClosing, "Kiranya Tuhan Yesus memberkati.");
+    if (mcStatusMsg) mcStatusMsg.textContent = `${mk} Pembukaan & Refleksi: ${res.reason}`;
   }
 
   function renderAaMonths(months = []) {
@@ -151,58 +145,47 @@ export function initMediaPublicationsTab() {
     showEl(aaEditorContainer, true);
   }
 
-  async function freshAaDraft(yearStr) {
-    monthlyMapCache = await fetchMonthlyThemesMap();
-    monthlyThemesCache = Array.from(monthlyMapCache.values());
-    const draft = generateAnnualAnchorDraft(yearStr, monthlyThemesCache.filter(m => String(m.month_key || m.id || "").startsWith(`${yearStr}-`)));
-    return { ...draft, months: mergeMonthsWithCurriculum(draft.months, yearStr, monthlyMapCache, MONTH_NAMES_ID) };
-  }
-
   async function selectAaYear(yearStr, askIfMissing = true) {
     if (!yearStr) return;
     if (aaStatusMsg) aaStatusMsg.textContent = "Memeriksa data di database...";
     try {
-      monthlyMapCache = await fetchMonthlyThemesMap();
-      monthlyThemesCache = Array.from(monthlyMapCache.values());
+      monthlyMapCache = await fetchMonthlyThemesMap(); monthlyThemesCache = Array.from(monthlyMapCache.values());
       const snap = await getDoc(doc(db, "annual_anchors", yearStr));
       if (snap.exists()) {
         const saved = { year: yearStr, ...snap.data() };
         populateAa({ ...saved, months: mergeMonthsWithCurriculum(saved.months, yearStr, monthlyMapCache, MONTH_NAMES_ID) });
         if (aaDbBadge) { aaDbBadge.textContent = saved.published === false ? "Saved (Draft)" : "Published in DB"; aaDbBadge.className = "inline-block px-3 py-2 rounded-xl text-xs font-bold bg-emerald-100 text-emerald-800"; }
-        if (aaStatusMsg) aaStatusMsg.textContent = `Data The Annual Anchor tahun ${yearStr} dimuat & disinkronkan dengan Curriculum Monthly Themes.`;
+        if (aaStatusMsg) aaStatusMsg.textContent = `Data The Annual Anchor tahun ${yearStr} dimuat & disinkronkan.`;
         return;
       }
       showEl(aaEditorContainer, false);
       if (aaDbBadge) { aaDbBadge.textContent = "Not Yet in DB"; aaDbBadge.className = "inline-block px-3 py-2 rounded-xl text-xs font-bold bg-amber-100 text-amber-900"; }
-      if (askIfMissing && !window.confirm(`Data The Annual Anchor untuk tahun ${yearStr} belum ada di database.\n\nKlik OK untuk men-generate draf awal dari kurikulum.`)) return;
-      populateAa(await freshAaDraft(yearStr));
-      if (aaStatusMsg) aaStatusMsg.textContent = `Draf baru tahun ${yearStr} berhasil di-generate dari kurikulum.`;
+      if (askIfMissing && !window.confirm(`Generate draf The Annual Anchor tahun ${yearStr} dari kurikulum?`)) return;
+      const draft = generateAnnualAnchorDraft(yearStr, monthlyThemesCache.filter(m => String(m.month_key || m.id || "").startsWith(`${yearStr}-`)));
+      populateAa({ ...draft, months: mergeMonthsWithCurriculum(draft.months, yearStr, monthlyMapCache, MONTH_NAMES_ID) });
+      if (aaStatusMsg) aaStatusMsg.textContent = `Draf baru tahun ${yearStr} berhasil di-generate.`;
     } catch (err) { if (aaStatusMsg) aaStatusMsg.textContent = `Gagal memuat tahun ${yearStr}: ${err.message}`; }
   }
 
-  document.getElementById("mc-toggle-apikey-tab")?.addEventListener("click", () => {
-    document.getElementById("mc-apikey-panel")?.classList.toggle("hidden");
-  });
+  function syncApiKeyBadge() {
+    const cur = getSavedGeminiApiKey(), badge = document.getElementById("mc-apikey-status-badge");
+    if (!badge) return;
+    badge.textContent = cur ? `Key Recorded (...${cur.slice(-4)})` : "No Key Recorded";
+    badge.className = `px-2.5 py-1 rounded-full text-[11px] font-bold ${cur ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"}`;
+  }
+
+  document.getElementById("mc-toggle-apikey-tab")?.addEventListener("click", () => document.getElementById("mc-apikey-panel")?.classList.toggle("hidden"));
   document.getElementById("mc-save-apikey-btn")?.addEventListener("click", () => {
-    const val = document.getElementById("mc-gemini-key-input")?.value || "";
-    const ok = setSavedGeminiApiKey(val);
-    const badge = document.getElementById("mc-apikey-status-badge");
+    const ok = setSavedGeminiApiKey(document.getElementById("mc-gemini-key-input")?.value || "");
+    syncApiKeyBadge();
     const fb = document.getElementById("mc-apikey-feedback");
-    const cur = getSavedGeminiApiKey();
-    if (badge) {
-      badge.textContent = cur ? `Key Recorded (...${cur.slice(-4)})` : "No Key Recorded";
-      badge.className = `px-2.5 py-1 rounded-full text-[11px] font-bold ${cur ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"}`;
-    }
-    if (fb) fb.textContent = ok ? (cur ? "Gemini API key saved to browser storage." : "Gemini API key removed.") : "Unable to save key in browser storage.";
+    if (fb) fb.textContent = ok ? (getSavedGeminiApiKey() ? "Gemini API key saved to browser storage." : "Gemini API key removed.") : "Unable to save key.";
   });
   document.getElementById("mc-clear-apikey-btn")?.addEventListener("click", () => {
     setSavedGeminiApiKey("");
-    const inp = document.getElementById("mc-gemini-key-input");
-    if (inp) inp.value = "";
-    const badge = document.getElementById("mc-apikey-status-badge");
-    const fb = document.getElementById("mc-apikey-feedback");
-    if (badge) { badge.textContent = "No Key Recorded"; badge.className = "px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900"; }
-    if (fb) fb.textContent = "Gemini API key cleared.";
+    const inp = document.getElementById("mc-gemini-key-input"); if (inp) inp.value = "";
+    syncApiKeyBadge();
+    const fb = document.getElementById("mc-apikey-feedback"); if (fb) fb.textContent = "Gemini API key cleared.";
   });
 
   mcMonthSelect?.addEventListener("change", () => selectMcMonth(mcMonthSelect.value, true));
@@ -213,9 +196,9 @@ export function initMediaPublicationsTab() {
     populateMc({ ...cur, weeks: (cur.weeks || []).map(w => w.date && rosterMapCache[w.date] ? { ...w, speaker: rosterMapCache[w.date].trim(), speakerSource: "roster" } : w) });
     if (mcStatusMsg) mcStatusMsg.textContent = "Nama pembicara disinkronkan dari Sunday Roster.";
   });
-  mcRegenerateBtn?.addEventListener("click", handleRegenerateIntro);
-  document.getElementById("mc-regen-intro-btn")?.addEventListener("click", handleRegenerateIntro);
-  document.getElementById("mc-regen-reflection-btn")?.addEventListener("click", handleRegenerateReflection);
+  mcRegenerateBtn?.addEventListener("click", handleRegeneratePair);
+  document.getElementById("mc-regen-intro-btn")?.addEventListener("click", handleRegeneratePair);
+  document.getElementById("mc-regen-reflection-btn")?.addEventListener("click", handleRegeneratePair);
   mcPublishBtn?.addEventListener("click", async () => {
     const mk = mcMonthSelect.value; if (!mk) return;
     const payload = collectMcState();
@@ -223,15 +206,17 @@ export function initMediaPublicationsTab() {
       await setDoc(doc(db, "monthly_compass", mk), { ...payload, updatedAt: serverTimestamp() }, { merge: true });
       currentMcData = payload;
       if (mcDbBadge) { mcDbBadge.textContent = payload.published ? "Published in DB" : "Saved (Draft)"; mcDbBadge.className = "inline-block px-3 py-2 rounded-xl text-xs font-bold bg-emerald-100 text-emerald-800"; }
-      if (mcStatusMsg) mcStatusMsg.textContent = `Berhasil disimpan ke database (monthly_compass/${mk}).`;
+      if (mcStatusMsg) mcStatusMsg.textContent = `Berhasil disimpan ke monthly_compass/${mk}.`;
     } catch (err) { if (mcStatusMsg) mcStatusMsg.textContent = `Gagal menyimpan: ${err.message}`; }
   });
 
   aaYearSelect?.addEventListener("change", () => selectAaYear(aaYearSelect.value, true));
   aaRegenerateBtn?.addEventListener("click", async () => {
-    const yr = aaYearSelect.value; if (!yr || !window.confirm(`Generate ulang draf The Annual Anchor untuk tahun ${yr} dari kurikulum?`)) return;
-    populateAa(await freshAaDraft(yr));
-    if (aaStatusMsg) aaStatusMsg.textContent = `Draf tahun ${yr} telah di-generate ulang dari kurikulum.`;
+    const yr = aaYearSelect.value; if (!yr || !window.confirm(`Generate ulang draf The Annual Anchor tahun ${yr} dari kurikulum?`)) return;
+    monthlyMapCache = await fetchMonthlyThemesMap(); monthlyThemesCache = Array.from(monthlyMapCache.values());
+    const draft = generateAnnualAnchorDraft(yr, monthlyThemesCache.filter(m => String(m.month_key || m.id || "").startsWith(`${yr}-`)));
+    populateAa({ ...draft, months: mergeMonthsWithCurriculum(draft.months, yr, monthlyMapCache, MONTH_NAMES_ID) });
+    if (aaStatusMsg) aaStatusMsg.textContent = `Draf tahun ${yr} telah di-generate ulang.`;
   });
   aaPublishBtn?.addEventListener("click", async () => {
     const yr = aaYearSelect.value; if (!yr) return;
@@ -239,8 +224,7 @@ export function initMediaPublicationsTab() {
     try {
       await setDoc(doc(db, "annual_anchors", yr), { ...payload, updatedAt: serverTimestamp() }, { merge: true });
       await syncMonthsToMonthlyThemes(payload.months, monthlyMapCache);
-      monthlyThemesCache = Array.from(monthlyMapCache.values());
-      currentAaData = payload;
+      monthlyThemesCache = Array.from(monthlyMapCache.values()); currentAaData = payload;
       if (aaDbBadge) { aaDbBadge.textContent = payload.published ? "Published in DB" : "Saved (Draft)"; aaDbBadge.className = "inline-block px-3 py-2 rounded-xl text-xs font-bold bg-emerald-100 text-emerald-800"; }
       if (aaStatusMsg) aaStatusMsg.textContent = `Berhasil disimpan ke annual_anchors/${yr} & disinkronkan ke monthly_themes.`;
     } catch (err) { if (aaStatusMsg) aaStatusMsg.textContent = `Gagal menyimpan: ${err.message}`; }
