@@ -1,10 +1,17 @@
 /**
  * Nama Script: js/portal/portal-subtab-dj-syllabus.js
  * File Terkoneksi / Dipakai: js/portal/portal-member-ui.js, js/db-dj-class.js, js/portal/portal-helpers.js
- * Tujuan Script: Membuat dan merender panel sub-tab DJ Syllabus (Come, Grow, Serve, Lead) beserta kata pengantar kelas dan daftar bab read-only.
+ * Tujuan Script: Merender panel sub-tab DJ Syllabus (Come, Grow, Serve, Lead) dengan kata pengantar, tautan materi siswa, dan daftar bab read-only.
  */
 import { DJ_LEVEL_ORDER, normalizeDjKey, getDefaultDjChapters, getDjClassesSyllabus, isDjLevelCompleted } from "../db-dj-class.js";
 import { esc } from "./portal-helpers.js";
+
+const STUDENT_MATERIAL_URLS = {
+  come: "https://drive.google.com/file/d/1iJkmXzfm0wGEfVZWZGxNS3_8bxto99nh/view?usp=drive_link",
+  grow: "https://drive.google.com/file/d/1sPjkJQ3t5ph3fA_WLOOsnarcmA1yKTys/view?usp=drive_link",
+  serve: "https://drive.google.com/file/d/1N0UzR3EfnBiddoguMdPgqp1WphR58xun/view?usp=drive_link",
+  lead: "https://drive.google.com/file/d/19RwlhuR_K-o3wGf7V4ARlrflSLFvcAPc/view?usp=drive_link"
+};
 
 const CLASS_INTRODUCTIONS = {
   come: {
@@ -82,6 +89,13 @@ function renderClassIntroductionHtml(levelKey) {
   return `<div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2"><p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">${esc(intro.heading)}</p>${bodyHtml}<p class="text-xs font-semibold text-slate-800 pt-1">${esc(intro.signOff)}</p></div>`;
 }
 
+function renderStudentMaterialBarHtml(levelKey) {
+  const url = STUDENT_MATERIAL_URLS[levelKey];
+  if (!url) return "";
+  const label = levelKey.toUpperCase();
+  return `<div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div class="space-y-0.5"><p class="text-xs font-bold text-slate-900">Student Material — ${esc(label)}</p><p class="text-[11px] text-slate-500">Download the study material for the ${esc(label)} class before or while attending.</p></div><a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold transition shrink-0">Download Student Material</a></div>`;
+}
+
 export function getOrCreateDjSyllabusPanel(bodyEl) {
   let panel = document.getElementById("my-portal-dj-syllabus-panel");
   if (!panel && bodyEl) {
@@ -113,6 +127,7 @@ export function renderDjSyllabusSubtab(panelEl, state) {
   const map = getSyllabusMap();
   const chapters = map[activeSyllabusLevel] || [];
   const introHtml = renderClassIntroductionHtml(activeSyllabusLevel);
+  const materialHtml = renderStudentMaterialBarHtml(activeSyllabusLevel);
   const tabsHtml = DJ_LEVEL_ORDER.map(lvl => {
     const count = (map[lvl] || []).length;
     const isDone = isDjLevelCompleted(discipleDoc, lvl, allEnrollments);
@@ -125,7 +140,7 @@ export function renderDjSyllabusSubtab(panelEl, state) {
         return `<li class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3"><div class="space-y-1"><p class="text-xs font-bold text-slate-900">${esc(ch.title)}</p>${ch.summary ? `<p class="text-[11px] text-slate-600">${esc(ch.summary)}</p>` : ""}${metaParts ? `<p class="text-[10px] text-slate-500">${esc(metaParts)}</p>` : ""}</div><span class="px-2 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] font-semibold text-slate-600 shrink-0">Ch. ${esc(String(ch.chapter_no))}</span></li>`;
       }).join("")
     : `<li class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500">No chapters available for this DJ class yet.</li>`;
-  panelEl.innerHTML = `<div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3"><div><h2 class="text-sm font-bold text-slate-900">📖 Discipleship Journey (DJ) Class Syllabus</h2><p class="text-[11px] text-slate-500">Read-only class introduction and chapters for Come, Grow, Serve, and Lead</p></div><div class="flex items-center gap-1.5 flex-wrap">${tabsHtml}</div></div>${introHtml}<ul class="space-y-2">${chaptersHtml}</ul></div>`;
+  panelEl.innerHTML = `<div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3"><div><h2 class="text-sm font-bold text-slate-900">📖 Discipleship Journey (DJ) Class Syllabus</h2><p class="text-[11px] text-slate-500">Read-only class introduction, student material, and chapters for Come, Grow, Serve, and Lead</p></div><div class="flex items-center gap-1.5 flex-wrap">${tabsHtml}</div></div>${introHtml}${materialHtml}<ul class="space-y-2">${chaptersHtml}</ul></div>`;
   if (panelEl.dataset.djSyllabusBound !== "1") {
     panelEl.dataset.djSyllabusBound = "1";
     panelEl.addEventListener("click", event => {
