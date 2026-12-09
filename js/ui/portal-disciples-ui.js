@@ -1,12 +1,13 @@
-/*
-Nama Script: js/ui/portal-disciples-ui.js
-File Terkoneksi / Dipakai: js/services/portal-disciples-service.js, js/ui/portal-disciples-form-ui.js, js/utils/portal-disciples-helpers.js, js/portal/portal-helpers.js
-Tujuan Script: Mengkoordinasikan hak akses, filter, tampilan direktori jemaat, serta tambah/edit jemaat (termasuk Ministry Interests) di My Portal.
-*/
+/**
+ * Nama Script: js/ui/portal-disciples-ui.js
+ * File Terkoneksi / Dipakai: js/services/portal-disciples-service.js, js/ui/portal-disciples-form-ui.js, js/ui/portal-access-rights-ui.js, js/utils/portal-disciples-helpers.js, js/portal/portal-helpers.js
+ * Tujuan Script: Mengkoordinasikan hak akses, filter, tampilan direktori jemaat, tambah/edit jemaat, serta pop-up Access Rights di My Portal.
+ */
 
 import { fetchAllPortalDisciples, savePortalDisciple } from "../services/portal-disciples-service.js";
 import { renderDiscipleModalHtml, readDiscipleFormPayload } from "./portal-disciples-form-ui.js";
-import { fetchSelectableMinistryRoles } from "../portal/portal-helpers.js";
+import { openAccessRightsModal } from "./portal-access-rights-ui.js";
+import { canManagePortalDisciples, fetchSelectableMinistryRoles, isSystemAdminUser } from "../portal/portal-helpers.js";
 import {
   DJ_STAGES, escapeHtml as esc, normalizeDiscipleStatus, resolveDiscipleDjStage,
   getDiscipleMinistryInterests, getDisciplePastoralNotes, getDiscipleMissingFields
@@ -19,14 +20,6 @@ const state = {
   djStageFilter: "all", missingOnly: false, editingId: "", modalOpen: false,
   statusMsg: "", eventsBound: false
 };
-
-// Batasi akses manajemen data jemaat hanya untuk super_admin, coordinator, atau isAdmin.
-export function canManagePortalDisciples(profile) {
-  if (!profile) return false;
-  const level = String(profile.accessLevel || "").toLowerCase();
-  const sysRole = String(profile.system_role || profile.discipleDoc?.system_role || profile.role || "").toLowerCase();
-  return level === "super_admin" || level === "coordinator" || sysRole === "super_admin" || sysRole === "coordinator" || profile.isAdmin === true;
-}
 
 function getDomHost(id, parentEl = null) {
   let el = document.getElementById(id);
@@ -54,6 +47,7 @@ function renderCardHtml(d) {
   const djStage = resolveDiscipleDjStage(d);
   const interests = getDiscipleMinistryInterests(d);
   const notes = getDisciplePastoralNotes(d);
+  const showAccessBtn = isSystemAdminUser(state.profile);
   const interestsHtml = interests.length
     ? interests.map((item) => `<span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-medium">${esc(item)}</span>`).join("")
     : `<span class="text-slate-400 italic text-[11px]">None selected</span>`;
@@ -71,7 +65,10 @@ function renderCardHtml(d) {
       <div class="flex flex-wrap items-center gap-1 pt-0.5"><span class="text-slate-500 font-semibold mr-1">Ministry Interests:</span>${interestsHtml}</div>
       <p class="text-slate-600 break-words"><span class="text-slate-500 font-semibold">Pastoral Notes:</span> ${notes ? `<strong>${esc(notes)}</strong>` : `<span class="text-slate-400 italic">—</span>`}</p>
     </div>
-    <button type="button" data-edit-disciple="${esc(d.id)}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-semibold self-start sm:self-center shrink-0">Edit</button>
+    <div class="flex items-center gap-2 self-start sm:self-center shrink-0">
+      ${showAccessBtn ? `<button type="button" data-access-disciple="${esc(d.id)}" class="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 font-semibold">Access Rights</button>` : ""}
+      <button type="button" data-edit-disciple="${esc(d.id)}" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-semibold">Edit</button>
+    </div>
   </div>`;
 }
 
@@ -93,7 +90,7 @@ function renderPanel() {
   container.innerHTML = `<div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4 text-xs">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
       <div>
-        <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-900 text-amber-400">Admin Access Only</span>
+        <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-900 text-amber-400">Authorized Access</span>
         <h3 class="font-bold text-base text-slate-900 mt-1">Disciples Directory &amp; Data Check</h3>
         <p class="text-[11px] text-slate-500">Total: <strong>${state.disciples.length}</strong> (Active: <strong>${activeCount}</strong>, Inactive: <strong>${inactiveCount}</strong>) • Missing Email: <strong>${missingEmailCount}</strong> • Missing Address: <strong>${missingAddrCount}</strong></p>
       </div>
@@ -135,7 +132,6 @@ async function reloadAndRender(msg = "") {
   } catch (err) { console.error("[portal-disciples-ui] Failed to load disciples:", err); }
 }
 
-// Pasang delegasi event di document agar tetap aktif meski container/modal di-render ulang.
 function bindEvents() {
   if (state.eventsBound) return;
   state.eventsBound = true;
@@ -155,6 +151,17 @@ function bindEvents() {
 
   document.addEventListener("click", (e) => {
     if (!canManagePortalDisciples(state.profile)) return;
+    const accessId = e.target.closest("[data-access-disciple]")?.dataset.accessDisciple;
+    if (accessId) {
+      if (!isSystemAdminUser(state.profile)) return;
+      const targetDoc = state.disciples.find((d) => String(d.id) === String(accessId));
+      if (targetDoc) {
+        openAccessRightsModal(state.profile, targetDoc, async () => {
+          await reloadAndRender("Access rights updated.");
+        });
+      }
+      return;
+    }
     if (e.target.closest("#btn-open-add-disciple")) { state.editingId = ""; state.modalOpen = true; renderPanel(); return; }
     const editId = e.target.closest("[data-edit-disciple]")?.dataset.editDisciple;
     if (editId) { state.editingId = editId; state.modalOpen = true; renderPanel(); return; }
