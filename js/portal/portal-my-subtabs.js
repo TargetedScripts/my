@@ -1,28 +1,43 @@
-/*
-Nama Script: js/portal/portal-my-subtabs.js
-File Terkoneksi / Dipakai: js/portal/portal-member-events.js, js/ui-portal.js, js/portal/portal-my-curriculum.js
-Tujuan Script: Mengelola urutan 9 sub-tab My Portal dalam satu baris, dropdown mobile, blok sticky, dan highlight tombol sub-tab aktif.
-*/
+/**
+ * Nama Script: js/portal/portal-my-subtabs.js
+ * File Terkoneksi / Dipakai: js/portal/portal-member-events.js, js/ui-portal.js, js/portal/portal-my-curriculum.js, js/portal/portal-helpers.js
+ * Tujuan Script: Mengelola urutan 9 sub-tab My Portal dalam satu baris, dropdown mobile, blok sticky, visibilitas hak akses, dan highlight tombol sub-tab aktif.
+ */
+
+import {
+  canManageCurriculum,
+  canManageDeptRoles,
+  canManagePortalDisciples,
+  canManageMediaServices
+} from "./portal-helpers.js";
 
 const SUBTAB_ITEMS = [
   { key: "profile", label: "My Duties", alwaysVisible: true },
   { key: "care-growth", label: "Care & Growth", alwaysVisible: true },
   { key: "dj-syllabus", label: "DJ Syllabus", alwaysVisible: true },
-  { key: "curriculum", label: "Curriculum", requiresLeader: true },
-  { key: "dept-roles", label: "Dept & Roles", requiresLeader: true },
-  { key: "disciples", label: "Disciples", requiresLeader: true },
-  { key: "media-services", label: "Media", requiresMedia: true },
+  { key: "curriculum", label: "Curriculum", permField: "canCurriculum" },
+  { key: "dept-roles", label: "Dept & Roles", permField: "canDeptRoles" },
+  { key: "disciples", label: "Disciples", permField: "canDisciples" },
+  { key: "media-services", label: "Media", permField: "canMedia" },
   { key: "announcements", label: "Announcements", alwaysVisible: true },
   { key: "church-info", label: "Church Info", alwaysVisible: true }
 ];
 
 let latestSubtabCallback = null;
 
-function canShowSubtab(item, { isLeader, isMedia }) {
+function resolvePermFlags(opts = {}, host = null) {
+  const p = opts.profile;
+  return {
+    canCurriculum: Boolean(opts.canCurriculum ?? (p ? canManageCurriculum(p) : (host?.dataset.canCurriculum === "true" || opts.isLeader))),
+    canDeptRoles: Boolean(opts.canDeptRoles ?? (p ? canManageDeptRoles(p) : (host?.dataset.canDeptRoles === "true" || opts.isLeader))),
+    canDisciples: Boolean(opts.canDisciples ?? (p ? canManagePortalDisciples(p) : (host?.dataset.canDisciples === "true" || opts.isLeader))),
+    canMedia: Boolean(opts.canMedia ?? (p ? canManageMediaServices(p) : (host?.dataset.canMedia === "true" || opts.isMedia)))
+  };
+}
+
+function canShowSubtab(item, flags) {
   if (item.alwaysVisible) return true;
-  if (item.requiresLeader && isLeader) return true;
-  if (item.requiresMedia && isMedia) return true;
-  return false;
+  return Boolean(item.permField && flags[item.permField]);
 }
 
 function getPrimarySubtabBar() {
@@ -30,7 +45,6 @@ function getPrimarySubtabBar() {
   if (host) {
     const innerBar = host.querySelector("div.flex");
     if (innerBar) {
-      // Jaga agar 9 kotak sub-tab tetap berada dalam satu baris tanpa turun baris.
       innerBar.classList.remove("flex-wrap", "gap-2");
       innerBar.classList.add("flex-nowrap", "items-center", "gap-1.5", "overflow-x-auto", "whitespace-nowrap");
       return innerBar;
@@ -53,7 +67,6 @@ function ensureStickyCombinedBar(subtabBar) {
     stickyWrap.className = "sticky top-1.5 z-30 space-y-1.5 sm:space-y-2 bg-slate-50/95 backdrop-blur-sm py-1 rounded-2xl";
     mainTabCard.parentNode?.insertBefore(stickyWrap, mainTabCard);
   }
-
   if (mainTabCard.parentElement !== stickyWrap) stickyWrap.appendChild(mainTabCard);
   if (subtabCard.parentElement !== stickyWrap) stickyWrap.appendChild(subtabCard);
 
@@ -91,7 +104,7 @@ export function syncAllSubtabButtonsHighlight(activeSubtab) {
   }
 }
 
-function ensureMobileSubtabDropdown(bar, { activeSubtab, isLeader, isMedia }) {
+function ensureMobileSubtabDropdown(bar, { activeSubtab, flags }) {
   const container = bar?.parentElement;
   if (!container) return;
 
@@ -105,7 +118,7 @@ function ensureMobileSubtabDropdown(bar, { activeSubtab, isLeader, isMedia }) {
   }
 
   bar.classList.add("hidden", "sm:flex");
-  const visibleItems = SUBTAB_ITEMS.filter(item => canShowSubtab(item, { isLeader, isMedia }));
+  const visibleItems = SUBTAB_ITEMS.filter(item => canShowSubtab(item, flags));
   selectEl.innerHTML = visibleItems.map(item => `<option value="${item.key}">${item.label}</option>`).join("");
   selectEl.value = visibleItems.some(item => item.key === activeSubtab) ? activeSubtab : "profile";
 }
@@ -113,10 +126,8 @@ function ensureMobileSubtabDropdown(bar, { activeSubtab, isLeader, isMedia }) {
 function triggerSubtabSelection(subtabKey) {
   if (!subtabKey) return;
   const host = document.getElementById("myportal-subtabs-host");
-  const isLeader = host ? host.dataset.isLeader === "true" : true;
-  const isMedia = host ? host.dataset.isMedia === "true" : true;
-
-  syncMyPortalSubtabs({ activeSubtab: subtabKey, isLeader, isMedia });
+  const flags = resolvePermFlags({}, host);
+  syncMyPortalSubtabs({ activeSubtab: subtabKey, ...flags });
   document.dispatchEvent(new CustomEvent("myportal:subtab-change", { detail: { subtab: subtabKey, skipSync: true } }));
 
   if (typeof latestSubtabCallback === "function") {
@@ -129,11 +140,9 @@ function triggerSubtabSelection(subtabKey) {
   }
 }
 
-function ensureSubtabButtons(bar, { activeSubtab, isLeader, isMedia }) {
+function ensureSubtabButtons(bar, { activeSubtab, flags }) {
   if (!bar) return [];
   const buttons = [];
-
-  // Susun ulang tombol mengikuti urutan SUBTAB_ITEMS agar urutan selalu konsisten setelah re-render.
   SUBTAB_ITEMS.forEach(item => {
     let btn = bar.querySelector(`button[data-myportal-subtab="${item.key}"]`);
     if (!btn) {
@@ -144,64 +153,50 @@ function ensureSubtabButtons(bar, { activeSubtab, isLeader, isMedia }) {
     }
     btn.className = "myportal-subtab shrink-0 px-2.5 py-2 rounded-lg text-[11px] font-semibold transition";
     btn.textContent = item.label;
-    btn.classList.toggle("hidden", !canShowSubtab(item, { isLeader, isMedia }));
+    btn.classList.toggle("hidden", !canShowSubtab(item, flags));
     bar.appendChild(btn);
     buttons.push(btn);
   });
-
-  ensureMobileSubtabDropdown(bar, { activeSubtab, isLeader, isMedia });
+  ensureMobileSubtabDropdown(bar, { activeSubtab, flags });
   syncAllSubtabButtonsHighlight(activeSubtab);
   return buttons;
 }
 
-function resolveSubtabOptions(optionsOrContainer = {}, maybeOptions = {}) {
+function writeHostFlags(host, activeKey, flags) {
+  if (!host) return;
+  host.dataset.activeSubtab = activeKey;
+  host.dataset.canCurriculum = String(flags.canCurriculum);
+  host.dataset.canDeptRoles = String(flags.canDeptRoles);
+  host.dataset.canDisciples = String(flags.canDisciples);
+  host.dataset.canMedia = String(flags.canMedia);
+}
+
+export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}) {
   const isStringTarget = typeof optionsOrContainer === "string";
   const hostId = isStringTarget ? optionsOrContainer : (optionsOrContainer.containerId || "myportal-subtabs-host");
   const opts = isStringTarget ? maybeOptions : optionsOrContainer;
   const host = document.getElementById(hostId);
+  const activeKey = opts.activeSubtab || opts.activeKey || opts.activeMySubtab || host?.dataset.activeSubtab || "profile";
+  const flags = resolvePermFlags(opts, host);
+  writeHostFlags(host, activeKey, flags);
 
-  return {
-    hostId,
-    host,
-    activeKey: opts.activeSubtab || opts.activeKey || opts.activeMySubtab || host?.dataset.activeSubtab || "profile",
-    isLeader: Boolean(opts.isLeader ?? (host ? host.dataset.isLeader === "true" : true)),
-    isMedia: Boolean(opts.isMedia ?? (host ? host.dataset.isMedia === "true" : true))
-  };
-}
-
-export function renderMyPortalSubtabs(optionsOrContainer = {}, maybeOptions = {}) {
-  const { host, activeKey, isLeader, isMedia } = resolveSubtabOptions(optionsOrContainer, maybeOptions);
-  if (host) {
-    host.dataset.activeSubtab = activeKey;
-    host.dataset.isLeader = String(isLeader);
-    host.dataset.isMedia = String(isMedia);
-  }
   const bar = getPrimarySubtabBar();
-  if (!bar) {
-    console.warn("[portal-my-subtabs] Primary subtab bar not found.");
-    return "";
-  }
-  ensureSubtabButtons(bar, { activeSubtab: activeKey, isLeader, isMedia });
+  if (!bar) { console.warn("[portal-my-subtabs] Primary subtab bar not found."); return ""; }
+  ensureSubtabButtons(bar, { activeSubtab: activeKey, flags });
   ensureStickyCombinedBar(bar);
   return bar.outerHTML;
 }
 
 export const renderMyPortalSubtabBar = renderMyPortalSubtabs;
 
-export function syncMyPortalSubtabs({ activeSubtab, activeMySubtab, isLeader, isMedia, hostId = "myportal-subtabs-host" } = {}) {
-  const host = document.getElementById(hostId);
-  const resolvedActive = activeSubtab || activeMySubtab || host?.dataset.activeSubtab || "profile";
-  const resolvedLeader = typeof isLeader === "boolean" ? isLeader : (host ? host.dataset.isLeader === "true" : true);
-  const resolvedMedia = typeof isMedia === "boolean" ? isMedia : (host ? host.dataset.isMedia === "true" : true);
-
-  if (host) {
-    host.dataset.activeSubtab = resolvedActive;
-    host.dataset.isLeader = String(resolvedLeader);
-    host.dataset.isMedia = String(resolvedMedia);
-  }
+export function syncMyPortalSubtabs(opts = {}) {
+  const host = document.getElementById(opts.hostId || "myportal-subtabs-host");
+  const resolvedActive = opts.activeSubtab || opts.activeMySubtab || host?.dataset.activeSubtab || "profile";
+  const flags = resolvePermFlags(opts, host);
+  writeHostFlags(host, resolvedActive, flags);
   const bar = getPrimarySubtabBar();
   if (!bar) return;
-  ensureSubtabButtons(bar, { activeSubtab: resolvedActive, isLeader: resolvedLeader, isMedia: resolvedMedia });
+  ensureSubtabButtons(bar, { activeSubtab: resolvedActive, flags });
   ensureStickyCombinedBar(bar);
 }
 
@@ -214,12 +209,10 @@ export function bindMyPortalSubtabEvents(onSelectSubtab) {
     const btn = event.target.closest("button[data-myportal-subtab]");
     if (btn) triggerSubtabSelection(btn.dataset.myportalSubtab);
   });
-
   document.addEventListener("change", event => {
     const selectEl = event.target.closest("#myportal-subtab-mobile-select");
     if (selectEl) triggerSubtabSelection(selectEl.value);
   });
-
   document.addEventListener("myportal:subtab-change", event => {
     if (event?.detail?.skipSync) return;
     const subtabKey = event?.detail?.subtab;
