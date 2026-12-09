@@ -38,7 +38,10 @@
           <div id="header-user-info" class="hidden flex items-center gap-3">
             <div class="text-right hidden sm:block">
               <p id="user-name-badge" class="text-xs font-semibold text-white"></p>
-              <span id="user-role-badge" class="text-[10px] px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded font-bold"></span>
+              <div class="flex items-center justify-end gap-1.5 mt-0.5">
+                <span id="header-dj-badge" class="hidden text-[10px] px-2 py-0.5 rounded font-bold border"></span>
+                <span id="user-role-badge" class="text-[10px] px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded font-bold"></span>
+              </div>
             </div>
             <button type="button" id="btn-logout" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700 transition">
               Sign Out
