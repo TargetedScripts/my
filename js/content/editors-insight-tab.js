@@ -1,11 +1,12 @@
 /**
  * Nama Script: js/content/editors-insight-tab.js
- * File Terkoneksi / Dipakai: ../firebase-config.js, ../media-publications-tab.js
- * Tujuan Script: Menampilkan, mengedit, menghapus, dan menyimpan entri The Editor's Insight (editors_insights) secara terstruktur (< 200 baris aktif).
+ * File Terkoneksi / Dipakai: ../firebase-config.js, ../media-publications-tab.js, ./editors-insight-modal.js
+ * Tujuan Script: Menampilkan daftar The Editor's Insight (editors_insights) serta memicu popup New Entry & Edit (< 200 baris aktif).
  */
 
 import { db } from "../firebase-config.js";
-import { collection, doc, getDocs, setDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, doc, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { ensureEditorsInsightModal, openEditorsInsightModal } from "./editors-insight-modal.js";
 
 function esc(v = "") {
   return String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -15,9 +16,7 @@ function normalizeDoc(id, raw = {}) {
   const paragraphs = Array.isArray(raw.paragraphs)
     ? raw.paragraphs.map(p => String(p || "").trim()).filter(Boolean)
     : String(raw.paragraphs || raw.content || "").split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
-
-  const rawTakeaways = Array.isArray(raw.takeaways) ? raw.takeaways : [];
-  const takeaways = rawTakeaways.map(t => {
+  const takeaways = (Array.isArray(raw.takeaways) ? raw.takeaways : []).map(t => {
     if (typeof t === "string") {
       const [title, ...rest] = t.split("|");
       return { title: (title || "").trim(), description: rest.join("|").trim() };
@@ -40,69 +39,31 @@ function normalizeDoc(id, raw = {}) {
   };
 }
 
-function buildPanelHtml() {
-  return `
+export function initEditorsInsightTab(mount) {
+  if (!mount || document.getElementById("archive-subpanel-editors-insight")) return;
+  ensureEditorsInsightModal();
+
+  const panel = document.createElement("div");
+  panel.id = "archive-subpanel-editors-insight";
+  panel.className = "archive-subpanel hidden space-y-4";
+  panel.innerHTML = `
     <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 text-xs">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 class="font-bold text-sm text-slate-900">📋 The Editor's Insight (<span class="font-mono">editors_insights</span>)</h3>
           <p class="text-[11px] text-slate-500">Materi Editor's Insight di Firebase yang digunakan oleh website.</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="ei-new-btn" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold rounded-lg text-xs">+ New Entry</button>
           <span id="ei-count-badge" class="text-xs font-semibold text-slate-500">0 edition(s)</span>
           <button type="button" id="ei-reload-btn" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-lg text-xs">↻ Reload</button>
         </div>
       </div>
       <input type="search" id="ei-search-input" placeholder="Search edition no, title, scripture, date, hook, content..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white" />
+      <p id="ei-status-msg" class="text-xs font-semibold text-emerald-700"></p>
       <div id="ei-list-container" class="space-y-3"></div>
     </div>
-
-    <form id="ei-entry-form" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 text-xs">
-      <div class="flex items-center justify-between gap-2">
-        <h3 id="ei-form-title" class="font-bold text-sm text-slate-900">✏️ Add / Edit Editor's Insight</h3>
-        <button type="button" id="ei-new-btn" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs">New Entry</button>
-      </div>
-      <input type="hidden" id="ei-doc-id" value="" />
-
-      <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-        <div><label class="font-semibold text-slate-700">Start Date *</label><input type="date" id="ei-start-date" required class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" /></div>
-        <div><label class="font-semibold text-slate-700">Edition No</label><input type="text" id="ei-edition-no" placeholder="NO.II.48" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1 font-semibold" /></div>
-        <div><label class="font-semibold text-slate-700">Date Label</label><input type="text" id="ei-date-label" placeholder="14 - 20 Dec 2026" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" /></div>
-        <div><label class="font-semibold text-slate-700">Header Date</label><input type="text" id="ei-header-date" placeholder="14 Dec 2026" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" /></div>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div><label class="font-semibold text-slate-700">Title *</label><input type="text" id="ei-title" required class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1 font-semibold" /></div>
-        <div><label class="font-semibold text-slate-700">Scripture</label><input type="text" id="ei-scripture" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" /></div>
-      </div>
-
-      <div><label class="font-semibold text-slate-700">Sticky Hook</label><input type="text" id="ei-sticky-hook" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1" /></div>
-
-      <div>
-        <label class="font-semibold text-slate-700">Paragraphs (pisahkan tiap paragraf dengan baris kosong)</label>
-        <textarea id="ei-paragraphs" rows="7" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1 font-mono text-xs leading-relaxed"></textarea>
-      </div>
-
-      <div>
-        <label class="font-semibold text-slate-700">Takeaways (1 baris = 1 poin, format: Judul | Deskripsi)</label>
-        <textarea id="ei-takeaways" rows="4" class="w-full px-3 py-2 border border-slate-300 rounded-lg mt-1 font-mono text-xs leading-relaxed"></textarea>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <span id="ei-status-msg" class="text-xs font-semibold text-emerald-700"></span>
-        <button type="submit" id="ei-save-btn" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg">💾 Save Editor's Insight</button>
-      </div>
-    </form>
   `;
-}
-
-export function initEditorsInsightTab(mount) {
-  if (!mount || document.getElementById("archive-subpanel-editors-insight")) return;
-
-  const panel = document.createElement("div");
-  panel.id = "archive-subpanel-editors-insight";
-  panel.className = "archive-subpanel hidden space-y-4";
-  panel.innerHTML = buildPanelHtml();
   mount.appendChild(panel);
 
   let items = [];
@@ -110,42 +71,6 @@ export function initEditorsInsightTab(mount) {
   const countEl = document.getElementById("ei-count-badge");
   const searchEl = document.getElementById("ei-search-input");
   const statusEl = document.getElementById("ei-status-msg");
-  const formTitleEl = document.getElementById("ei-form-title");
-  const formEl = document.getElementById("ei-entry-form");
-
-  function setField(id, val = "") {
-    const el = document.getElementById(id);
-    if (el) el.value = val;
-  }
-
-  function resetForm() {
-    setField("ei-doc-id", "");
-    setField("ei-start-date", "");
-    setField("ei-edition-no", "");
-    setField("ei-date-label", "");
-    setField("ei-header-date", "");
-    setField("ei-title", "");
-    setField("ei-scripture", "");
-    setField("ei-sticky-hook", "");
-    setField("ei-paragraphs", "");
-    setField("ei-takeaways", "");
-    if (formTitleEl) formTitleEl.textContent = "✏️ Add / Edit Editor's Insight";
-  }
-
-  function fillForm(item) {
-    setField("ei-doc-id", item.docId || item.id || "");
-    setField("ei-start-date", item.startDate || "");
-    setField("ei-edition-no", item.editionNo || "");
-    setField("ei-date-label", item.dateLabel || "");
-    setField("ei-header-date", item.headerDate || "");
-    setField("ei-title", item.title || "");
-    setField("ei-scripture", item.scripture || "");
-    setField("ei-sticky-hook", item.stickyHook || "");
-    setField("ei-paragraphs", (item.paragraphs || []).join("\n\n"));
-    setField("ei-takeaways", (item.takeaways || []).map(t => `${t.title} | ${t.description}`).join("\n"));
-    if (formTitleEl) formTitleEl.textContent = `✏️ Edit Editor's Insight (${item.editionNo || item.id})`;
-    formEl?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
 
   function renderList() {
     const q = String(searchEl?.value || "").trim().toLowerCase();
@@ -200,14 +125,14 @@ export function initEditorsInsightTab(mount) {
   }
 
   document.getElementById("ei-reload-btn")?.addEventListener("click", loadItems);
-  document.getElementById("ei-new-btn")?.addEventListener("click", resetForm);
+  document.getElementById("ei-new-btn")?.addEventListener("click", () => openEditorsInsightModal(null, loadItems));
   searchEl?.addEventListener("input", renderList);
 
   listEl?.addEventListener("click", async e => {
     const editId = e.target.closest("[data-ei-edit]")?.dataset.eiEdit;
     if (editId) {
       const found = items.find(x => x.id === editId);
-      if (found) fillForm(found);
+      if (found) openEditorsInsightModal(found, loadItems);
       return;
     }
     const delId = e.target.closest("[data-ei-del]")?.dataset.eiDel;
@@ -220,35 +145,6 @@ export function initEditorsInsightTab(mount) {
       } catch (err) {
         if (statusEl) statusEl.textContent = `Gagal menghapus: ${err.message}`;
       }
-    }
-  });
-
-  formEl?.addEventListener("submit", async e => {
-    e.preventDefault();
-    const startDate = String(document.getElementById("ei-start-date")?.value || "").trim();
-    const editionNo = String(document.getElementById("ei-edition-no")?.value || "").trim();
-    const dateLabel = String(document.getElementById("ei-date-label")?.value || "").trim();
-    const headerDate = String(document.getElementById("ei-header-date")?.value || "").trim();
-    const title = String(document.getElementById("ei-title")?.value || "").trim();
-    const scripture = String(document.getElementById("ei-scripture")?.value || "").trim();
-    const stickyHook = String(document.getElementById("ei-sticky-hook")?.value || "").trim();
-    const paragraphs = String(document.getElementById("ei-paragraphs")?.value || "").split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
-    const takeaways = String(document.getElementById("ei-takeaways")?.value || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
-      const [t, ...rest] = line.split("|");
-      return { title: (t || "").trim(), description: rest.join("|").trim() };
-    });
-
-    const existingId = String(document.getElementById("ei-doc-id")?.value || "").trim();
-    const docId = existingId || (editionNo ? editionNo.replace(/[^a-zA-Z0-9._-]/g, "_") : "") || startDate || `ei-${Date.now()}`;
-    const payload = { docId, startDate, editionNo, dateLabel, headerDate, title, scripture, stickyHook, paragraphs, takeaways, updatedAt: serverTimestamp() };
-
-    try {
-      await setDoc(doc(db, "editors_insights", docId), payload, { merge: true });
-      setField("ei-doc-id", docId);
-      if (statusEl) statusEl.textContent = `Tersimpan ke editors_insights/${docId}.`;
-      await loadItems();
-    } catch (err) {
-      if (statusEl) statusEl.textContent = `Gagal menyimpan: ${err.message}`;
     }
   });
 
