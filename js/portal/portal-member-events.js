@@ -1,9 +1,8 @@
-/*
-Nama Script: js/portal/portal-member-events.js
-File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-my-curriculum.js, js/service-archives-tab.js
-Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal (termasuk Media & Services), dan mendelegasikan aksi sub-tab ke modul masing-masing.
-*/
-
+/**
+ * Nama Script: js/portal/portal-member-events.js
+ * File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-my-curriculum.js, js/service-archives-tab.js
+ * Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal (termasuk DJ Syllabus & Media & Services), dan delegasi aksi sub-tab.
+ */
 import { updateMyContactProfile } from "../db-portal.js";
 import { addUnavailability } from "../db-roster.js";
 import { normalizeDjKey, getAucklandTodayISO, getAllDjOfferings, createDjClassOffering } from "../db-dj-class.js";
@@ -17,7 +16,7 @@ import { handleAnnouncementSubmit, handleAnnouncementDelete } from "./portal-sub
 import { renderMyPortalCurriculumSubtab, hideMyPortalCurriculumSubtab } from "./portal-my-curriculum.js";
 import { initMediaServicesTab, refreshServiceArchives } from "../service-archives-tab.js";
 
-const VALID_MY_SUBTABS = new Set(["profile", "church-info", "announcements", "dept-roles", "curriculum", "media-services", "disciples"]);
+const VALID_MY_SUBTABS = new Set(["profile", "church-info", "announcements", "dept-roles", "curriculum", "media-services", "disciples", "dj-syllabus"]);
 
 function toggleMediaServicesSubpanel(show) {
   const profilePanel = document.getElementById("myportal-subpanel-profile");
@@ -26,9 +25,7 @@ function toggleMediaServicesSubpanel(show) {
     mediaPanel.classList.toggle("hidden", !show);
     mediaPanel.style.display = show ? "block" : "none";
   }
-  if (profilePanel && show) {
-    profilePanel.classList.add("hidden");
-  }
+  if (profilePanel && show) profilePanel.classList.add("hidden");
   if (show) {
     initMediaServicesTab();
     refreshServiceArchives();
@@ -39,23 +36,16 @@ export function applyMyPortalSubtabView(portalState, subtabKey) {
   if (!portalState) return;
   const resolvedKey = VALID_MY_SUBTABS.has(subtabKey) ? subtabKey : "profile";
   portalState.activeMySubtab = resolvedKey;
-
   const profilePanel = document.getElementById("myportal-subpanel-profile");
-  if (profilePanel && resolvedKey !== "media-services") {
-    profilePanel.classList.remove("hidden");
-  }
-
+  if (profilePanel && resolvedKey !== "media-services") profilePanel.classList.remove("hidden");
   applyMemberPortalLayoutOrder(portalState);
-
   const memberBody = document.getElementById("member-selfservice-body");
   if (resolvedKey === "curriculum") {
     toggleMediaServicesSubpanel(false);
     Array.from(memberBody?.children || []).forEach(child => {
       if (child.id !== "myportal-curriculum-subpanel") child.classList.add("hidden");
     });
-    renderMyPortalCurriculumSubtab(memberBody, portalState.profile).catch(err => {
-      console.error("[portal-member-events] Failed to render Curriculum subtab:", err);
-    });
+    renderMyPortalCurriculumSubtab(memberBody, portalState.profile).catch(err => console.error("[portal-member-events] Failed to render Curriculum subtab:", err));
   } else if (resolvedKey === "media-services") {
     hideMyPortalCurriculumSubtab();
     toggleMediaServicesSubpanel(true);
@@ -63,80 +53,70 @@ export function applyMyPortalSubtabView(portalState, subtabKey) {
     hideMyPortalCurriculumSubtab();
     toggleMediaServicesSubpanel(false);
   }
-
   renderMyPortalSubtabs({ ...portalState, activeSubtab: resolvedKey });
 }
 
-export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
-  if (portalState.memberEventsBound) return;
-  portalState.memberEventsBound = true;
-  const memberBody = document.getElementById("member-selfservice-body");
-
-  if (!portalState.subtabChangeListenerBound) {
-    portalState.subtabChangeListenerBound = true;
-    document.addEventListener("myportal:subtab-change", e => {
-      const subtabKey = e?.detail?.subtab;
-      if (subtabKey) applyMyPortalSubtabView(portalState, subtabKey);
+async function handleCreateDjOfferingSubmit(formEl, portalState) {
+  if (!canManageDjClasses(portalState.profile)) return alert("Only DJ Facilitators or System Admins can open a new DJ class.");
+  const classKey = normalizeDjKey(document.getElementById("dj-new-level")?.value || "come");
+  const btn = formEl.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
+  try {
+    const created = await createDjClassOffering({
+      class_key: classKey, class_name: classKey.charAt(0).toUpperCase() + classKey.slice(1),
+      class_title: document.getElementById("dj-new-title")?.value.trim() || "",
+      facilitator_id: portalState.profile?.discipleDoc?.id || portalState.profile?.uid || "",
+      facilitator_name: portalState.profile?.discipleDoc?.full_name || portalState.profile?.displayName || "Facilitator",
+      facilitator_email: portalState.profile?.discipleDoc?.email || portalState.profile?.email || "",
+      registration_open_date: document.getElementById("dj-new-open")?.value || getAucklandTodayISO(),
+      registration_close_date: document.getElementById("dj-new-close")?.value || "",
+      is_hidden: Boolean(document.getElementById("dj-new-hidden")?.checked)
     });
-  }
+    formEl.reset();
+    if (document.getElementById("dj-new-open")) document.getElementById("dj-new-open").value = getAucklandTodayISO();
+    portalState.djOfferings = await getAllDjOfferings().catch(err => { console.warn("[portal-member-events] Failed to reload DJ offerings:", err); return []; });
+    if (created?.id) portalState.selectedDjOfferingId = created.id;
+    renderPublicDjClasses(portalState);
+    if (portalState.profile?.discipleDoc) {
+      await loadSelectedDjEnrollmentsIntoState(portalState);
+      renderMyDjClassesSection(portalState);
+      renderDjFacilitatorTeachingPanel(portalState);
+      applyMemberPortalLayoutOrder(portalState);
+    }
+  } catch (err) {
+    console.error("[portal-member-events] Failed to create DJ class:", err);
+    alert("Failed to create DJ class: " + (err?.message || err));
+  } finally { if (btn) btn.disabled = false; }
+}
 
-  if (memberBody && !memberBody.dataset.portalActionsBound) {
-    memberBody.dataset.portalActionsBound = "true";
+function bindMemberBodyEvents(memberBody, portalState) {
+  if (!memberBody || memberBody.dataset.portalActionsBound) return;
+  memberBody.dataset.portalActionsBound = "true";
+  memberBody.addEventListener("submit", async e => {
+    if (e.target.id === "form-my-church-info") {
+      e.preventDefault();
+      await handleChurchInfoSubmit(e.target, portalState, () => applyMemberPortalLayoutOrder(portalState));
+    } else if (e.target.id === "form-my-announcement" || e.target.id === "form-announcement") {
+      e.preventDefault();
+      await handleAnnouncementSubmit(e.target, portalState, () => applyMemberPortalLayoutOrder(portalState));
+    } else if (e.target.id === "form-create-dj-offering") {
+      e.preventDefault();
+      await handleCreateDjOfferingSubmit(e.target, portalState);
+    }
+  });
+  memberBody.addEventListener("click", async e => {
+    if (e.target.closest("#btn-toggle-my-church-editor")) {
+      document.getElementById("form-my-church-info")?.classList.toggle("hidden");
+      return;
+    }
+    const delBtn = e.target.closest("button[data-delete-ann], button[data-delete-my-ann]");
+    if (!delBtn) return;
+    const annId = delBtn.dataset.deleteAnn || delBtn.dataset.deleteMyAnn;
+    await handleAnnouncementDelete(annId, delBtn, portalState, () => applyMemberPortalLayoutOrder(portalState));
+  });
+}
 
-    memberBody.addEventListener("submit", async e => {
-      if (e.target.id === "form-my-church-info") {
-        e.preventDefault();
-        await handleChurchInfoSubmit(e.target, portalState, () => applyMemberPortalLayoutOrder(portalState));
-      } else if (e.target.id === "form-my-announcement" || e.target.id === "form-announcement") {
-        e.preventDefault();
-        await handleAnnouncementSubmit(e.target, portalState, () => applyMemberPortalLayoutOrder(portalState));
-      } else if (e.target.id === "form-create-dj-offering") {
-        e.preventDefault();
-        if (!canManageDjClasses(portalState.profile)) return alert("Only DJ Facilitators or System Admins can open a new DJ class.");
-        const classKey = normalizeDjKey(document.getElementById("dj-new-level")?.value || "come");
-        const btn = e.target.querySelector('button[type="submit"]');
-        if (btn) btn.disabled = true;
-        try {
-          const created = await createDjClassOffering({
-            class_key: classKey, class_name: classKey.charAt(0).toUpperCase() + classKey.slice(1),
-            class_title: document.getElementById("dj-new-title")?.value.trim() || "",
-            facilitator_id: portalState.profile?.discipleDoc?.id || portalState.profile?.uid || "",
-            facilitator_name: portalState.profile?.discipleDoc?.full_name || portalState.profile?.displayName || "Facilitator",
-            facilitator_email: portalState.profile?.discipleDoc?.email || portalState.profile?.email || "",
-            registration_open_date: document.getElementById("dj-new-open")?.value || getAucklandTodayISO(),
-            registration_close_date: document.getElementById("dj-new-close")?.value || "",
-            is_hidden: Boolean(document.getElementById("dj-new-hidden")?.checked)
-          });
-          e.target.reset();
-          if (document.getElementById("dj-new-open")) document.getElementById("dj-new-open").value = getAucklandTodayISO();
-          portalState.djOfferings = await getAllDjOfferings().catch(() => []);
-          if (created?.id) portalState.selectedDjOfferingId = created.id;
-          renderPublicDjClasses(portalState);
-          if (portalState.profile?.discipleDoc) {
-            await loadSelectedDjEnrollmentsIntoState(portalState);
-            renderMyDjClassesSection(portalState);
-            renderDjFacilitatorTeachingPanel(portalState);
-            applyMemberPortalLayoutOrder(portalState);
-          }
-        } catch (err) {
-          console.error("[portal-member-events] Failed to create DJ class:", err);
-          alert("Failed to create DJ class: " + (err?.message || err));
-        } finally { if (btn) btn.disabled = false; }
-      }
-    });
-
-    memberBody.addEventListener("click", async e => {
-      if (e.target.closest("#btn-toggle-my-church-editor")) {
-        document.getElementById("form-my-church-info")?.classList.toggle("hidden");
-        return;
-      }
-      const delBtn = e.target.closest("button[data-delete-ann], button[data-delete-my-ann]");
-      if (!delBtn) return;
-      const annId = delBtn.dataset.deleteAnn || delBtn.dataset.deleteMyAnn;
-      await handleAnnouncementDelete(annId, delBtn, portalState, () => applyMemberPortalLayoutOrder(portalState));
-    });
-  }
-
+function bindMemberForms(portalState, refreshMemberSelfService) {
   document.getElementById("form-my-blockout")?.addEventListener("submit", async e => {
     e.preventDefault();
     const dDoc = portalState.profile?.discipleDoc;
@@ -149,12 +129,9 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
     const btn = e.target.querySelector('button[type="submit"]');
     if (btn) btn.disabled = true;
     try { await addUnavailability({ disciple_id: dDoc.id, disciple_name: dDoc.full_name, start_date: fromDate, end_date: toDate, reason }); e.target.reset(); await refreshMemberSelfService(); }
-    catch (err) {
-      console.error("[portal-member-events] Failed to save unavailable date:", err);
-      alert("Failed to save unavailable date: " + (err?.message || err));
-    } finally { if (btn) btn.disabled = false; }
+    catch (err) { console.error("[portal-member-events] Failed to save unavailable date:", err); alert("Failed to save unavailable date: " + (err?.message || err)); }
+    finally { if (btn) btn.disabled = false; }
   });
-
   document.getElementById("form-my-profile")?.addEventListener("submit", async e => {
     e.preventDefault();
     const dDoc = portalState.profile?.discipleDoc;
@@ -175,4 +152,18 @@ export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
       alert("Failed to update profile: " + (err?.message || err));
     } finally { if (btn) btn.disabled = false; }
   });
+}
+
+export function bindMemberPortalEvents(portalState, refreshMemberSelfService) {
+  if (portalState.memberEventsBound) return;
+  portalState.memberEventsBound = true;
+  if (!portalState.subtabChangeListenerBound) {
+    portalState.subtabChangeListenerBound = true;
+    document.addEventListener("myportal:subtab-change", e => {
+      const subtabKey = e?.detail?.subtab;
+      if (subtabKey) applyMyPortalSubtabView(portalState, subtabKey);
+    });
+  }
+  bindMemberBodyEvents(document.getElementById("member-selfservice-body"), portalState);
+  bindMemberForms(portalState, refreshMemberSelfService);
 }
