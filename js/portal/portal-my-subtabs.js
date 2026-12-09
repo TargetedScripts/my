@@ -11,7 +11,8 @@ const SUBTAB_ITEMS = [
   { key: "curriculum", label: "Curriculum", requiresLeader: true },
   { key: "media-services", label: "Media & Services", requiresMedia: true },
   { key: "church-info", label: "Church Info", alwaysVisible: true },
-  { key: "announcements", label: "Announcement Board", alwaysVisible: true }
+  { key: "announcements", label: "Announcement Board", alwaysVisible: true },
+  { key: "dj-syllabus", label: "DJ Syllabus", alwaysVisible: true }
 ];
 
 let latestSubtabCallback = null;
@@ -138,7 +139,9 @@ function ensureSubtabButtons(bar, { activeSubtab, isLeader, isMedia }) {
       btn.type = "button";
       btn.className = "myportal-subtab px-3.5 py-2 rounded-lg text-xs font-semibold transition";
       btn.dataset.myportalSubtab = item.key;
-      if (["dept-roles", "disciples", "curriculum", "media-services"].includes(item.key)) btn.id = `subtab-btn-${item.key}`;
+      if (["dept-roles", "disciples", "curriculum", "media-services", "dj-syllabus"].includes(item.key)) {
+        btn.id = `subtab-btn-${item.key}`;
+      }
       btn.textContent = item.label;
       bar.appendChild(btn);
     }
