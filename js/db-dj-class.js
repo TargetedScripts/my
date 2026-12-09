@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/db-dj-class.js
- * File Terkoneksi / Dipakai: js/portal/portal-member-ui.js, js/portal/portal-my-dj-syllabus.js, js/portal/portal-public-ui.js
- * Tujuan Script: Mengelola aturan level DJ (come/grow/serve/lead), status pendaftaran, kelulusan, silabus bawaan, dan operasi Firestore DJ.
+ * File Terkoneksi / Dipakai: js/portal/portal-member-ui.js, js/portal/portal-subtab-dj-syllabus.js, js/portal/portal-public-ui.js
+ * Tujuan Script: Mengelola aturan level DJ (come/grow/serve/lead), status pendaftaran, kelulusan, silabus bawaan, pembacaan koleksi dj_classes, dan operasi Firestore DJ.
  */
 import { db } from "./firebase-config.js";
 import {
@@ -81,6 +81,32 @@ export function extractDjSyllabusByLevel(levelKey = "come", djOfferings = []) {
       focus: String(ch?.focus || ch?.summary || ch?.notes || "").trim()
     };
   });
+}
+
+export async function getDjClassesSyllabus() {
+  const result = {};
+  for (const levelKey of DJ_LEVEL_ORDER) {
+    const fallbackChapters = getDefaultDjChapters(levelKey);
+    try {
+      const snap = await getDoc(doc(db, "dj_classes", levelKey));
+      const rawChapters = snap.exists() && Array.isArray(snap.data()?.chapters) ? snap.data().chapters : [];
+      result[levelKey] = rawChapters.length
+        ? rawChapters
+            .map((ch, idx) => ({
+              chapter_no: Number(ch?.chapter_no) || idx + 1,
+              title: String(ch?.title || ch?.chapter_title || `Chapter ${idx + 1}`).trim(),
+              summary: String(ch?.summary || "").trim(),
+              notes: String(ch?.notes || "").trim(),
+              page: String(ch?.page || "").trim()
+            }))
+            .sort((a, b) => a.chapter_no - b.chapter_no)
+        : fallbackChapters;
+    } catch (err) {
+      console.warn(`[db-dj-class] Failed to load dj_classes/${levelKey}:`, err);
+      result[levelKey] = fallbackChapters;
+    }
+  }
+  return result;
 }
 
 export function getAucklandTodayISO() {
