@@ -1,4 +1,9 @@
-// js/db-portal.js
+/**
+ * Nama Script: js/db-portal.js
+ * File Terkoneksi / Dipakai: ./firebase-config.js, ./ui-portal.js, ./portal/portal-public-ui.js
+ * Tujuan Script: Menyediakan query data publik (termasuk Sunday Service Archive) dan member self-service dari Firestore (< 200 baris aktif).
+ */
+
 import { db } from "./firebase-config.js";
 import {
   collection,
@@ -22,6 +27,14 @@ export async function getPublicWeeklyInsights() {
   const q = query(collection(db, "weekly_insights"), orderBy("service_date", "asc"));
   const snap = await getDocs(q);
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+export async function getPublicSundayServices() {
+  const snap = await getDocs(collection(db, "sunday_services"));
+  return snap.docs
+    .map(d => ({ id: d.id, ...d.data() }))
+    .filter(s => s.published !== false && String(s.status || "Published").toLowerCase() !== "draft")
+    .sort((a, b) => String(a.service_date || a.serviceDate || a.id || "").localeCompare(String(b.service_date || b.serviceDate || b.id || "")));
 }
 
 export async function getPublicDailyDevotions() {
