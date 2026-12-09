@@ -1,8 +1,8 @@
-/*
-Nama Script: js/ui-portal.js
-File Terkoneksi / Dipakai: js/db-portal.js, js/db-content.js, js/db-roster.js, js/db-master.js, js/db-dj-class.js, js/ui/portal-dept-roles-ui.js, js/ui/portal-disciples-ui.js, js/portal/portal-helpers.js, js/portal/portal-church-profile.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js, js/portal/portal-member-events.js, js/portal/portal-my-subtabs.js, js/ui/portal-sticky-nav-date.js
-Tujuan Script: Mengkoordinasikan state portal jemaat & My Portal, memuat data Firestore, mengikat event utama, serta mengaktifkan subtab My Portal dan sticky tab.
-*/
+/**
+ * Nama Script: js/ui-portal.js
+ * File Terkoneksi / Dipakai: js/db-portal.js, js/db-content.js, js/db-roster.js, js/db-master.js, js/db-dj-class.js, js/ui/portal-dept-roles-ui.js, js/ui/portal-disciples-ui.js, js/portal/portal-helpers.js, js/portal/portal-church-profile.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js, js/portal/portal-member-events.js, js/portal/portal-my-subtabs.js, js/ui/portal-sticky-nav-date.js
+ * Tujuan Script: Mengkoordinasikan state portal jemaat & My Portal, memuat data Firestore (termasuk Sunday Service Archive), mengikat event utama, serta mengaktifkan subtab My Portal dan sticky tab.
+ */
 
 import * as dbPortal from "./db-portal.js";
 import { getDailyReflections, seedNov20toDec31Reflections } from "./db-content.js";
@@ -20,7 +20,7 @@ import { bindMemberPortalEvents, applyMyPortalSubtabView } from "./portal/portal
 import { renderMyPortalSubtabs, bindMyPortalSubtabEvents } from "./portal/portal-my-subtabs.js";
 import { syncStickyNavWithToday } from "./ui/portal-sticky-nav-date.js";
 
-const { getPublicMonthlyThemes, getPublicWeeklyInsights, getMyAssignments, getMyUnavailability } = dbPortal;
+const { getPublicMonthlyThemes, getPublicWeeklyInsights, getPublicSundayServices, getMyAssignments, getMyUnavailability } = dbPortal;
 
 async function fetchPublicDailyReflections() {
   if (typeof dbPortal.getPublicDailyReflections === "function") {
@@ -37,7 +37,7 @@ async function fetchPublicDailyReflections() {
 const portalState = {
   profile: null, churchProfile: { ...DEFAULT_CHURCH_PROFILE }, announcements: [],
   snapshot: { activeDisciples: 0, totalDisciples: 0, departmentsCount: 0, rolesCount: 0 },
-  selectableRoles: [], months: [], weeks: [], reflections: [], djOfferings: [],
+  selectableRoles: [], months: [], weeks: [], sundayServices: [], reflections: [], djOfferings: [],
   allDjEnrollments: [], selectedDjOfferingId: "", selectedDjEnrollments: [], djEditModeOpen: false,
   myDuties: [], myBlockouts: [], allDepartments: [], allRoles: [], allDisciples: [],
   allUnavailability: [], managedDepartments: [], selectedRosterDate: "", dateAssignments: [],
@@ -46,14 +46,14 @@ const portalState = {
 
 export async function initPublicPortal() {
   try {
-    let [churchProfile, announcements, snapshot, months, weeks, reflections, djOfferings, allDjEnrollments] = await Promise.all([
+    let [churchProfile, announcements, snapshot, months, weeks, sundayServices, reflections, djOfferings, allDjEnrollments] = await Promise.all([
       fetchChurchProfile(), fetchAnnouncements(), fetchHubSnapshotCounts(), getPublicMonthlyThemes(),
-      getPublicWeeklyInsights(), fetchPublicDailyReflections(), getAllDjOfferings().catch(() => []), getAllDjEnrollments().catch(() => [])
+      getPublicWeeklyInsights(), getPublicSundayServices().catch(() => []), fetchPublicDailyReflections(), getAllDjOfferings().catch(() => []), getAllDjEnrollments().catch(() => [])
     ]);
     if (!reflections.length) {
       try { await seedNov20toDec31Reflections(); reflections = await fetchPublicDailyReflections(); } catch (err) { console.warn("[ui-portal] Auto-seed Daily Reflections skipped:", err); }
     }
-    Object.assign(portalState, { churchProfile, announcements, snapshot, months, weeks, reflections, djOfferings, allDjEnrollments });
+    Object.assign(portalState, { churchProfile, announcements, snapshot, months, weeks, sundayServices, reflections, djOfferings, allDjEnrollments });
     bindPublicPortalEvents();
     renderPublicFeed(portalState);
     syncStickyNavWithToday();
@@ -125,12 +125,13 @@ async function refreshMemberSelfService() {
   const isRealDisciple = Boolean(discipleDoc.id) && !discipleDoc._isAdminFallback;
   const todayISO = getAucklandTodayISO();
 
-  const [duties, blockouts, selectableRoles, allDepartments, allRoles, allDisciples, allUnavailability, djOfferings, allDjEnrollments, announcements] = await Promise.all([
+  const [duties, blockouts, selectableRoles, allDepartments, allRoles, allDisciples, allUnavailability, djOfferings, allDjEnrollments, announcements, sundayServices] = await Promise.all([
     isRealDisciple ? getMyAssignments(discipleDoc.id).catch(() => []) : Promise.resolve([]),
     isRealDisciple ? getMyUnavailability(discipleDoc.id).catch(() => []) : Promise.resolve([]),
     fetchSelectableMinistryRoles(), getDepartments().catch(() => []), getRolesReference().catch(() => []),
     getDisciples().catch(() => []), getAllDjEnrollments().catch(() => []),
-    getAllDjOfferings().catch(() => []), getAllDjEnrollments().catch(() => []), fetchAnnouncements()
+    getAllDjOfferings().catch(() => []), getAllDjEnrollments().catch(() => []), fetchAnnouncements(),
+    getPublicSundayServices().catch(() => portalState.sundayServices || [])
   ]);
 
   portalState.myDuties = duties.sort((a, b) => String(a.service_date || "").localeCompare(String(b.service_date || "")));
@@ -144,6 +145,7 @@ async function refreshMemberSelfService() {
   portalState.djOfferings = djOfferings;
   portalState.allDjEnrollments = allDjEnrollments;
   portalState.announcements = announcements;
+  portalState.sundayServices = sundayServices;
 
   if (!portalState.selectedRosterDate && portalState.weeks.length) {
     const sortedWeeks = [...portalState.weeks].sort((a, b) => String(a.service_date || "").localeCompare(String(b.service_date || "")));
@@ -158,7 +160,6 @@ async function refreshMemberSelfService() {
   renderMyInterestsChecklist(portalState, discipleDoc.ministry_interests || []);
   renderMyDuties(portalState); renderMyBlockouts(portalState); renderMyDjClassesSection(portalState);
   renderDepartmentRosterManagerInMyPortal(portalState); renderDjFacilitatorTeachingPanel(portalState);
-  // Render panel admin sebelum menerapkan urutan/visibilitas sub-tab agar elemen sudah tersedia di DOM.
   try { await initPortalDeptRolesUI(portalState.profile); } catch (err) { console.error("[ui-portal] Dept & Roles UI error:", err); }
   try { await initPortalDisciplesUI(portalState.profile); } catch (err) { console.error("[ui-portal] Disciples UI error:", err); }
   applyMemberPortalLayoutOrder(portalState);
