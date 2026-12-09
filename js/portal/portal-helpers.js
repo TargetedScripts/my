@@ -1,8 +1,8 @@
-/*
-Nama Script: js/portal/portal-helpers.js
-File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js
-Tujuan Script: Menyediakan helper aman HTML, format tanggal dd/mm/yyyy untuk tampilan, pengecekan hak akses, dan pemetaan data portal.
-*/
+/**
+ * Nama Script: js/portal/portal-helpers.js
+ * File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js, js/portal/portal-my-subtabs.js, js/portal/portal-member-events.js
+ * Tujuan Script: Menyediakan helper aman HTML, format tanggal dd/mm/yyyy untuk tampilan, pengecekan hak akses berbasis super_admin & portal_permissions, dan pemetaan data portal.
+ */
 
 import { db } from "../firebase-config.js";
 import { collection, doc, getDoc, getDocs, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -19,13 +19,22 @@ export const DEFAULT_CHURCH_PROFILE = {
   website_url: "https://ifgfpalmy.org"
 };
 
+export const PORTAL_PERMISSION_KEYS = [
+  "curriculum",
+  "dept_roles",
+  "disciples",
+  "media",
+  "announcements",
+  "church_info",
+  "dj_facilitator"
+];
+
 export const LEGACY_SINGER_NAMES = ["Singer 1", "Singer 2", "Singer 3"];
 
 export function esc(str = "") {
   return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-// Format dd/mm/yyyy khusus tampilan antarmuka tanpa mengubah data tersimpan.
 export function formatDisplayDate(val = "") {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(val || "").trim());
   return m ? `${m[3]}/${m[2]}/${m[1]}` : (String(val || "").trim() || "-");
@@ -75,27 +84,56 @@ export function roleMatchesDept(role, dept) {
 }
 
 export function isSystemAdminUser(profile) {
+  if (!profile) return false;
   const level = String(profile?.accessLevel || "").toLowerCase();
   const sysRole = String(profile?.system_role || profile?.discipleDoc?.system_role || profile?.role || "").toLowerCase();
   return level === "super_admin" || sysRole === "super_admin";
 }
 
+export function getPortalPermissions(profile) {
+  const raw = profile?.discipleDoc?.portal_permissions || profile?.portal_permissions || {};
+  return raw && typeof raw === "object" ? raw : {};
+}
+
+export function hasPortalPermission(profile, permKey) {
+  if (!profile || !permKey) return false;
+  if (isSystemAdminUser(profile)) return true;
+  const perms = getPortalPermissions(profile);
+  return perms[permKey] === true;
+}
+
 export function canManageChurchPortal(profile) {
-  const level = String(profile?.accessLevel || "").toLowerCase();
-  const sysRole = String(profile?.system_role || profile?.discipleDoc?.system_role || profile?.role || "").toLowerCase();
-  return level === "super_admin" || level === "coordinator" || sysRole === "super_admin" || sysRole === "coordinator" || profile?.isAdmin === true;
+  if (isSystemAdminUser(profile)) return true;
+  const perms = getPortalPermissions(profile);
+  return PORTAL_PERMISSION_KEYS.some(k => perms[k] === true);
+}
+
+export function canManageCurriculum(profile) {
+  return hasPortalPermission(profile, "curriculum");
+}
+
+export function canManageDeptRoles(profile) {
+  return hasPortalPermission(profile, "dept_roles");
+}
+
+export function canManagePortalDisciples(profile) {
+  return hasPortalPermission(profile, "disciples");
+}
+
+export function canManageMediaServices(profile) {
+  return hasPortalPermission(profile, "media");
 }
 
 export function canManageAnnouncements(profile) {
-  if (canManageChurchPortal(profile)) return true;
-  const interests = profile?.discipleDoc?.ministry_interests;
-  return Array.isArray(interests) && interests.some(i => String(i || "").trim().toLowerCase().includes("announcement"));
+  return hasPortalPermission(profile, "announcements");
+}
+
+export function canManageChurchInfo(profile) {
+  return hasPortalPermission(profile, "church_info");
 }
 
 export function canManageDjClasses(profile) {
-  if (canManageChurchPortal(profile)) return true;
-  const interests = profile?.discipleDoc?.ministry_interests;
-  return Array.isArray(interests) && interests.some(i => String(i || "").toLowerCase().includes("facilitator"));
+  return hasPortalPermission(profile, "dj_facilitator");
 }
 
 export function getPrereqLabelForLevel(levelKey) {
@@ -114,15 +152,10 @@ export function getFacilitatorDisplayName(offering = {}, allDisciples = []) {
 
 export function resolveManagedDepartments(profile, discipleDoc, departments) {
   const activeDepts = departments.filter(d => d.active !== false && d.is_active !== false);
-  if (isSystemAdminUser(profile) || canManageChurchPortal(profile)) return activeDepts;
+  if (isSystemAdminUser(profile) || canManageDeptRoles(profile)) return activeDepts;
   const email = String(discipleDoc?.email || profile?.email || "").trim().toLowerCase();
-  const interests = Array.isArray(discipleDoc?.ministry_interests) ? discipleDoc.ministry_interests.map(i => String(i || "").trim().toLowerCase()) : [];
-  return activeDepts.filter(dept => {
-    const leads = normalizeEmailList(dept.lead_emails || dept.lead_email || dept.head_email);
-    if (email && leads.includes(email)) return true;
-    const deptNameLower = String(dept.name || "").trim().toLowerCase();
-    return Boolean(deptNameLower) && interests.some(item => (item.startsWith("head of dept") || item.startsWith("lead of dept")) && item.includes(deptNameLower));
-  });
+  if (!email) return [];
+  return activeDepts.filter(dept => normalizeEmailList(dept.lead_emails || dept.lead_email || dept.head_email).includes(email));
 }
 
 export async function resolveDiscipleForCurrentUser(profile) {
@@ -134,8 +167,8 @@ export async function resolveDiscipleForCurrentUser(profile) {
     const found = (email && all.find(d => String(d.email || "").trim().toLowerCase() === email))
       || (displayName && all.find(d => String(d.full_name || "").trim().toLowerCase() === displayName));
     if (found) return found;
-  } catch (err) { console.warn("resolveDiscipleForCurrentUser lookup skipped:", err); }
-  if (isSystemAdminUser(profile) || canManageChurchPortal(profile)) {
+  } catch (err) { console.warn("[portal-helpers] resolveDiscipleForCurrentUser lookup skipped:", err); }
+  if (isSystemAdminUser(profile)) {
     return { id: profile?.uid || "system_admin", member_id: "SUPER_ADMIN", full_name: profile?.displayName || profile?.name || "System Admin", email: profile?.email || "", system_role: "super_admin", dj_traffic_light: "green", ministry_interests: [], _isAdminFallback: true };
   }
   return null;
@@ -150,14 +183,14 @@ export async function fetchSelectableMinistryRoles() {
       const deptInfo = deptMap.get(r.department_id);
       return { ...r, _label: label, _deptName: deptInfo?.name || r.dept_name || "General Ministry", _deptOrder: deptInfo?.sort_order ?? 999, _roleOrder: Number(r.sort_order) || idx + 1, _isUniversal: isUniversalSharedTask(r) };
     }).filter(r => Boolean(r._label) && !isLeadershipRoleName(r._label)).sort((a, b) => (a._isUniversal !== b._isUniversal ? (a._isUniversal ? 1 : -1) : (a._deptOrder - b._deptOrder) || (a._roleOrder - b._roleOrder) || a._label.localeCompare(b._label)));
-  } catch (err) { console.warn("fetchSelectableMinistryRoles error:", err); return []; }
+  } catch (err) { console.warn("[portal-helpers] fetchSelectableMinistryRoles error:", err); return []; }
 }
 
 export async function fetchChurchProfile() {
   try {
     const snap = await getDoc(doc(db, "church_profile", "ifgf_palmy"));
     if (snap.exists()) return { ...DEFAULT_CHURCH_PROFILE, ...snap.data() };
-  } catch (err) { console.warn("Using default church profile fallback:", err); }
+  } catch (err) { console.warn("[portal-helpers] Using default church profile fallback:", err); }
   return { ...DEFAULT_CHURCH_PROFILE };
 }
 
@@ -165,7 +198,7 @@ export async function fetchAnnouncements() {
   try {
     const snap = await getDocs(collection(db, "announcements"));
     return snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(a => a.is_active !== false).sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || String(b.announcement_date || b.created_at_iso || "").localeCompare(String(a.announcement_date || a.created_at_iso || "")));
-  } catch (err) { console.warn("fetchAnnouncements fallback:", err); return []; }
+  } catch (err) { console.warn("[portal-helpers] fetchAnnouncements fallback:", err); return []; }
 }
 
 export async function fetchHubSnapshotCounts() {
@@ -188,5 +221,5 @@ export async function fetchHubSnapshotCounts() {
       departmentsCount: deptSnap ? deptSnap.docs.filter(d => d.data().active !== false && d.data().is_active !== false).length : 0,
       rolesCount: roleSnap ? roleSnap.docs.filter(d => d.data().active !== false && d.data().is_active !== false).length : 0
     };
-  } catch (err) { console.warn("fetchHubSnapshotCounts fallback:", err); return { activeDisciples: 0, totalDisciples: 0, departmentsCount: 0, rolesCount: 0 }; }
+  } catch (err) { console.warn("[portal-helpers] fetchHubSnapshotCounts fallback:", err); return { activeDisciples: 0, totalDisciples: 0, departmentsCount: 0, rolesCount: 0 }; }
 }
