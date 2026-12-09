@@ -1,10 +1,49 @@
 /**
  * Nama Script: js/portal/portal-subtab-dj-syllabus.js
  * File Terkoneksi / Dipakai: js/portal/portal-member-ui.js, js/db-dj-class.js, js/portal/portal-helpers.js
- * Tujuan Script: Membuat dan merender panel sub-tab DJ Syllabus (Come, Grow, Serve, Lead) dari koleksi Firestore dj_classes secara read-only.
+ * Tujuan Script: Membuat dan merender panel sub-tab DJ Syllabus (Come, Grow, Serve, Lead) beserta kata pengantar kelas dan daftar bab read-only.
  */
 import { DJ_LEVEL_ORDER, normalizeDjKey, getDefaultDjChapters, getDjClassesSyllabus, isDjLevelCompleted } from "../db-dj-class.js";
 import { esc } from "./portal-helpers.js";
+
+const CLASS_INTRODUCTIONS = {
+  come: {
+    heading: "Class Introduction — COME",
+    paragraphs: [
+      "Keselamatan adalah anugerah Allah yang disediakan bagi semua manusia di dunia. Ia sudah mengirimkan Yesus Kristus, Anak-Nya yang tunggal untuk mati di kayu salib dan menebus manusia satu kali untuk selamanya.",
+      "Sayangnya banyak manusia yang tidak memahami anugerah yang sangat indah ini, sehingga mereka kehilangan kesempatan untuk menikmati hidup kekal yang disiapkan Tuhan bagi mereka. Melalui kelas COME, setiap detail mengenai keselamatan akan dibahas sehingga Anda bisa memahami rencana keselamatan Allah bagi Anda semua. Selain membahas keselamatan Anda juga akan belajar mengenai Baptisan Air, Roh Kudus, Setiap Hari Bersama Kristus, Ikatan Perjanjian dalam Gereja Lokal, Karya Salib, dan Pelayanan Pelepasan.",
+      "Doa saya setelah Anda mengikuti kelas ini Anda dapat memahami betapa besarnya kasih karunia Allah dalam kehidupan Anda dan Anda bisa menikmati anugerah keselamatan yang diberikannya kepada Anda."
+    ],
+    signOff: "Dalam kasih-Nya, Pdt. Dr. Jimmy Oentoro — Pendiri IFGF"
+  },
+  grow: {
+    heading: "Class Introduction — GROW",
+    paragraphs: [
+      "Gereja IFGF dibangun melalui pernyataan misi “People Is Our Mission” di mana setiap jiwa dibawa untuk memiliki hubungan dengan Tuhan (Connect with God) dan kemudian dapat memuridkan yang lain (Make Disciples).",
+      "Kelas HOME akan mengajarkan kepada Anda betapa indahnya memiliki rumah rohani di mana kita mendapat tempat perlindungan dan pertumbuhan.",
+      "Dengan mengikuti kelas ini, Anda akan menjadi pribadi yang bukan hanya mencintai Rumah Tuhan, tapi juga setia dan terus bertumbuh. Selamat bertumbuh."
+    ],
+    signOff: "Dalam kasih-Nya, Pdt. Dr. Jimmy Oentoro — Pendiri IFGF"
+  },
+  serve: {
+    heading: "Class Introduction — SERVE",
+    paragraphs: [
+      "Tidak ada hal yang lebih indah kecuali melayani Tuhan dan melayani pekerjaan-Nya di dunia ini. Namun dunia pelayanan memiliki banyak aspek yang perlu Anda pahami karena ketika Anda masuk ke dalamnya tanpa pemahaman yang benar dan berbagai kendala muncul dalam pelayanan yang Anda lakukan, maka kemungkinan besar Anda tidak akan bertahan.",
+      "Kelas iServe akan mengajarkan kepada Anda betapa indahnya melayani Tuhan, serta bagaimana Anda bisa mengenali potensi-potensi yang Anda miliki, melayani dengan relevan sehingga dapat membawa dampak dalam berbagai bidang kehidupan.",
+      "Dengan mengikuti kelas ini, Anda akan menjadi pelayan-pelayan yang bukan hanya mencintai Rumah Tuhan, tapi juga setia dan bertahan dalam menghadapi semua tantangan. Selamat bertumbuh dan selamat melayani."
+    ],
+    signOff: "Dalam kasih-Nya, Pdt. DR. Jimmy Oentoro — Pendiri IFGF"
+  },
+  lead: {
+    heading: "Class Introduction — LEAD",
+    paragraphs: [
+      "Suatu sukacita yang melimpah ketika Anda dapat melihat dan memimpin orang lain datang kepada Kristus dan kemudian bertumbuh bersama dalam perjalanan menjadi murid Kristus. Surga bersukacita dan kabar baik dapat terus diberitakan.",
+      "Kelas iLead ini akan mengajarkan Anda untuk dapat memimpin orang lain datang kepada Kristus dan kemudian memuridkannya di dalam iCare. Dengan mengikuti kelas iLead ini Anda akan diajarkan langkah-langkah praktis untuk mengenalkan Kristus secara one to one, dan juga untuk dapat memulai sebuah iCare group yang menjadi tempat pertumbuhan bagi para anggotanya.",
+      "Selamat belajar, bertumbuh dan memimpin."
+    ],
+    signOff: "Dalam kasih-Nya, Pdt. DR. Jimmy Oentoro — Pendiri IFGF"
+  }
+};
 
 let activeSyllabusLevel = "come";
 let userPickedLevel = false;
@@ -36,6 +75,13 @@ function resolveDefaultLevel(discipleDoc = {}, allEnrollments = []) {
   return "come";
 }
 
+function renderClassIntroductionHtml(levelKey) {
+  const intro = CLASS_INTRODUCTIONS[levelKey];
+  if (!intro) return "";
+  const bodyHtml = intro.paragraphs.map(p => `<p class="text-xs leading-relaxed text-slate-700">${esc(p)}</p>`).join("");
+  return `<div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2"><p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">${esc(intro.heading)}</p>${bodyHtml}<p class="text-xs font-semibold text-slate-800 pt-1">${esc(intro.signOff)}</p></div>`;
+}
+
 export function getOrCreateDjSyllabusPanel(bodyEl) {
   let panel = document.getElementById("my-portal-dj-syllabus-panel");
   if (!panel && bodyEl) {
@@ -50,11 +96,7 @@ export function renderDjSyllabusSubtab(panelEl, state) {
   if (!panelEl) return;
   const discipleDoc = state?.profile?.discipleDoc || {};
   const allEnrollments = state?.allDjEnrollments || [];
-
-  if (!userPickedLevel) {
-    activeSyllabusLevel = resolveDefaultLevel(discipleDoc, allEnrollments);
-  }
-
+  if (!userPickedLevel) activeSyllabusLevel = resolveDefaultLevel(discipleDoc, allEnrollments);
   if (!syllabusCache && !loadingSyllabus) {
     loadingSyllabus = true;
     getDjClassesSyllabus()
@@ -68,26 +110,22 @@ export function renderDjSyllabusSubtab(panelEl, state) {
         console.error("[portal-subtab-dj-syllabus] Failed to fetch dj_classes:", err);
       });
   }
-
   const map = getSyllabusMap();
   const chapters = map[activeSyllabusLevel] || [];
-
+  const introHtml = renderClassIntroductionHtml(activeSyllabusLevel);
   const tabsHtml = DJ_LEVEL_ORDER.map(lvl => {
     const count = (map[lvl] || []).length;
     const isDone = isDjLevelCompleted(discipleDoc, lvl, allEnrollments);
     const isActive = lvl === activeSyllabusLevel;
     return `<button type="button" data-dj-subtab-level="${esc(lvl)}" class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${isActive ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}">${esc(lvl.toUpperCase())} (${count})${isDone ? " ✓" : ""}</button>`;
   }).join("");
-
   const chaptersHtml = chapters.length
     ? chapters.map(ch => {
         const metaParts = [ch.page ? `Page ${ch.page}` : "", ch.notes ? ch.notes : ""].filter(Boolean).join(" • ");
         return `<li class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3"><div class="space-y-1"><p class="text-xs font-bold text-slate-900">${esc(ch.title)}</p>${ch.summary ? `<p class="text-[11px] text-slate-600">${esc(ch.summary)}</p>` : ""}${metaParts ? `<p class="text-[10px] text-slate-500">${esc(metaParts)}</p>` : ""}</div><span class="px-2 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] font-semibold text-slate-600 shrink-0">Ch. ${esc(String(ch.chapter_no))}</span></li>`;
       }).join("")
     : `<li class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500">No chapters available for this DJ class yet.</li>`;
-
-  panelEl.innerHTML = `<div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3"><div><h2 class="text-sm font-bold text-slate-900">📖 Discipleship Journey (DJ) Class Syllabus</h2><p class="text-[11px] text-slate-500">Read-only chapter overview for Come, Grow, Serve, and Lead classes</p></div><div class="flex items-center gap-1.5 flex-wrap">${tabsHtml}</div></div><ul class="space-y-2">${chaptersHtml}</ul></div>`;
-
+  panelEl.innerHTML = `<div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3"><div><h2 class="text-sm font-bold text-slate-900">📖 Discipleship Journey (DJ) Class Syllabus</h2><p class="text-[11px] text-slate-500">Read-only class introduction and chapters for Come, Grow, Serve, and Lead</p></div><div class="flex items-center gap-1.5 flex-wrap">${tabsHtml}</div></div>${introHtml}<ul class="space-y-2">${chaptersHtml}</ul></div>`;
   if (panelEl.dataset.djSyllabusBound !== "1") {
     panelEl.dataset.djSyllabusBound = "1";
     panelEl.addEventListener("click", event => {
@@ -95,11 +133,7 @@ export function renderDjSyllabusSubtab(panelEl, state) {
       if (!btn) return;
       userPickedLevel = true;
       activeSyllabusLevel = normalizeDjKey(btn.getAttribute("data-dj-subtab-level"));
-      try {
-        renderDjSyllabusSubtab(panelEl, state);
-      } catch (err) {
-        console.error("[portal-subtab-dj-syllabus] Failed to switch DJ level:", err);
-      }
+      try { renderDjSyllabusSubtab(panelEl, state); } catch (err) { console.error("[portal-subtab-dj-syllabus] Failed to switch DJ level:", err); }
     });
   }
 }
