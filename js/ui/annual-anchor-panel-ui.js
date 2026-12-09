@@ -6,12 +6,23 @@
 
 import { ensureMonthlyCompassPanelUI } from "./monthly-compass-panel-ui.js";
 
+function ensureEditorInsightButton(subtabBar) {
+  if (!subtabBar || subtabBar.querySelector('[data-archive-subtab="editors-insight"]')) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.dataset.archiveSubtab = "editors-insight";
+  btn.className = "archive-subtab bg-slate-100 text-slate-700 hover:bg-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold";
+  btn.textContent = "✍️ The Editor's Insight";
+  subtabBar.appendChild(btn);
+}
+
 export function ensureAnnualAnchorPanelUI() {
   const mount = document.getElementById("media-services-mount");
   if (!mount) return;
 
   if (document.getElementById("archive-subpanel-annual-anchor")) {
     const existingBar = mount.querySelector(".flex.flex-wrap.gap-2");
+    ensureEditorInsightButton(existingBar);
     ensureMonthlyCompassPanelUI(mount, existingBar);
     return;
   }
@@ -84,4 +95,5 @@ export function ensureAnnualAnchorPanelUI() {
   mount.appendChild(sundayWrap);
   mount.appendChild(anchorPanel);
   ensureMonthlyCompassPanelUI(mount, subtabBar);
+  ensureEditorInsightButton(subtabBar);
 }
