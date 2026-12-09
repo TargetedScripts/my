@@ -1,12 +1,18 @@
 /**
  * Nama Script: js/portal/portal-member-events.js
- * File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-my-curriculum.js, js/service-archives-tab.js
- * Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal (termasuk Care & Growth, DJ Syllabus, dan Media & Services), serta delegasi aksi sub-tab.
+ * File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-helpers.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-my-curriculum.js, js/service-archives-tab.js
+ * Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal (termasuk Care & Growth, DJ Syllabus, dan Media & Services), guard hak akses sub-tab, serta delegasi aksi sub-tab.
  */
 import { updateMyContactProfile } from "../db-portal.js";
 import { addUnavailability } from "../db-roster.js";
 import { normalizeDjKey, getAucklandTodayISO, getAllDjOfferings, createDjClassOffering } from "../db-dj-class.js";
-import { canManageDjClasses } from "./portal-helpers.js";
+import {
+  canManageCurriculum,
+  canManageDeptRoles,
+  canManagePortalDisciples,
+  canManageMediaServices,
+  canManageDjClasses
+} from "./portal-helpers.js";
 import { renderPublicDjClasses } from "./portal-public-ui.js";
 import { applyMemberPortalLayoutOrder, renderMyDjClassesSection } from "./portal-member-ui.js";
 import { renderDjFacilitatorTeachingPanel, loadSelectedDjEnrollmentsIntoState } from "./portal-staff-panels.js";
@@ -17,6 +23,14 @@ import { renderMyPortalCurriculumSubtab, hideMyPortalCurriculumSubtab } from "./
 import { initMediaServicesTab, refreshServiceArchives } from "../service-archives-tab.js";
 
 const VALID_MY_SUBTABS = new Set(["profile", "care-growth", "church-info", "announcements", "dept-roles", "curriculum", "media-services", "disciples", "dj-syllabus"]);
+
+function isSubtabAuthorized(profile, subtabKey) {
+  if (subtabKey === "curriculum") return canManageCurriculum(profile);
+  if (subtabKey === "dept-roles") return canManageDeptRoles(profile);
+  if (subtabKey === "disciples") return canManagePortalDisciples(profile);
+  if (subtabKey === "media-services") return canManageMediaServices(profile);
+  return true;
+}
 
 function toggleMediaServicesSubpanel(show) {
   const profilePanel = document.getElementById("myportal-subpanel-profile");
@@ -34,7 +48,8 @@ function toggleMediaServicesSubpanel(show) {
 
 export function applyMyPortalSubtabView(portalState, subtabKey) {
   if (!portalState) return;
-  const resolvedKey = VALID_MY_SUBTABS.has(subtabKey) ? subtabKey : "profile";
+  const candidateKey = VALID_MY_SUBTABS.has(subtabKey) ? subtabKey : "profile";
+  const resolvedKey = isSubtabAuthorized(portalState.profile, candidateKey) ? candidateKey : "profile";
   portalState.activeMySubtab = resolvedKey;
   const profilePanel = document.getElementById("myportal-subpanel-profile");
   if (profilePanel && resolvedKey !== "media-services") profilePanel.classList.remove("hidden");
