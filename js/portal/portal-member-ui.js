@@ -1,14 +1,14 @@
-/*
-Nama Script: js/portal/portal-member-ui.js
-File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/db-dj-class.js
-Tujuan Script: Merender profil anggota, checklist minat pelayanan, My DJ Classes, My Duties, My Blockouts, dan pergantian sub-tab My Portal secara aman.
-*/
-
+/**
+ * Nama Script: js/portal/portal-member-ui.js
+ * File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-my-dj-syllabus.js, js/db-dj-class.js
+ * Tujuan Script: Merender profil anggota, checklist minat pelayanan, My DJ Classes + silabus read-only, My Duties, My Blockouts, dan pergantian sub-tab My Portal secara aman.
+ */
 import { DJ_LEVEL_ORDER, normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOfferingHidden, isRegistrationOpen, isDjLevelCompleted, getHighestCompletedDjLevel, validateDjEnrollmentEligibility, registerDiscipleToDjClass, getAllDjEnrollments } from "../db-dj-class.js";
 import { esc, formatDisplayDate, isSystemAdminUser, canManageChurchPortal, canManageAnnouncements, canManageDjClasses, getFacilitatorDisplayName } from "./portal-helpers.js";
 import { getVisibleDjOfferings, renderPublicDjClasses } from "./portal-public-ui.js";
 import { getOrCreateChurchInfoPanel, renderChurchInfoSubtab } from "./portal-subtab-church-info.js";
 import { getOrCreateAnnouncementsPanel, renderAnnouncementsSubtab } from "./portal-subtab-announcements.js";
+import { renderMyDjSyllabusReadOnly, bindMyDjSyllabusEvents } from "./portal-my-dj-syllabus.js";
 
 function findSectionCardByChild(childEl, fallbackId) {
   if (fallbackId) { const direct = document.getElementById(fallbackId); if (direct) return direct; }
@@ -23,7 +23,6 @@ function findSectionCardByChild(childEl, fallbackId) {
 }
 
 function safeAppendChild(parent, child) {
-  // Cegah HierarchyRequestError bila child merupakan parent atau ancestor dari parent.
   if (!parent || !child || parent === child || child.contains(parent)) return;
   parent.appendChild(child);
 }
@@ -72,7 +71,6 @@ export function applyMemberPortalLayoutOrder(state) {
     safeAppendChild(bodyEl, churchInfoPanel);
     return;
   }
-
   if (activeSubtab === "announcements") {
     renderAnnouncementsSubtab(announcementsPanel, state);
     announcementsPanel.classList.remove("hidden");
@@ -82,13 +80,11 @@ export function applyMemberPortalLayoutOrder(state) {
     safeAppendChild(bodyEl, announcementsPanel);
     return;
   }
-
   if (activeSubtab === "dept-roles") {
     [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.add("hidden"));
     if (deptRolesCard) { deptRolesCard.classList.remove("hidden"); safeAppendChild(bodyEl, deptRolesCard); }
     return;
   }
-
   if (activeSubtab === "disciples") {
     [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.add("hidden"));
     if (disciplesCard) { disciplesCard.classList.remove("hidden"); safeAppendChild(bodyEl, disciplesCard); }
@@ -154,6 +150,7 @@ export function renderMyDjClassesSection(state) {
     const badgeStyle = isDone ? "bg-emerald-100 text-emerald-900 border-emerald-200" : statusText.toLowerCase() === "in progress" ? "bg-amber-100 text-amber-900 border-amber-200" : "bg-slate-100 text-slate-600 border-slate-200";
     return `<div class="p-2.5 rounded-xl border ${badgeStyle} text-center"><p class="text-[10px] font-extrabold uppercase tracking-wider">DJ ${idx + 1}: ${esc(lvl.toUpperCase())}</p><p class="text-xs font-bold mt-0.5">${esc(statusText)}</p></div>`;
   }).join("");
+  const syllabusHtml = renderMyDjSyllabusReadOnly(state);
   const myEnrollments = state.allDjEnrollments.filter(e => e.disciple_id === discipleDoc.id);
   const visibleOfferings = getVisibleDjOfferings(state);
   const offeringsHtml = visibleOfferings.length ? visibleOfferings.map(o => {
@@ -165,7 +162,8 @@ export function renderMyDjClassesSection(state) {
     const statusTag = myEnr ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-900">${esc(myEnr.status || "Enrolled")}</span>` : isOpen ? `<button type="button" onclick="window.enrollDjFromMyPortal('${esc(o.id)}')" class="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg text-[10px]">Enroll</button>` : `<span class="text-[10px] text-slate-400 font-semibold">${isDone ? "Completed" : "Closed"}</span>`;
     return `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"><div class="space-y-0.5"><div class="flex items-center gap-2 flex-wrap"><span class="font-bold text-slate-900">${esc(o.class_title || `${levelLabel} Class`)}</span><span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-800">DJ: ${esc(levelLabel)}</span><span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isDone ? "bg-slate-200 text-slate-700" : isOpen ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}">${isDone ? "COMPLETED" : isOpen ? "OPEN" : "CLOSED"}</span></div><p class="text-[11px] text-slate-600">Facilitator: <strong>${esc(getFacilitatorDisplayName(o, state.allDisciples))}</strong>${(o.registration_open_date || o.registration_close_date) ? ` • Reg: ${esc(formatDisplayDate(o.registration_open_date || ""))} → ${esc(formatDisplayDate(o.registration_close_date || ""))}` : ""}</p></div><div class="shrink-0">${statusTag}</div></div>`;
   }).join("") : `<p class="text-xs text-slate-500">No visible DJ classes published yet.</p>`;
-  container.innerHTML = `<div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3"><div class="flex items-center justify-between gap-2 flex-wrap"><div><h3 class="font-bold text-sm text-slate-900">🎓 My Discipleship Journey (DJ) Progress & Classes</h3><p class="text-[11px] text-slate-500">Your completed levels and published DJ classes with facilitator details</p></div>${highestCompleted === "lead" ? `<span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900">🏆 ALL DJ LEVELS COMPLETED</span>` : ""}</div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${progressBadgesHtml}</div><div class="space-y-2 pt-1">${offeringsHtml}</div></div>`;
+  container.innerHTML = `<div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3"><div class="flex items-center justify-between gap-2 flex-wrap"><div><h3 class="font-bold text-sm text-slate-900">🎓 My Discipleship Journey (DJ) Progress & Classes</h3><p class="text-[11px] text-slate-500">Your completed levels, class syllabus overview, and published DJ classes</p></div>${highestCompleted === "lead" ? `<span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900">🏆 ALL DJ LEVELS COMPLETED</span>` : ""}</div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${progressBadgesHtml}</div>${syllabusHtml}<div class="space-y-2 pt-1">${offeringsHtml}</div></div>`;
+  bindMyDjSyllabusEvents(container, () => renderMyDjClassesSection(state));
 }
 
 export function renderMyDuties(state) {
@@ -202,13 +200,13 @@ export function registerMemberPortalWindowHandlers(state, onRefresh) {
     if (!eligibility.allowed) return alert(eligibility.message);
     try {
       const res = await registerDiscipleToDjClass({ offering, disciple: discipleDoc, allEnrollments: state.allDjEnrollments });
-      state.allDjEnrollments = await getAllDjEnrollments().catch(() => []);
+      state.allDjEnrollments = await getAllDjEnrollments().catch(err => { console.warn("[portal-member-ui] Failed to reload enrollments:", err); return []; });
       alert(res?.alreadyRegistered ? `You are already enrolled in ${offering.class_title || offering.class_name || "this DJ class"}.` : `Successfully enrolled in ${offering.class_title || offering.class_name || "DJ Class"}!`);
       renderPublicDjClasses(state); renderMyDjClassesSection(state);
     } catch (err) { console.error("[portal-member-ui] Failed to enroll in DJ class:", err); alert(err?.message || "Failed to enroll in DJ class."); }
   };
   window.respondMyDuty = async (assignmentId, status) => {
-    try { await fetch("./../js/db-portal.js"); } catch (_) {}
+    try { await fetch("./../js/db-portal.js"); } catch (err) { console.warn("[portal-member-ui] Prefetch db-portal.js skipped:", err); }
     try { const { respondToAssignment } = await import("../db-portal.js"); await respondToAssignment(assignmentId, status); await onRefresh(); }
     catch (err) { console.error("[portal-member-ui] Failed to update duty status:", err); alert("Failed to update duty status: " + (err?.message || err)); }
   };
