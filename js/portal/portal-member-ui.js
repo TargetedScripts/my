@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-member-ui.js
  * File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-subtab-dj-syllabus.js, js/db-dj-class.js
- * Tujuan Script: Merender profil anggota, checklist minat pelayanan, My DJ Classes, My Duties, My Blockouts, dan pergantian sub-tab My Portal secara aman.
+ * Tujuan Script: Merender badge DJ di header atas, menyembunyikan box profil di sub-tab, serta merender minat pelayanan, DJ classes, duties, dan blockouts.
  */
 import { DJ_LEVEL_ORDER, normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOfferingHidden, isRegistrationOpen, isDjLevelCompleted, getHighestCompletedDjLevel, validateDjEnrollmentEligibility, registerDiscipleToDjClass, getAllDjEnrollments } from "../db-dj-class.js";
 import { esc, formatDisplayDate, isSystemAdminUser, canManageChurchPortal, canManageAnnouncements, canManageDjClasses, getFacilitatorDisplayName } from "./portal-helpers.js";
@@ -27,6 +27,10 @@ function safeAppendChild(parent, child) {
   parent.appendChild(child);
 }
 
+function hideSubtabPanels(panels) {
+  panels.forEach(el => el?.classList.add("hidden"));
+}
+
 export function applyMemberPortalLayoutOrder(state) {
   const bodyEl = document.getElementById("member-selfservice-body");
   if (!bodyEl) return;
@@ -44,62 +48,47 @@ export function applyMemberPortalLayoutOrder(state) {
   const churchInfoPanel = getOrCreateChurchInfoPanel(bodyEl);
   const announcementsPanel = getOrCreateAnnouncementsPanel(bodyEl);
   const djSyllabusPanel = getOrCreateDjSyllabusPanel(bodyEl);
-
   let twoColGrid = document.getElementById("my-portal-bottom-two-col");
   if (!twoColGrid) { twoColGrid = document.createElement("div"); twoColGrid.id = "my-portal-bottom-two-col"; }
   twoColGrid.className = "grid grid-cols-1 lg:grid-cols-2 gap-4 items-start";
-
   [blockoutCard, profileFormCard].forEach(card => {
     if (!card) return;
     card.classList.remove("hidden", "mt-4", "mt-5", "mt-6", "mb-4", "mb-6");
     if (card.parentElement !== twoColGrid) safeAppendChild(twoColGrid, card);
   });
   [dutiesCard, rosterManagerCard, announcementManagerCard, djTeachingCard, myDjCard, deptRolesCard, disciplesCard].forEach(card => card?.classList.remove("mt-4", "mt-5", "mt-6", "mb-4", "mb-6"));
-  if (profileHeaderCard && profileHeaderCard.parentElement === bodyEl) {
-    profileHeaderCard.classList.remove("hidden");
-    safeAppendChild(bodyEl, profileHeaderCard);
-  }
-
-  churchInfoPanel.classList.add("hidden");
-  announcementsPanel.classList.add("hidden");
-  djSyllabusPanel.classList.add("hidden");
-  deptRolesCard?.classList.add("hidden");
-  disciplesCard?.classList.add("hidden");
-
+  // Sembunyikan box profil ringkas di sub-tab; status DJ dipindahkan ke header atas.
+  profileHeaderCard?.classList.add("hidden");
+  hideSubtabPanels([churchInfoPanel, announcementsPanel, djSyllabusPanel, deptRolesCard, disciplesCard]);
   if (activeSubtab === "church-info") {
     renderChurchInfoSubtab(churchInfoPanel, state);
     churchInfoPanel.classList.remove("hidden");
-    [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.add("hidden"));
+    hideSubtabPanels([rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid]);
     safeAppendChild(bodyEl, churchInfoPanel);
     return;
   }
   if (activeSubtab === "announcements") {
     renderAnnouncementsSubtab(announcementsPanel, state);
     announcementsPanel.classList.remove("hidden");
-    [rosterManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.add("hidden"));
+    hideSubtabPanels([rosterManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid]);
     if (canManageAnnouncements(state.profile) && announcementManagerCard) { announcementManagerCard.classList.remove("hidden"); safeAppendChild(bodyEl, announcementManagerCard); }
-    else if (announcementManagerCard) { announcementManagerCard.classList.add("hidden"); }
+    else announcementManagerCard?.classList.add("hidden");
     safeAppendChild(bodyEl, announcementsPanel);
     return;
   }
   if (activeSubtab === "dj-syllabus") {
     renderDjSyllabusSubtab(djSyllabusPanel, state);
     djSyllabusPanel.classList.remove("hidden");
-    [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.add("hidden"));
+    hideSubtabPanels([rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid]);
     safeAppendChild(bodyEl, djSyllabusPanel);
     return;
   }
-  if (activeSubtab === "dept-roles") {
-    [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.add("hidden"));
-    if (deptRolesCard) { deptRolesCard.classList.remove("hidden"); safeAppendChild(bodyEl, deptRolesCard); }
+  if (activeSubtab === "dept-roles" || activeSubtab === "disciples") {
+    hideSubtabPanels([rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid]);
+    const targetCard = activeSubtab === "dept-roles" ? deptRolesCard : disciplesCard;
+    if (targetCard) { targetCard.classList.remove("hidden"); safeAppendChild(bodyEl, targetCard); }
     return;
   }
-  if (activeSubtab === "disciples") {
-    [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.add("hidden"));
-    if (disciplesCard) { disciplesCard.classList.remove("hidden"); safeAppendChild(bodyEl, disciplesCard); }
-    return;
-  }
-
   [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, twoColGrid].forEach(el => el?.classList.remove("hidden"));
   if (Array.isArray(state.managedDepartments) && state.managedDepartments.length > 0 && rosterManagerCard) safeAppendChild(bodyEl, rosterManagerCard);
   else if (rosterManagerCard?.parentElement === bodyEl) bodyEl.removeChild(rosterManagerCard);
@@ -130,10 +119,17 @@ export function renderMyInterestsChecklist(state, savedInterests = []) {
 }
 
 export function renderMyProfileHeader(state, discipleDoc) {
+  const djColor = String(discipleDoc?.dj_traffic_light || "red").toLowerCase();
+  const headerDjStyle = djColor === "green" ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/30" : djColor === "amber" ? "bg-amber-500/20 text-amber-300 border-amber-400/30" : "bg-red-500/20 text-red-300 border-red-400/30";
+  const headerBadge = document.getElementById("header-dj-badge");
+  if (headerBadge) {
+    headerBadge.className = `text-[10px] px-2 py-0.5 rounded font-bold border ${headerDjStyle}`;
+    headerBadge.textContent = `DJ: ${djColor.toUpperCase()}`;
+    headerBadge.classList.remove("hidden");
+  }
   const nameEl = document.getElementById("my-profile-name");
   const metaEl = document.getElementById("my-profile-meta");
   if (!nameEl || !metaEl) return;
-  const djColor = (discipleDoc.dj_traffic_light || "red").toLowerCase();
   const djBadgeClass = djColor === "green" ? "bg-emerald-100 text-emerald-800 border-emerald-200" : djColor === "amber" ? "bg-amber-100 text-amber-800 border-amber-200" : "bg-red-100 text-red-800 border-red-200";
   const confirmedCount = state.myDuties.filter(d => d.status === "Confirmed").length;
   const roleScopeBadge = (isSystemAdminUser(state.profile) || canManageChurchPortal(state.profile))
