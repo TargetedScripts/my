@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-member-events.js
  * File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-my-curriculum.js, js/service-archives-tab.js
- * Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal (termasuk DJ Syllabus & Media & Services), dan delegasi aksi sub-tab.
+ * Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal (termasuk Care & Growth, DJ Syllabus, dan Media & Services), serta delegasi aksi sub-tab.
  */
 import { updateMyContactProfile } from "../db-portal.js";
 import { addUnavailability } from "../db-roster.js";
@@ -16,7 +16,7 @@ import { handleAnnouncementSubmit, handleAnnouncementDelete } from "./portal-sub
 import { renderMyPortalCurriculumSubtab, hideMyPortalCurriculumSubtab } from "./portal-my-curriculum.js";
 import { initMediaServicesTab, refreshServiceArchives } from "../service-archives-tab.js";
 
-const VALID_MY_SUBTABS = new Set(["profile", "church-info", "announcements", "dept-roles", "curriculum", "media-services", "disciples", "dj-syllabus"]);
+const VALID_MY_SUBTABS = new Set(["profile", "care-growth", "church-info", "announcements", "dept-roles", "curriculum", "media-services", "disciples", "dj-syllabus"]);
 
 function toggleMediaServicesSubpanel(show) {
   const profilePanel = document.getElementById("myportal-subpanel-profile");
