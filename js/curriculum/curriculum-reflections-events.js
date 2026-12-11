@@ -1,8 +1,8 @@
-/*
-Nama Script: js/curriculum/curriculum-reflections-events.js
-File Terkoneksi / Dipakai: ../db-content.js, ./curriculum-reflections.js, ./curriculum-reflections-actions.js
-Tujuan Script: Menghubungkan event listener UI pada sub-tab Daily Reflection serta helper status dan reset form.
-*/
+/**
+ * Nama Script: js/curriculum/curriculum-reflections-events.js
+ * File Terkoneksi / Dipakai: ../db-content.js, ./curriculum-reflections.js, ./curriculum-reflections-actions.js
+ * Tujuan Script: Menghubungkan event listener UI pada sub-tab Daily Reflection serta helper status dan reset form.
+ */
 
 import { seedNov20toDec31Reflections } from "../db-content.js";
 import { renderDailyReflectionsList } from "./curriculum-reflections.js";
