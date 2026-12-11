@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/curriculum/curriculum-reflections.js
  * File Terkoneksi / Dipakai: ./curriculum-data.js, ./curriculum-reflections-events.js, ../portal/portal-my-curriculum.js
- * Tujuan Script: Merender daftar renungan harian (Ayat 1 & 2 lengkap TB, 1-Year Reading, Reflection Question, dan Doa), filter periode, serta scroll sekali ke tanggal hari ini saat pertama kali dibuka di bulan berjalan.
+ * Tujuan Script: Merender daftar renungan harian (Ayat 1 & 2 lengkap TB, 1-Year Reading, Reflection Question, dan Doa), filter periode, serta scroll ke tanggal hari ini saat bulan berjalan dibuka/dipilih.
  */
 
 import { formatDateDDMMYYYY } from "./curriculum-data.js";
@@ -9,10 +9,11 @@ import { bindReflectionEvents, setReflectionStatus, resetReflectionForm } from "
 
 export { bindReflectionEvents, setReflectionStatus, resetReflectionForm };
 
-let initialTodayScrollDone = false;
+let pendingTodayScrollForMonth = "";
 
 export function requestScrollToTodayReflection() {
-  initialTodayScrollDone = false;
+  const { yearMonth } = getAucklandTodayParts();
+  pendingTodayScrollForMonth = yearMonth || "CURRENT";
 }
 
 const esc = (s = "") =>
@@ -138,15 +139,14 @@ function getStickyHeaderOffset() {
   return Math.max(0, Math.round(headerH + stickyNavH + 12));
 }
 
-function scrollOnceToTodayOnFirstOpen(listEl, monthFilter, search) {
-  if (initialTodayScrollDone || search) return;
-  const subpanelEl = document.getElementById("curr-subpanel-reflections");
-  if (subpanelEl?.classList.contains("hidden")) return;
+function scrollToTodayInCurrentMonth(listEl, monthFilter, search) {
+  if (search) return;
   const { iso: todayIso, yearMonth: currentYm } = getAucklandTodayParts();
   if (!todayIso || !currentYm || monthFilter !== currentYm) return;
+  if (pendingTodayScrollForMonth && pendingTodayScrollForMonth !== currentYm) return;
   const targetCard = Array.from(listEl.querySelectorAll("[data-ref-date]")).find(el => el.getAttribute("data-ref-date") === todayIso);
   if (!targetCard) return;
-  initialTodayScrollDone = true;
+  pendingTodayScrollForMonth = "";
   setTimeout(() => {
     requestAnimationFrame(() => {
       const rect = targetCard.getBoundingClientRect();
@@ -154,7 +154,7 @@ function scrollOnceToTodayOnFirstOpen(listEl, monthFilter, search) {
       const topY = Math.max(0, rect.top + window.scrollY - getStickyHeaderOffset());
       window.scrollTo({ top: topY, behavior: "auto" });
     });
-  }, 80);
+  }, 60);
 }
 
 export function renderDailyReflectionsList(currState) {
@@ -181,5 +181,5 @@ export function renderDailyReflectionsList(currState) {
     return;
   }
   listEl.innerHTML = items.map(buildReflectionCardHtml).join("");
-  scrollOnceToTodayOnFirstOpen(listEl, monthFilter, search);
+  scrollToTodayInCurrentMonth(listEl, monthFilter, search);
 }
