@@ -5,7 +5,7 @@
  */
 
 import { seedNov20toDec31Reflections } from "../db-content.js";
-import { renderDailyReflectionsList } from "./curriculum-reflections.js";
+import { renderDailyReflectionsList, requestScrollToTodayReflection } from "./curriculum-reflections.js";
 import { handleBulkSave, handleSingleSave, handleListAction } from "./curriculum-reflections-actions.js";
 
 const SAMPLE_BULK = JSON.stringify(
@@ -34,6 +34,12 @@ export function resetReflectionForm() {
 }
 
 export function bindReflectionEvents(currState, refreshFn) {
+  document.querySelectorAll('[data-curr-subtab="reflections"], [data-curr-tab="reflections"]').forEach(el => {
+    el.addEventListener("click", () => {
+      requestScrollToTodayReflection();
+      renderDailyReflectionsList(currState);
+    });
+  });
   document.getElementById("curr-ref-month-filter")?.addEventListener("change", () => renderDailyReflectionsList(currState));
   document.getElementById("curr-ref-search")?.addEventListener("input", () => renderDailyReflectionsList(currState));
   document.getElementById("curr-ref-refresh-btn")?.addEventListener("click", async () => {
