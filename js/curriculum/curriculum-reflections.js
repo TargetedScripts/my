@@ -120,7 +120,15 @@ function buildReflectionCardHtml(item) {
   const questionHtml = questionText
     ? `<p class="text-xs text-slate-700 bg-slate-50 border border-slate-200/80 rounded-lg p-2.5"><span class="font-semibold text-slate-900">💭 Reflection Question:</span> ${esc(questionText)}</p>`
     : "";
-  return `<div data-ref-date="${esc(isoDate)}" class="scroll-mt-36 bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-2 text-xs"><div class="flex items-start justify-between gap-2"><div><span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${esc(dispDate)}</span><h5 class="font-bold text-sm text-slate-900 mt-1">${esc(item.title || "")}</h5></div><div class="flex items-center gap-2 shrink-0"><button type="button" data-curr-action="edit-reflection" data-curr-key="${esc(key)}" class="text-blue-600 hover:underline font-semibold">Edit</button><button type="button" data-curr-action="delete-reflection" data-curr-key="${esc(key)}" class="text-red-600 hover:underline font-semibold">Delete</button></div></div>${scriptureHtml}<p class="text-slate-700 whitespace-pre-line leading-relaxed">${esc(item.reflection || "")}</p>${questionHtml}${item.prayer ? `<p class="text-[11px] italic text-slate-600 pt-1 border-t border-slate-100">🙏 ${esc(item.prayer)}</p>` : ""}</div>`;
+  return `<div data-ref-date="${esc(isoDate)}" class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-2 text-xs"><div class="flex items-start justify-between gap-2"><div><span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${esc(dispDate)}</span><h5 class="font-bold text-sm text-slate-900 mt-1">${esc(item.title || "")}</h5></div><div class="flex items-center gap-2 shrink-0"><button type="button" data-curr-action="edit-reflection" data-curr-key="${esc(key)}" class="text-blue-600 hover:underline font-semibold">Edit</button><button type="button" data-curr-action="delete-reflection" data-curr-key="${esc(key)}" class="text-red-600 hover:underline font-semibold">Delete</button></div></div>${scriptureHtml}<p class="text-slate-700 whitespace-pre-line leading-relaxed">${esc(item.reflection || "")}</p>${questionHtml}${item.prayer ? `<p class="text-[11px] italic text-slate-600 pt-1 border-t border-slate-100">🙏 ${esc(item.prayer)}</p>` : ""}</div>`;
+}
+
+function getStickyHeaderOffset() {
+  const headerEl = document.querySelector("header.sticky, header");
+  const stickyNavEl = document.getElementById("myportal-sticky-nav");
+  const headerH = headerEl ? headerEl.getBoundingClientRect().height : 0;
+  const stickyNavH = stickyNavEl ? stickyNavEl.getBoundingClientRect().height : 0;
+  return Math.max(0, Math.round(headerH + stickyNavH + 12));
 }
 
 function scrollOnceToTodayOnFirstOpen(listEl, monthFilter, search) {
@@ -130,9 +138,14 @@ function scrollOnceToTodayOnFirstOpen(listEl, monthFilter, search) {
   const targetCard = Array.from(listEl.querySelectorAll("[data-ref-date]")).find(el => el.getAttribute("data-ref-date") === todayIso);
   if (!targetCard) return;
   initialTodayScrollDone = true;
-  requestAnimationFrame(() => {
-    targetCard.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
+  setTimeout(() => {
+    requestAnimationFrame(() => {
+      const rect = targetCard.getBoundingClientRect();
+      if (rect.height === 0 && rect.width === 0) return;
+      const topY = Math.max(0, rect.top + window.scrollY - getStickyHeaderOffset());
+      window.scrollTo({ top: topY, behavior: "auto" });
+    });
+  }, 80);
 }
 
 export function renderDailyReflectionsList(currState) {
