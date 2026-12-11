@@ -1,14 +1,14 @@
-/*
-Nama Script: js/portal/portal-my-curriculum.js
-File Terkoneksi / Dipakai: ./portal-member-ui.js, ./portal-member-events.js, ./portal-my-curriculum-view.js, ./portal-my-curriculum-themes.js, ./portal-reflection-modal.js, ../db-portal.js, ../db-content.js, ../curriculum/curriculum-reflections.js, ../firebase-config.js
-Tujuan Script: Mengontrol state, hak akses user, pemuatan data Firestore (termasuk weekly_guidelines), pergantian sub-tab Curriculum, dan pemicu popup edit renungan.
-*/
+/**
+ * Nama Script: js/portal/portal-my-curriculum.js
+ * File Terkoneksi / Dipakai: ./portal-member-ui.js, ./portal-member-events.js, ./portal-my-curriculum-view.js, ./portal-my-curriculum-themes.js, ./portal-reflection-modal.js, ../db-portal.js, ../db-content.js, ../curriculum/curriculum-reflections.js, ../firebase-config.js
+ * Tujuan Script: Mengontrol state, hak akses user, pemuatan data Firestore (termasuk weekly_guidelines), pergantian sub-tab Curriculum, dan pemicu popup edit renungan.
+ */
 
 import { db } from "../firebase-config.js";
 import { collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as dbPortal from "../db-portal.js";
 import { getDailyReflections } from "../db-content.js";
-import { renderDailyReflectionsList, bindReflectionEvents } from "../curriculum/curriculum-reflections.js";
+import { renderDailyReflectionsList, bindReflectionEvents, requestScrollToTodayReflection } from "../curriculum/curriculum-reflections.js";
 import { getOrCreateMyPortalCurriculumPanel } from "./portal-my-curriculum-view.js";
 import { renderMonthlySubtab, renderWeeklySubtab, bindMonthlyThemeEvents } from "./portal-my-curriculum-themes.js";
 import { openReflectionEditModal } from "./portal-reflection-modal.js";
@@ -16,9 +16,23 @@ import { openReflectionEditModal } from "./portal-reflection-modal.js";
 const currPanelState = {
   profile: null, monthlyItems: [], weeklyItems: [], dailyReflections: [],
   activeSubtab: "monthly", editingMonthKey: null, yearFilter: "ALL",
-  weeklyMonthFilter: "ALL", reflectionMonthFilter: "2027-01", reflectionSearch: "",
+  weeklyMonthFilter: "ALL", reflectionMonthFilter: "ALL", reflectionSearch: "",
   monthlyBound: false, bound: false
 };
+
+function getCurrentAucklandYearMonth() {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Pacific/Auckland", year: "numeric", month: "2-digit"
+    }).formatToParts(new Date());
+    const y = parts.find(p => p.type === "year")?.value || "";
+    const m = parts.find(p => p.type === "month")?.value || "";
+    return y && m ? `${y}-${m}` : "ALL";
+  } catch (err) {
+    console.warn("[portal-my-curriculum] Failed to get Auckland month:", err);
+    return "ALL";
+  }
+}
 
 function normalizeReflectionItem(item = {}) {
   const dateKey = String(
@@ -125,6 +139,10 @@ function switchInternalCurrSubtab(subtab) {
   document.querySelectorAll("#myportal-curriculum-subpanel .curr-subpanel").forEach((p) => {
     p.classList.toggle("hidden", p.id !== `curr-subpanel-${target}`);
   });
+  if (target === "reflections") {
+    requestScrollToTodayReflection();
+    renderDailyReflectionsList(currPanelState);
+  }
 }
 
 async function reloadMyPortalCurriculumData() {
@@ -137,6 +155,9 @@ async function reloadMyPortalCurriculumData() {
   currPanelState.monthlyItems = Array.isArray(months) ? months : [];
   currPanelState.weeklyItems = Array.isArray(weeks) ? weeks : [];
   currPanelState.dailyReflections = Array.isArray(reflections) ? reflections : [];
+  if (currPanelState.reflectionMonthFilter === "ALL") {
+    currPanelState.reflectionMonthFilter = getCurrentAucklandYearMonth();
+  }
 
   renderMonthlySubtab(currPanelState);
   renderWeeklySubtab(currPanelState);
@@ -180,7 +201,6 @@ export async function renderMyPortalCurriculumSubtab(bodyEl, profile = null) {
   const panel = getOrCreateMyPortalCurriculumPanel(bodyEl);
   if (!panel) return;
   panel.classList.remove("hidden");
-  switchInternalCurrSubtab(currPanelState.activeSubtab);
 
   if (!currPanelState.bound) {
     currPanelState.bound = true;
@@ -195,6 +215,7 @@ export async function renderMyPortalCurriculumSubtab(bodyEl, profile = null) {
   }
 
   await reloadMyPortalCurriculumData();
+  switchInternalCurrSubtab(currPanelState.activeSubtab);
 }
 
 export function hideMyPortalCurriculumSubtab() {
