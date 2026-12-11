@@ -1,13 +1,15 @@
-/*
-Nama Script: js/curriculum/curriculum-reflections.js
-File Terkoneksi / Dipakai: ./curriculum-data.js, ./curriculum-reflections-events.js, ../portal/portal-my-curriculum.js
-Tujuan Script: Merender daftar renungan harian (Ayat 1 & 2 lengkap TB, 1-Year Reading, Reflection Question, dan Doa) serta filter periode.
-*/
+/**
+ * Nama Script: js/curriculum/curriculum-reflections.js
+ * File Terkoneksi / Dipakai: ./curriculum-data.js, ./curriculum-reflections-events.js, ../portal/portal-my-curriculum.js
+ * Tujuan Script: Merender daftar renungan harian (Ayat 1 & 2 lengkap TB, 1-Year Reading, Reflection Question, dan Doa), filter periode, serta scroll sekali ke tanggal hari ini saat pertama kali dibuka di bulan berjalan.
+ */
 
 import { formatDateDDMMYYYY } from "./curriculum-data.js";
 import { bindReflectionEvents, setReflectionStatus, resetReflectionForm } from "./curriculum-reflections-events.js";
 
 export { bindReflectionEvents, setReflectionStatus, resetReflectionForm };
+
+let initialTodayScrollDone = false;
 
 const esc = (s = "") =>
   String(s || "")
@@ -16,17 +18,47 @@ const esc = (s = "") =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
-function extractYearMonth(item = {}) {
+function getAucklandTodayParts() {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Pacific/Auckland",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).formatToParts(new Date());
+    const y = parts.find(p => p.type === "year")?.value || "";
+    const m = parts.find(p => p.type === "month")?.value || "";
+    const d = parts.find(p => p.type === "day")?.value || "";
+    const iso = y && m && d ? `${y}-${m}-${d}` : "";
+    return { iso, yearMonth: y && m ? `${y}-${m}` : "" };
+  } catch (err) {
+    console.warn("[curriculum-reflections] Failed to resolve Auckland date:", err);
+    return { iso: "", yearMonth: "" };
+  }
+}
+
+function extractIsoDate(item = {}) {
   const candidates = [
     item.dateKey, item.reflection_date, item.devotion_date,
     item.tanggal, item.date, item.id
   ].filter(Boolean);
   for (const raw of candidates) {
     const s = String(raw).trim();
-    const iso = s.match(/\b(\d{4})-(\d{2})(?:-\d{2})?\b/);
-    if (iso) return `${iso[1]}-${iso[2]}`;
+    const iso = s.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+    if (iso) return iso[1];
     const dmy = s.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
-    if (dmy) return `${dmy[3]}-${String(Number(dmy[2])).padStart(2, "0")}`;
+    if (dmy) return `${dmy[3]}-${String(Number(dmy[2])).padStart(2, "0")}-${String(Number(dmy[1])).padStart(2, "0")}`;
+  }
+  return "";
+}
+
+function extractYearMonth(item = {}) {
+  const iso = extractIsoDate(item);
+  if (iso) return iso.slice(0, 7);
+  const candidates = [item.dateKey, item.reflection_date, item.devotion_date, item.tanggal, item.date, item.id].filter(Boolean);
+  for (const raw of candidates) {
+    const ym = String(raw).trim().match(/\b(\d{4}-\d{2})\b/);
+    if (ym) return ym[1];
   }
   return "";
 }
@@ -47,7 +79,8 @@ function syncReflectionMonthOptions(currState) {
   const months = Array.from(
     new Set((currState.dailyReflections || []).map(extractYearMonth).filter((ym) => /^\d{4}-\d{2}$/.test(ym)))
   ).sort();
-  const currentVal = selectEl.value || currState.reflectionMonthFilter || "ALL";
+  const { yearMonth: currentYm } = getAucklandTodayParts();
+  const currentVal = selectEl.value || currState.reflectionMonthFilter || (currentYm && months.includes(currentYm) ? currentYm : "ALL");
   const optionsHtml = [
     `<option value="ALL">All Periods</option>`,
     ...months.map((ym) => `<option value="${esc(ym)}">${esc(formatMonthLabel(ym))}</option>`)
@@ -80,13 +113,26 @@ function buildScriptureBlocks(item = {}) {
 
 function buildReflectionCardHtml(item) {
   const key = item.id || item.dateKey || "";
+  const isoDate = extractIsoDate(item);
   const dispDate = formatDateDDMMYYYY(item.dateKey || item.id);
   const scriptureHtml = buildScriptureBlocks(item);
   const questionText = String(item.pertanyaanRefleksi || item.reflectionQuestion || item.reflection_question || "").trim();
   const questionHtml = questionText
     ? `<p class="text-xs text-slate-700 bg-slate-50 border border-slate-200/80 rounded-lg p-2.5"><span class="font-semibold text-slate-900">💭 Reflection Question:</span> ${esc(questionText)}</p>`
     : "";
-  return `<div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-2 text-xs"><div class="flex items-start justify-between gap-2"><div><span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${esc(dispDate)}</span><h5 class="font-bold text-sm text-slate-900 mt-1">${esc(item.title || "")}</h5></div><div class="flex items-center gap-2 shrink-0"><button type="button" data-curr-action="edit-reflection" data-curr-key="${esc(key)}" class="text-blue-600 hover:underline font-semibold">Edit</button><button type="button" data-curr-action="delete-reflection" data-curr-key="${esc(key)}" class="text-red-600 hover:underline font-semibold">Delete</button></div></div>${scriptureHtml}<p class="text-slate-700 whitespace-pre-line leading-relaxed">${esc(item.reflection || "")}</p>${questionHtml}${item.prayer ? `<p class="text-[11px] italic text-slate-600 pt-1 border-t border-slate-100">🙏 ${esc(item.prayer)}</p>` : ""}</div>`;
+  return `<div data-ref-date="${esc(isoDate)}" class="scroll-mt-36 bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-2 text-xs"><div class="flex items-start justify-between gap-2"><div><span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${esc(dispDate)}</span><h5 class="font-bold text-sm text-slate-900 mt-1">${esc(item.title || "")}</h5></div><div class="flex items-center gap-2 shrink-0"><button type="button" data-curr-action="edit-reflection" data-curr-key="${esc(key)}" class="text-blue-600 hover:underline font-semibold">Edit</button><button type="button" data-curr-action="delete-reflection" data-curr-key="${esc(key)}" class="text-red-600 hover:underline font-semibold">Delete</button></div></div>${scriptureHtml}<p class="text-slate-700 whitespace-pre-line leading-relaxed">${esc(item.reflection || "")}</p>${questionHtml}${item.prayer ? `<p class="text-[11px] italic text-slate-600 pt-1 border-t border-slate-100">🙏 ${esc(item.prayer)}</p>` : ""}</div>`;
+}
+
+function scrollOnceToTodayOnFirstOpen(listEl, monthFilter, search) {
+  if (initialTodayScrollDone || search) return;
+  const { iso: todayIso, yearMonth: currentYm } = getAucklandTodayParts();
+  if (!todayIso || !currentYm || monthFilter !== currentYm) return;
+  const targetCard = Array.from(listEl.querySelectorAll("[data-ref-date]")).find(el => el.getAttribute("data-ref-date") === todayIso);
+  if (!targetCard) return;
+  initialTodayScrollDone = true;
+  requestAnimationFrame(() => {
+    targetCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 }
 
 export function renderDailyReflectionsList(currState) {
@@ -98,7 +144,7 @@ export function renderDailyReflectionsList(currState) {
   currState.reflectionMonthFilter = monthFilter;
   currState.reflectionSearch = search;
   const items = [...(currState.dailyReflections || [])]
-    .sort((a, b) => String(a.dateKey || a.reflection_date || "").localeCompare(String(b.dateKey || b.reflection_date || "")))
+    .sort((a, b) => String(extractIsoDate(a) || a.dateKey || a.reflection_date || "").localeCompare(String(extractIsoDate(b) || b.dateKey || b.reflection_date || "")))
     .filter((item) => {
       if (monthFilter !== "ALL" && extractYearMonth(item) !== monthFilter) return false;
       if (!search) return true;
@@ -113,4 +159,5 @@ export function renderDailyReflectionsList(currState) {
     return;
   }
   listEl.innerHTML = items.map(buildReflectionCardHtml).join("");
+  scrollOnceToTodayOnFirstOpen(listEl, monthFilter, search);
 }
