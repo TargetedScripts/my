@@ -11,6 +11,10 @@ export { bindReflectionEvents, setReflectionStatus, resetReflectionForm };
 
 let initialTodayScrollDone = false;
 
+export function requestScrollToTodayReflection() {
+  initialTodayScrollDone = false;
+}
+
 const esc = (s = "") =>
   String(s || "")
     .replace(/&/g, "&amp;")
@@ -80,7 +84,10 @@ function syncReflectionMonthOptions(currState) {
     new Set((currState.dailyReflections || []).map(extractYearMonth).filter((ym) => /^\d{4}-\d{2}$/.test(ym)))
   ).sort();
   const { yearMonth: currentYm } = getAucklandTodayParts();
-  const currentVal = selectEl.value || currState.reflectionMonthFilter || (currentYm && months.includes(currentYm) ? currentYm : "ALL");
+  const preferred = currState.reflectionMonthFilter && currState.reflectionMonthFilter !== "ALL"
+    ? currState.reflectionMonthFilter
+    : (currentYm && months.includes(currentYm) ? currentYm : "ALL");
+  const currentVal = selectEl.value || preferred;
   const optionsHtml = [
     `<option value="ALL">All Periods</option>`,
     ...months.map((ym) => `<option value="${esc(ym)}">${esc(formatMonthLabel(ym))}</option>`)
@@ -133,6 +140,8 @@ function getStickyHeaderOffset() {
 
 function scrollOnceToTodayOnFirstOpen(listEl, monthFilter, search) {
   if (initialTodayScrollDone || search) return;
+  const subpanelEl = document.getElementById("curr-subpanel-reflections");
+  if (subpanelEl?.classList.contains("hidden")) return;
   const { iso: todayIso, yearMonth: currentYm } = getAucklandTodayParts();
   if (!todayIso || !currentYm || monthFilter !== currentYm) return;
   const targetCard = Array.from(listEl.querySelectorAll("[data-ref-date]")).find(el => el.getAttribute("data-ref-date") === todayIso);
