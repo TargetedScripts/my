@@ -109,7 +109,7 @@ function buildScriptureBlocks(item = {}, fullDateLabel = "") {
     blocks.push(`<div class="text-amber-800 font-semibold">${esc(item.scripture)}</div>`);
   }
   if (fullDateLabel) {
-    blocks.push(`<div class="text-xs font-semibold text-slate-800 mt-1">${esc(fullDateLabel)}</div>`);
+    blocks.push(`<div class="text-xs font-semibold text-slate-800 mt-1 mb-2">${esc(fullDateLabel)}</div>`);
   }
   const v1Ref = String(item.verse1Ref || item.ayat1Ref || "").trim();
   const v1Text = String(item.verse1Text || item.ayat1Teks || "").trim();
@@ -117,7 +117,7 @@ function buildScriptureBlocks(item = {}, fullDateLabel = "") {
   const v2Text = String(item.verse2Text || item.ayat2Teks || "").trim();
   const yearReading = String(item.annualReading || item.bacaanAlkitab1Tahun || "").trim();
   if (v1Ref || v1Text) {
-    blocks.push(`<div class="bg-amber-50/70 border border-amber-200/70 rounded-lg p-2">${v1Ref ? `<div class="font-semibold text-amber-900">Verse 1 (TB): ${esc(v1Ref)}</div>` : ""}${v1Text ? `<p class="text-slate-700 mt-0.5 whitespace-pre-line">${esc(v1Text)}</p>` : ""}</div>`);
+    blocks.push(`<div class="bg-amber-50/70 border border-amber-200/70 rounded-lg p-2 mt-1">${v1Ref ? `<div class="font-semibold text-amber-900">Verse 1 (TB): ${esc(v1Ref)}</div>` : ""}${v1Text ? `<p class="text-slate-700 mt-0.5 whitespace-pre-line">${esc(v1Text)}</p>` : ""}</div>`);
   }
   if (v2Ref || v2Text) {
     blocks.push(`<div class="bg-amber-50/70 border border-amber-200/70 rounded-lg p-2">${v2Ref ? `<div class="font-semibold text-amber-900">Verse 2 (TB): ${esc(v2Ref)}</div>` : ""}${v2Text ? `<p class="text-slate-700 mt-0.5 whitespace-pre-line">${esc(v2Text)}</p>` : ""}</div>`);
