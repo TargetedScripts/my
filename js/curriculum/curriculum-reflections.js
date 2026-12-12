@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/curriculum/curriculum-reflections.js
  * File Terkoneksi / Dipakai: ./curriculum-data.js, ./curriculum-reflections-events.js, ../portal/portal-my-curriculum.js
- * Tujuan Script: Merender daftar renungan harian (Ayat 1 & 2 lengkap TB, 1-Year Reading, Reflection Question, dan Doa), filter periode, serta scroll sekali ke tanggal hari ini saat pertama kali dibuka di bulan berjalan.
+ * Tujuan Script: Merender daftar renungan harian (Ayat 1 & 2 lengkap TB, 1-Year Reading, Reflection Question, dan Doa), filter periode, serta scroll ke tanggal hari ini saat bulan berjalan dibuka/dipilih.
  */
 
 import { formatDateDDMMYYYY } from "./curriculum-data.js";
@@ -9,12 +9,11 @@ import { bindReflectionEvents, setReflectionStatus, resetReflectionForm } from "
 
 export { bindReflectionEvents, setReflectionStatus, resetReflectionForm };
 
-let initialTodayScrollDone = false;
-let scrollRetryTimer = null;
+let pendingTodayScrollForMonth = "";
 
 export function requestScrollToTodayReflection() {
-  if (initialTodayScrollDone) return;
-  if (scrollRetryTimer) { clearTimeout(scrollRetryTimer); scrollRetryTimer = null; }
+  const { yearMonth } = getAucklandTodayParts();
+  pendingTodayScrollForMonth = yearMonth || "CURRENT";
 }
 
 const esc = (s = "") =>
@@ -27,10 +26,7 @@ const esc = (s = "") =>
 function getAucklandTodayParts() {
   try {
     const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Pacific/Auckland",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
+      timeZone: "Pacific/Auckland", year: "numeric", month: "2-digit", day: "2-digit"
     }).formatToParts(new Date());
     const y = parts.find(p => p.type === "year")?.value || "";
     const m = parts.find(p => p.type === "month")?.value || "";
@@ -56,6 +52,15 @@ function extractIsoDate(item = {}) {
     if (dmy) return `${dmy[3]}-${String(Number(dmy[2])).padStart(2, "0")}-${String(Number(dmy[1])).padStart(2, "0")}`;
   }
   return "";
+}
+
+function formatFullWeekdayDate(isoDate = "") {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || "").trim());
+  if (!m) return "";
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return dt.toLocaleDateString("en-NZ", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC"
+  });
 }
 
 function extractYearMonth(item = {}) {
@@ -98,8 +103,14 @@ function syncReflectionMonthOptions(currState) {
   selectEl.value = Array.from(selectEl.options).some((o) => o.value === currentVal) ? currentVal : "ALL";
 }
 
-function buildScriptureBlocks(item = {}) {
+function buildScriptureBlocks(item = {}, fullDateLabel = "") {
   const blocks = [];
+  if (item.scripture) {
+    blocks.push(`<div class="text-amber-800 font-semibold">${esc(item.scripture)}</div>`);
+  }
+  if (fullDateLabel) {
+    blocks.push(`<div class="text-xs font-semibold text-slate-800 mt-1">${esc(fullDateLabel)}</div>`);
+  }
   const v1Ref = String(item.verse1Ref || item.ayat1Ref || "").trim();
   const v1Text = String(item.verse1Text || item.ayat1Teks || "").trim();
   const v2Ref = String(item.verse2Ref || item.ayat2Ref || "").trim();
@@ -111,9 +122,6 @@ function buildScriptureBlocks(item = {}) {
   if (v2Ref || v2Text) {
     blocks.push(`<div class="bg-amber-50/70 border border-amber-200/70 rounded-lg p-2">${v2Ref ? `<div class="font-semibold text-amber-900">Verse 2 (TB): ${esc(v2Ref)}</div>` : ""}${v2Text ? `<p class="text-slate-700 mt-0.5 whitespace-pre-line">${esc(v2Text)}</p>` : ""}</div>`);
   }
-  if (!blocks.length && item.scripture) {
-    blocks.push(`<div class="text-amber-800 font-semibold">${esc(item.scripture)}</div>`);
-  }
   if (yearReading) {
     blocks.push(`<div class="text-[11px] text-slate-600"><span class="font-semibold">1-Year Bible Reading:</span> ${esc(yearReading)}</div>`);
   }
@@ -124,7 +132,8 @@ function buildReflectionCardHtml(item) {
   const key = item.id || item.dateKey || "";
   const isoDate = extractIsoDate(item);
   const dispDate = formatDateDDMMYYYY(item.dateKey || item.id);
-  const scriptureHtml = buildScriptureBlocks(item);
+  const fullDateLabel = formatFullWeekdayDate(isoDate);
+  const scriptureHtml = buildScriptureBlocks(item, fullDateLabel);
   const questionText = String(item.pertanyaanRefleksi || item.reflectionQuestion || item.reflection_question || "").trim();
   const questionHtml = questionText
     ? `<p class="text-xs text-slate-700 bg-slate-50 border border-slate-200/80 rounded-lg p-2.5"><span class="font-semibold text-slate-900">💭 Reflection Question:</span> ${esc(questionText)}</p>`
@@ -140,29 +149,22 @@ function getStickyHeaderOffset() {
   return Math.max(0, Math.round(headerH + stickyNavH + 12));
 }
 
-function tryScrollCardIntoView(targetCard, attempt = 0) {
-  if (initialTodayScrollDone || !targetCard || attempt > 6) return;
-  requestAnimationFrame(() => {
-    if (initialTodayScrollDone) return;
-    const rect = targetCard.getBoundingClientRect();
-    if (rect.height === 0 && rect.width === 0) {
-      scrollRetryTimer = setTimeout(() => tryScrollCardIntoView(targetCard, attempt + 1), 120);
-      return;
-    }
-    initialTodayScrollDone = true;
-    const topY = Math.max(0, rect.top + window.scrollY - getStickyHeaderOffset());
-    window.scrollTo({ top: topY, behavior: "auto" });
-  });
-}
-
-function scrollOnceToTodayOnFirstOpen(listEl, monthFilter, search) {
-  if (initialTodayScrollDone || search) return;
+function scrollToTodayInCurrentMonth(listEl, monthFilter, search) {
+  if (search) return;
   const { iso: todayIso, yearMonth: currentYm } = getAucklandTodayParts();
   if (!todayIso || !currentYm || monthFilter !== currentYm) return;
+  if (pendingTodayScrollForMonth && pendingTodayScrollForMonth !== currentYm) return;
   const targetCard = Array.from(listEl.querySelectorAll("[data-ref-date]")).find(el => el.getAttribute("data-ref-date") === todayIso);
   if (!targetCard) return;
-  if (scrollRetryTimer) { clearTimeout(scrollRetryTimer); scrollRetryTimer = null; }
-  scrollRetryTimer = setTimeout(() => tryScrollCardIntoView(targetCard, 0), 80);
+  pendingTodayScrollForMonth = "";
+  setTimeout(() => {
+    requestAnimationFrame(() => {
+      const rect = targetCard.getBoundingClientRect();
+      if (rect.height === 0 && rect.width === 0) return;
+      const topY = Math.max(0, rect.top + window.scrollY - getStickyHeaderOffset());
+      window.scrollTo({ top: topY, behavior: "auto" });
+    });
+  }, 60);
 }
 
 export function renderDailyReflectionsList(currState) {
@@ -179,9 +181,9 @@ export function renderDailyReflectionsList(currState) {
       if (monthFilter !== "ALL" && extractYearMonth(item) !== monthFilter) return false;
       if (!search) return true;
       return [
-        item.dateKey, formatDateDDMMYYYY(item.dateKey), item.title, item.scripture,
-        item.verse1Text, item.verse2Text, item.annualReading, item.reflection,
-        item.pertanyaanRefleksi, item.reflectionQuestion, item.prayer
+        item.dateKey, formatDateDDMMYYYY(item.dateKey), formatFullWeekdayDate(extractIsoDate(item)),
+        item.title, item.scripture, item.verse1Text, item.verse2Text, item.annualReading,
+        item.reflection, item.pertanyaanRefleksi, item.reflectionQuestion, item.prayer
       ].filter(Boolean).some((v) => String(v).toLowerCase().includes(search));
     });
   if (!items.length) {
@@ -189,5 +191,5 @@ export function renderDailyReflectionsList(currState) {
     return;
   }
   listEl.innerHTML = items.map(buildReflectionCardHtml).join("");
-  scrollOnceToTodayOnFirstOpen(listEl, monthFilter, search);
+  scrollToTodayInCurrentMonth(listEl, monthFilter, search);
 }
