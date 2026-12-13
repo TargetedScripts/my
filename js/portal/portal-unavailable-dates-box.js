@@ -11,7 +11,7 @@ import { userServesInMinistry } from "./portal-profile-layout.js";
 
 const BOX_ID = "myportal-unavailable-dates-box";
 
-function getOrCreateSingleBox(memberBody) {
+function getOrCreateSingleBox() {
   const existing = Array.from(document.querySelectorAll(`#${BOX_ID}`));
   const primary = existing[0] || document.createElement("div");
   primary.id = BOX_ID;
@@ -53,7 +53,7 @@ export function renderUnavailableDatesBox(memberBody, state, onRefresh) {
     return;
   }
 
-  const box = getOrCreateSingleBox(memberBody);
+  const box = getOrCreateSingleBox();
   const isOpen = box.dataset.open === "true";
   const count = Array.isArray(state.myBlockouts) ? state.myBlockouts.length : 0;
   const todayISO = getAucklandTodayISO();
@@ -150,5 +150,5 @@ export function renderUnavailableDatesBox(memberBody, state, onRefresh) {
     });
   }
 
-  bodyEl.appendChild(box);
+  memberBody.appendChild(box);
 }
