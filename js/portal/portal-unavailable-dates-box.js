@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-unavailable-dates-box.js
  * File Terkoneksi / Dipakai: js/portal/portal-member-ui.js, js/portal/portal-helpers.js, js/db-dj-class.js, js/db-roster.js
- * Tujuan Script: Merender dan mengelola My Unavailable Dates dalam bentuk kartu accordion bagi anggota yang terlibat pelayanan di sub-tab Profile.
+ * Tujuan Script: Merender dan mengelola My Unavailable Dates dalam bentuk kartu accordion bagi anggota yang terlibat pelayanan di sub-tab Profile tanpa menggeser urutan DOM saat diklik.
  */
 
 import { esc, formatDisplayDate } from "./portal-helpers.js";
@@ -84,8 +84,7 @@ export function renderUnavailableDatesBox(memberBody, state, onRefresh) {
     box.dataset.unavailBound = "true";
     box.addEventListener("click", async (e) => {
       if (e.target.closest("[data-unavail-accordion-toggle]")) {
-        const nextOpen = box.dataset.open !== "true";
-        box.dataset.open = String(nextOpen);
+        box.dataset.open = box.dataset.open === "true" ? "false" : "true";
         renderUnavailableDatesBox(memberBody, state, onRefresh);
         return;
       }
@@ -150,5 +149,5 @@ export function renderUnavailableDatesBox(memberBody, state, onRefresh) {
     });
   }
 
-  memberBody.appendChild(box);
+  if (!box.parentElement) memberBody.appendChild(box);
 }
