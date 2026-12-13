@@ -1,6 +1,6 @@
 /**
  * Nama Script: js/portal/portal-member-events.js
- * File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-helpers.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-my-curriculum.js, js/portal/portal-prayer-box.js, js/service-archives-tab.js
+ * File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-helpers.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-subtab-care-growth.js, js/portal/portal-my-curriculum.js, js/portal/portal-prayer-box.js, js/service-archives-tab.js
  * Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal (termasuk Profile, Care & Growth, DJ Syllabus, dan Media & Services), guard hak akses sub-tab, serta delegasi aksi sub-tab.
  */
 import { updateMyContactProfile } from "../db-portal.js";
@@ -13,6 +13,7 @@ import { renderDjFacilitatorTeachingPanel, loadSelectedDjEnrollmentsIntoState } 
 import { renderMyPortalSubtabs } from "./portal-my-subtabs.js";
 import { handleChurchInfoSubmit } from "./portal-subtab-church-info.js";
 import { handleAnnouncementSubmit, handleAnnouncementDelete } from "./portal-subtab-announcements.js";
+import { getOrCreateCareGrowthPanel, renderCareGrowthSubtab, hideCareGrowthSubtab } from "./portal-subtab-care-growth.js";
 import { renderMyPortalCurriculumSubtab, hideMyPortalCurriculumSubtab } from "./portal-my-curriculum.js";
 import { renderPrayerBoxSection, hidePrayerBox, handlePrayerRequestSubmit, handlePrayerDoneToggle } from "./portal-prayer-box.js";
 import { initMediaServicesTab, refreshServiceArchives } from "../service-archives-tab.js";
@@ -52,15 +53,29 @@ export function applyMyPortalSubtabView(portalState, subtabKey) {
   applyMemberPortalLayoutOrder(portalState);
   const memberBody = document.getElementById("member-selfservice-body");
   if (resolvedKey === "curriculum") {
+    hideCareGrowthSubtab();
     toggleMediaServicesSubpanel(false);
     Array.from(memberBody?.children || []).forEach(child => {
       if (child.id !== "myportal-curriculum-subpanel") child.classList.add("hidden");
     });
     renderMyPortalCurriculumSubtab(memberBody, portalState.profile).catch(err => console.error("[portal-member-events] Failed to render Curriculum subtab:", err));
+  } else if (resolvedKey === "care-growth") {
+    hideMyPortalCurriculumSubtab();
+    toggleMediaServicesSubpanel(false);
+    Array.from(memberBody?.children || []).forEach(child => {
+      if (child.id !== "myportal-care-growth-subpanel") child.classList.add("hidden");
+    });
+    const carePanel = getOrCreateCareGrowthPanel(memberBody);
+    if (carePanel) {
+      carePanel.classList.remove("hidden");
+      renderCareGrowthSubtab(carePanel, portalState).catch(err => console.error("[portal-member-events] Failed to render Care & Growth subtab:", err));
+    }
   } else if (resolvedKey === "media-services") {
+    hideCareGrowthSubtab();
     hideMyPortalCurriculumSubtab();
     toggleMediaServicesSubpanel(true);
   } else {
+    hideCareGrowthSubtab();
     hideMyPortalCurriculumSubtab();
     toggleMediaServicesSubpanel(false);
     if (resolvedKey === "profile") {
