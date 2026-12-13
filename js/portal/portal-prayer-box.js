@@ -18,10 +18,34 @@ function getUserIdentity(profile = {}) {
   return { id, name };
 }
 
+function collectRoleAndMinistryStrings(profile = {}) {
+  const dDoc = profile?.discipleDoc || {};
+  const values = [
+    profile?.role,
+    dDoc?.role,
+    dDoc?.department,
+    dDoc?.department_name,
+    dDoc?.dept_name
+  ];
+  const lists = [
+    profile?.roles,
+    dDoc?.roles,
+    dDoc?.departments,
+    dDoc?.ministries,
+    dDoc?.ministry_interests
+  ];
+  lists.forEach((arr) => {
+    if (Array.isArray(arr)) values.push(...arr);
+  });
+  return values
+    .map((v) => String(v || "").trim().toLowerCase())
+    .filter(Boolean);
+}
+
 export function isPrayerRoleUser(profile = {}) {
-  const roleVal = String(profile?.role || profile?.discipleDoc?.role || "").toLowerCase();
-  const rolesArr = Array.isArray(profile?.roles) ? profile.roles.map((r) => String(r).toLowerCase()) : [];
-  return hasPortalPermission(profile, "prayer") || roleVal === "prayer" || rolesArr.includes("prayer");
+  if (hasPortalPermission(profile, "prayer")) return true;
+  const tokens = collectRoleAndMinistryStrings(profile);
+  return tokens.some((t) => t === "prayer" || t.includes("prayer"));
 }
 
 export function hidePrayerBox() {
