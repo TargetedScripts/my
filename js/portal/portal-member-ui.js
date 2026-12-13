@@ -1,6 +1,6 @@
 /**
  * Nama Script: js/portal/portal-member-ui.js
- * File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-subtab-dj-syllabus.js, js/portal/portal-prayer-box.js, js/portal/portal-dj-enrollment-box.js, js/portal/portal-profile-layout.js, js/db-dj-class.js
+ * File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-subtab-dj-syllabus.js, js/portal/portal-prayer-box.js, js/portal/portal-dj-enrollment-box.js, js/portal/portal-unavailable-dates-box.js, js/portal/portal-profile-layout.js, js/db-dj-class.js
  * Tujuan Script: Merender status DJ & progress dari disciples di header atas, mengatur visibilitas sub-tab My Portal, serta merender minat pelayanan, DJ classes, duties, dan blockouts.
  */
 import { DJ_LEVEL_ORDER, normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOfferingHidden, isRegistrationOpen, isDjLevelCompleted, getHighestCompletedDjLevel, validateDjEnrollmentEligibility, registerDiscipleToDjClass, getAllDjEnrollments } from "../db-dj-class.js";
@@ -11,6 +11,7 @@ import { getOrCreateAnnouncementsPanel, renderAnnouncementsSubtab } from "./port
 import { getOrCreateDjSyllabusPanel, renderDjSyllabusSubtab } from "./portal-subtab-dj-syllabus.js";
 import { hidePrayerBox } from "./portal-prayer-box.js";
 import { renderDjEnrollmentBox, hideDjEnrollmentBox } from "./portal-dj-enrollment-box.js";
+import { renderUnavailableDatesBox, hideUnavailableDatesBox } from "./portal-unavailable-dates-box.js";
 import { applyProfileCompactLayout, bindProfileAccordionEvents, isSundayIsoNZ, userServesInMinistry } from "./portal-profile-layout.js";
 
 function findSectionCardByChild(childEl, fallbackId) {
@@ -78,6 +79,7 @@ export function applyMemberPortalLayoutOrder(state) {
   if (activeSubtab !== "profile") {
     hidePrayerBox();
     hideDjEnrollmentBox();
+    hideUnavailableDatesBox();
   }
   if (activeSubtab === "church-info") {
     renderChurchInfoSubtab(churchInfoPanel, state);
@@ -120,15 +122,16 @@ export function applyMemberPortalLayoutOrder(state) {
   if (blockoutCard) safeAppendChild(bodyEl, blockoutCard);
   if (profileFormCard) safeAppendChild(bodyEl, profileFormCard);
   applyProfileCompactLayout(state, { dutiesCard, blockoutCard, profileFormCard, myDjCard });
-  renderDjEnrollmentBox(bodyEl, state);
-  const djEnrollmentEl = document.getElementById("myportal-dj-enrollment-box");
-  if (djEnrollmentEl && activeSubtab === "profile" && !djEnrollmentEl.classList.contains("hidden")) {
-    bodyEl.prepend(djEnrollmentEl);
-  }
-  const prayerBoxEl = document.getElementById("myportal-prayer-box");
-  if (prayerBoxEl && activeSubtab === "profile") {
-    prayerBoxEl.classList.remove("hidden");
-    if (bodyEl.firstElementChild !== prayerBoxEl) bodyEl.prepend(prayerBoxEl);
+  if (activeSubtab === "profile") {
+    renderUnavailableDatesBox(bodyEl, state);
+    renderDjEnrollmentBox(bodyEl, state);
+    const djEnrollmentEl = document.getElementById("myportal-dj-enrollment-box");
+    if (djEnrollmentEl && !djEnrollmentEl.classList.contains("hidden")) bodyEl.prepend(djEnrollmentEl);
+    const prayerBoxEl = document.getElementById("myportal-prayer-box");
+    if (prayerBoxEl) {
+      prayerBoxEl.classList.remove("hidden");
+      if (bodyEl.firstElementChild !== prayerBoxEl) bodyEl.prepend(prayerBoxEl);
+    }
   }
 }
 
