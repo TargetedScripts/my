@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-member-ui.js
- * File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-subtab-dj-syllabus.js, js/portal/portal-prayer-box.js, js/portal/portal-dj-enrollment-box.js, js/portal/portal-unavailable-dates-box.js, js/db-dj-class.js
- * Tujuan Script: Merender status DJ & progress di header, mengatur visibilitas sub-tab My Portal, serta menstabilkan tata letak 3 komponen aktif di sub-tab Profile tanpa lompat-lompat.
+ * File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-subtab-dj-syllabus.js, js/portal/portal-prayer-box.js, js/portal/portal-dj-enrollment-box.js, js/portal/portal-unavailable-dates-box.js, js/portal/portal-personal-profile-box.js, js/db-dj-class.js
+ * Tujuan Script: Merender status DJ & progress di header, mengatur visibilitas sub-tab My Portal, serta menstabilkan tata letak komponen di sub-tab Profile tanpa lompat-lompat.
  */
 import { DJ_LEVEL_ORDER, normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOfferingHidden, isRegistrationOpen, isDjLevelCompleted, getHighestCompletedDjLevel, validateDjEnrollmentEligibility, registerDiscipleToDjClass, getAllDjEnrollments } from "../db-dj-class.js";
 import { esc, formatDisplayDate, isSystemAdminUser, canManageChurchPortal, canManageAnnouncements, canManageDjClasses, getFacilitatorDisplayName } from "./portal-helpers.js";
@@ -9,9 +9,10 @@ import { getVisibleDjOfferings, renderPublicDjClasses } from "./portal-public-ui
 import { getOrCreateChurchInfoPanel, renderChurchInfoSubtab } from "./portal-subtab-church-info.js";
 import { getOrCreateAnnouncementsPanel, renderAnnouncementsSubtab } from "./portal-subtab-announcements.js";
 import { getOrCreateDjSyllabusPanel, renderDjSyllabusSubtab } from "./portal-subtab-dj-syllabus.js";
-import { hidePrayerBox } from "./portal-prayer-box.js";
+import { renderPrayerBoxSection, hidePrayerBox } from "./portal-prayer-box.js";
 import { renderDjEnrollmentBox, hideDjEnrollmentBox } from "./portal-dj-enrollment-box.js";
 import { renderUnavailableDatesBox, hideUnavailableDatesBox } from "./portal-unavailable-dates-box.js";
+import { renderPersonalProfileBox, hidePersonalProfileBox } from "./portal-personal-profile-box.js";
 
 function findSectionCardByChild(childEl, fallbackId) {
   if (fallbackId) { const direct = document.getElementById(fallbackId); if (direct) return direct; }
@@ -38,15 +39,12 @@ function buildHeaderDjProgressLabel(discipleDoc = {}, djColor = "red") {
   const progress = discipleDoc?.dj_progress && typeof discipleDoc.dj_progress === "object" ? discipleDoc.dj_progress : {};
   const allCompleted = DJ_LEVEL_ORDER.every(lvl => String(progress[lvl] || "").trim().toLowerCase() === "completed");
   if (allCompleted && Object.keys(progress).length > 0) return `DJ: ${djColor.toUpperCase()} • ALL COMPLETED`;
-
   const activeItems = [];
   for (const lvl of DJ_LEVEL_ORDER) {
     const rawVal = String(progress[lvl] || "").trim();
     if (!rawVal) continue;
     const low = rawVal.toLowerCase();
-    if (low === "in progress" || low === "completed") {
-      activeItems.push(`${lvl.toUpperCase()}: ${rawVal.toUpperCase()}`);
-    }
+    if (low === "in progress" || low === "completed") activeItems.push(`${lvl.toUpperCase()}: ${rawVal.toUpperCase()}`);
   }
   if (!activeItems.length) return `DJ: ${djColor.toUpperCase()} • COME: NOT STARTED`;
   const inProgressOnly = activeItems.filter(item => item.endsWith(": IN PROGRESS"));
@@ -55,23 +53,18 @@ function buildHeaderDjProgressLabel(discipleDoc = {}, djColor = "red") {
 }
 
 function placeActiveProfileBoxesSteadily(bodyEl) {
-  const prayerEl = document.getElementById("myportal-prayer-box");
-  const unavailEl = document.getElementById("myportal-unavailable-dates-box");
-  const djEnrollEl = document.getElementById("myportal-dj-enrollment-box");
-
-  if (prayerEl) {
-    prayerEl.classList.remove("hidden");
-    bodyEl.insertBefore(prayerEl, bodyEl.firstChild);
-  }
-  const anchorAfterPrayer = prayerEl ? prayerEl.nextSibling : bodyEl.firstChild;
-  if (unavailEl && !unavailEl.classList.contains("hidden")) {
-    bodyEl.insertBefore(unavailEl, anchorAfterPrayer);
-  }
-  const anchorAfterUnavail = (unavailEl && !unavailEl.classList.contains("hidden"))
-    ? unavailEl.nextSibling
-    : anchorAfterPrayer;
-  if (djEnrollEl && !djEnrollEl.classList.contains("hidden")) {
-    bodyEl.insertBefore(djEnrollEl, anchorAfterUnavail);
+  const orderedIds = [
+    "myportal-prayer-box",
+    "myportal-unavailable-dates-box",
+    "myportal-dj-enrollment-box",
+    "myportal-personal-profile-box"
+  ];
+  let cursor = bodyEl.firstChild;
+  for (const id of orderedIds) {
+    const el = document.getElementById(id);
+    if (!el || el.classList.contains("hidden")) continue;
+    if (el !== cursor) bodyEl.insertBefore(el, cursor);
+    cursor = el.nextSibling;
   }
 }
 
@@ -100,6 +93,7 @@ export function applyMemberPortalLayoutOrder(state) {
     hidePrayerBox();
     hideDjEnrollmentBox();
     hideUnavailableDatesBox();
+    hidePersonalProfileBox();
   }
 
   if (activeSubtab === "church-info") {
@@ -135,7 +129,12 @@ export function applyMemberPortalLayoutOrder(state) {
   hideElements([rosterManagerCard, announcementManagerCard, djTeachingCard]);
   renderUnavailableDatesBox(bodyEl, state);
   renderDjEnrollmentBox(bodyEl, state);
+  renderPersonalProfileBox(bodyEl, state, () => applyMemberPortalLayoutOrder(state));
   placeActiveProfileBoxesSteadily(bodyEl);
+  const profileState = { ...state, activeMySubtab: "profile" };
+  renderPrayerBoxSection(bodyEl, profileState)
+    .then(() => placeActiveProfileBoxesSteadily(bodyEl))
+    .catch(err => console.error("[portal-member-ui] Failed to render prayer box:", err));
 }
 
 export function renderMyInterestsChecklist(state, savedInterests = []) {
