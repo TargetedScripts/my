@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-member-ui.js
  * File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-subtab-dj-syllabus.js, js/db-dj-class.js
- * Tujuan Script: Merender status DJ & progress dari disciples di header atas, menyembunyikan box profil di sub-tab, serta merender minat pelayanan, DJ classes, duties, dan blockouts.
+ * Tujuan Script: Merender status DJ & progress dari disciples di header atas, mengatur visibilitas sub-tab My Portal, serta merender minat pelayanan, DJ classes, duties, dan blockouts.
  */
 import { DJ_LEVEL_ORDER, normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOfferingHidden, isRegistrationOpen, isDjLevelCompleted, getHighestCompletedDjLevel, validateDjEnrollmentEligibility, registerDiscipleToDjClass, getAllDjEnrollments } from "../db-dj-class.js";
 import { esc, formatDisplayDate, isSystemAdminUser, canManageChurchPortal, canManageAnnouncements, canManageDjClasses, getFacilitatorDisplayName } from "./portal-helpers.js";
@@ -65,6 +65,7 @@ export function applyMemberPortalLayoutOrder(state) {
   const myDjCard = document.getElementById("my-portal-dj-classes-card");
   const deptRolesCard = document.getElementById("my-portal-dept-roles-manager");
   const disciplesCard = document.getElementById("my-portal-disciples-manager");
+  const prayerBoxCard = document.getElementById("myportal-prayer-box");
   const churchInfoPanel = getOrCreateChurchInfoPanel(bodyEl);
   const announcementsPanel = getOrCreateAnnouncementsPanel(bodyEl);
   const djSyllabusPanel = getOrCreateDjSyllabusPanel(bodyEl);
@@ -76,9 +77,9 @@ export function applyMemberPortalLayoutOrder(state) {
     card.classList.remove("hidden", "mt-4", "mt-5", "mt-6", "mb-4", "mb-6");
     if (card.parentElement !== twoColGrid) safeAppendChild(twoColGrid, card);
   });
-  [dutiesCard, rosterManagerCard, announcementManagerCard, djTeachingCard, myDjCard, deptRolesCard, disciplesCard].forEach(card => card?.classList.remove("mt-4", "mt-5", "mt-6", "mb-4", "mb-6"));
+  [dutiesCard, rosterManagerCard, announcementManagerCard, djTeachingCard, myDjCard, deptRolesCard, disciplesCard, prayerBoxCard].forEach(card => card?.classList.remove("mt-4", "mt-5", "mt-6", "mb-4", "mb-6"));
   profileHeaderCard?.classList.add("hidden");
-  hideSubtabPanels([churchInfoPanel, announcementsPanel, djSyllabusPanel, deptRolesCard, disciplesCard]);
+  hideSubtabPanels([churchInfoPanel, announcementsPanel, djSyllabusPanel, deptRolesCard, disciplesCard, prayerBoxCard]);
   if (activeSubtab === "church-info") {
     renderChurchInfoSubtab(churchInfoPanel, state);
     churchInfoPanel.classList.remove("hidden");
@@ -118,6 +119,10 @@ export function applyMemberPortalLayoutOrder(state) {
   if (dutiesCard) safeAppendChild(bodyEl, dutiesCard);
   if (myDjCard) safeAppendChild(bodyEl, myDjCard);
   safeAppendChild(bodyEl, twoColGrid);
+  if (prayerBoxCard) {
+    prayerBoxCard.classList.remove("hidden");
+    safeAppendChild(bodyEl, prayerBoxCard);
+  }
 }
 
 export function renderMyInterestsChecklist(state, savedInterests = []) {
