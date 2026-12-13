@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-member-ui.js
- * File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-subtab-dj-syllabus.js, js/portal/portal-prayer-box.js, js/portal/portal-dj-enrollment-box.js, js/portal/portal-unavailable-dates-box.js, js/portal/portal-profile-layout.js, js/db-dj-class.js
- * Tujuan Script: Merender status DJ & progress dari disciples di header atas, mengatur visibilitas sub-tab My Portal, serta merender minat pelayanan, DJ classes, duties, dan blockouts.
+ * File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-subtab-dj-syllabus.js, js/portal/portal-prayer-box.js, js/portal/portal-dj-enrollment-box.js, js/portal/portal-unavailable-dates-box.js, js/db-dj-class.js
+ * Tujuan Script: Merender status DJ & progress di header, mengatur visibilitas sub-tab My Portal, serta menstabilkan tata letak 3 komponen aktif di sub-tab Profile tanpa lompat-lompat.
  */
 import { DJ_LEVEL_ORDER, normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOfferingHidden, isRegistrationOpen, isDjLevelCompleted, getHighestCompletedDjLevel, validateDjEnrollmentEligibility, registerDiscipleToDjClass, getAllDjEnrollments } from "../db-dj-class.js";
 import { esc, formatDisplayDate, isSystemAdminUser, canManageChurchPortal, canManageAnnouncements, canManageDjClasses, getFacilitatorDisplayName } from "./portal-helpers.js";
@@ -12,7 +12,6 @@ import { getOrCreateDjSyllabusPanel, renderDjSyllabusSubtab } from "./portal-sub
 import { hidePrayerBox } from "./portal-prayer-box.js";
 import { renderDjEnrollmentBox, hideDjEnrollmentBox } from "./portal-dj-enrollment-box.js";
 import { renderUnavailableDatesBox, hideUnavailableDatesBox } from "./portal-unavailable-dates-box.js";
-import { applyProfileCompactLayout, bindProfileAccordionEvents, isSundayIsoNZ, userServesInMinistry } from "./portal-profile-layout.js";
 
 function findSectionCardByChild(childEl, fallbackId) {
   if (fallbackId) { const direct = document.getElementById(fallbackId); if (direct) return direct; }
@@ -31,8 +30,8 @@ function safeAppendChild(parent, child) {
   parent.appendChild(child);
 }
 
-function hideSubtabPanels(panels) {
-  panels.forEach(el => el?.classList.add("hidden"));
+function hideElements(els) {
+  els.forEach(el => el?.classList.add("hidden"));
 }
 
 function buildHeaderDjProgressLabel(discipleDoc = {}, djColor = "red") {
@@ -55,19 +54,30 @@ function buildHeaderDjProgressLabel(discipleDoc = {}, djColor = "red") {
   return `DJ: ${djColor.toUpperCase()} • ${chosen.join(" • ")}`;
 }
 
-function orderProfileBoxes(bodyEl) {
-  const orderedIds = ["myportal-prayer-box", "myportal-unavailable-dates-box", "myportal-dj-enrollment-box"];
-  const present = orderedIds.map(id => document.getElementById(id)).filter(el => el && !el.classList.contains("hidden"));
-  for (let i = present.length - 1; i >= 0; i--) {
-    const el = present[i];
-    if (bodyEl.firstElementChild !== el) bodyEl.prepend(el);
+function placeActiveProfileBoxesSteadily(bodyEl) {
+  const prayerEl = document.getElementById("myportal-prayer-box");
+  const unavailEl = document.getElementById("myportal-unavailable-dates-box");
+  const djEnrollEl = document.getElementById("myportal-dj-enrollment-box");
+
+  if (prayerEl) {
+    prayerEl.classList.remove("hidden");
+    bodyEl.insertBefore(prayerEl, bodyEl.firstChild);
+  }
+  const anchorAfterPrayer = prayerEl ? prayerEl.nextSibling : bodyEl.firstChild;
+  if (unavailEl && !unavailEl.classList.contains("hidden")) {
+    bodyEl.insertBefore(unavailEl, anchorAfterPrayer);
+  }
+  const anchorAfterUnavail = (unavailEl && !unavailEl.classList.contains("hidden"))
+    ? unavailEl.nextSibling
+    : anchorAfterPrayer;
+  if (djEnrollEl && !djEnrollEl.classList.contains("hidden")) {
+    bodyEl.insertBefore(djEnrollEl, anchorAfterUnavail);
   }
 }
 
 export function applyMemberPortalLayoutOrder(state) {
   const bodyEl = document.getElementById("member-selfservice-body");
   if (!bodyEl) return;
-  bindProfileAccordionEvents(bodyEl);
   const activeSubtab = state?.activeMySubtab || "profile";
   const profileHeaderCard = document.getElementById("my-profile-card") || findSectionCardByChild(document.getElementById("my-profile-name"), null);
   const dutiesCard = document.getElementById("my-duties-card") || findSectionCardByChild(document.getElementById("my-duties-list"), null);
@@ -82,25 +92,27 @@ export function applyMemberPortalLayoutOrder(state) {
   const churchInfoPanel = getOrCreateChurchInfoPanel(bodyEl);
   const announcementsPanel = getOrCreateAnnouncementsPanel(bodyEl);
   const djSyllabusPanel = getOrCreateDjSyllabusPanel(bodyEl);
-  [dutiesCard, blockoutCard, profileFormCard, rosterManagerCard, announcementManagerCard, djTeachingCard, myDjCard, deptRolesCard, disciplesCard].forEach(card => card?.classList.remove("mt-4", "mt-5", "mt-6", "mb-4", "mb-6"));
+
   profileHeaderCard?.classList.add("hidden");
-  hideSubtabPanels([churchInfoPanel, announcementsPanel, djSyllabusPanel, deptRolesCard, disciplesCard]);
+  hideElements([churchInfoPanel, announcementsPanel, djSyllabusPanel, deptRolesCard, disciplesCard, dutiesCard, blockoutCard, profileFormCard, myDjCard]);
+
   if (activeSubtab !== "profile") {
     hidePrayerBox();
     hideDjEnrollmentBox();
     hideUnavailableDatesBox();
   }
+
   if (activeSubtab === "church-info") {
     renderChurchInfoSubtab(churchInfoPanel, state);
     churchInfoPanel.classList.remove("hidden");
-    hideSubtabPanels([rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, blockoutCard, profileFormCard]);
+    hideElements([rosterManagerCard, announcementManagerCard, djTeachingCard]);
     safeAppendChild(bodyEl, churchInfoPanel);
     return;
   }
   if (activeSubtab === "announcements") {
     renderAnnouncementsSubtab(announcementsPanel, state);
     announcementsPanel.classList.remove("hidden");
-    hideSubtabPanels([rosterManagerCard, djTeachingCard, dutiesCard, myDjCard, blockoutCard, profileFormCard]);
+    hideElements([rosterManagerCard, djTeachingCard]);
     if (canManageAnnouncements(state.profile) && announcementManagerCard) { announcementManagerCard.classList.remove("hidden"); safeAppendChild(bodyEl, announcementManagerCard); }
     else announcementManagerCard?.classList.add("hidden");
     safeAppendChild(bodyEl, announcementsPanel);
@@ -109,35 +121,21 @@ export function applyMemberPortalLayoutOrder(state) {
   if (activeSubtab === "dj-syllabus") {
     renderDjSyllabusSubtab(djSyllabusPanel, state);
     djSyllabusPanel.classList.remove("hidden");
-    hideSubtabPanels([rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, blockoutCard, profileFormCard]);
+    hideElements([rosterManagerCard, announcementManagerCard, djTeachingCard]);
     safeAppendChild(bodyEl, djSyllabusPanel);
     return;
   }
   if (activeSubtab === "dept-roles" || activeSubtab === "disciples") {
-    hideSubtabPanels([rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, blockoutCard, profileFormCard]);
+    hideElements([rosterManagerCard, announcementManagerCard, djTeachingCard]);
     const targetCard = activeSubtab === "dept-roles" ? deptRolesCard : disciplesCard;
     if (targetCard) { targetCard.classList.remove("hidden"); safeAppendChild(bodyEl, targetCard); }
     return;
   }
-  [rosterManagerCard, announcementManagerCard, djTeachingCard, dutiesCard, myDjCard, blockoutCard, profileFormCard].forEach(el => el?.classList.remove("hidden"));
-  if (Array.isArray(state.managedDepartments) && state.managedDepartments.length > 0 && rosterManagerCard) safeAppendChild(bodyEl, rosterManagerCard);
-  else if (rosterManagerCard?.parentElement === bodyEl) bodyEl.removeChild(rosterManagerCard);
-  if (canManageAnnouncements(state.profile) && announcementManagerCard) safeAppendChild(bodyEl, announcementManagerCard);
-  else if (announcementManagerCard?.parentElement === bodyEl) bodyEl.removeChild(announcementManagerCard);
-  if (canManageDjClasses(state.profile) && djTeachingCard) safeAppendChild(bodyEl, djTeachingCard);
-  else if (djTeachingCard?.parentElement === bodyEl) bodyEl.removeChild(djTeachingCard);
-  if (dutiesCard) safeAppendChild(bodyEl, dutiesCard);
-  if (myDjCard) safeAppendChild(bodyEl, myDjCard);
-  if (blockoutCard) safeAppendChild(bodyEl, blockoutCard);
-  if (profileFormCard) safeAppendChild(bodyEl, profileFormCard);
-  applyProfileCompactLayout(state, { dutiesCard, blockoutCard, profileFormCard, myDjCard });
-  if (activeSubtab === "profile") {
-    renderUnavailableDatesBox(bodyEl, state);
-    renderDjEnrollmentBox(bodyEl, state);
-    const prayerBoxEl = document.getElementById("myportal-prayer-box");
-    if (prayerBoxEl) prayerBoxEl.classList.remove("hidden");
-    orderProfileBoxes(bodyEl);
-  }
+
+  hideElements([rosterManagerCard, announcementManagerCard, djTeachingCard]);
+  renderUnavailableDatesBox(bodyEl, state);
+  renderDjEnrollmentBox(bodyEl, state);
+  placeActiveProfileBoxesSteadily(bodyEl);
 }
 
 export function renderMyInterestsChecklist(state, savedInterests = []) {
@@ -211,16 +209,7 @@ export function renderMyDjClassesSection(state) {
 export function renderMyDuties(state) {
   const container = document.getElementById("my-duties-list");
   if (!container) return;
-  const serves = userServesInMinistry(state, state?.profile?.discipleDoc || {});
-  const sundayDuties = serves ? (state.myDuties || []).filter(d => isSundayIsoNZ(d?.service_date)) : [];
-  if (!sundayDuties.length) { container.innerHTML = ""; return; }
-  const serviceTime = state.churchProfile?.service_time || "4:30 PM";
-  container.innerHTML = sundayDuties.map(d => {
-    const insight = state.weeks.find(w => w.service_date === d.service_date);
-    const status = d.status || "Pending";
-    const statusStyle = status === "Confirmed" ? "bg-emerald-100 text-emerald-800 border border-emerald-200" : status === "Declined" ? "bg-red-100 text-red-800 border border-red-200" : "bg-amber-100 text-amber-800 border border-amber-200";
-    return `<div class="p-4 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div class="space-y-1"><div class="flex flex-wrap items-center gap-2"><span class="text-xs font-mono font-bold px-2.5 py-0.5 bg-slate-900 text-amber-400 rounded">${esc(formatDisplayDate(d.service_date))}</span><span class="text-[11px] font-semibold text-slate-500">${esc(serviceTime)}</span><span class="text-xs font-bold text-slate-900">${esc(d.role_name)}</span><span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${statusStyle}">${esc(status)}</span></div>${(d.dept_name || d.department_name) ? `<p class="text-[11px] text-slate-500">Department: <strong class="text-slate-700">${esc(d.dept_name || d.department_name)}</strong></p>` : ""}${insight ? `<p class="text-xs text-slate-600">📖 <strong>${esc(insight.title)}</strong>${insight.speaker ? ` • 🎙️ ${esc(insight.speaker)}` : ""}</p>` : ""}</div><div class="flex items-center gap-2 self-end sm:self-center shrink-0"><button type="button" onclick="window.respondMyDuty('${esc(d.id)}', 'Confirmed')" class="px-3 py-1.5 text-xs font-bold rounded-lg transition ${status === "Confirmed" ? "bg-emerald-700 text-white ring-2 ring-emerald-300" : "bg-emerald-600 hover:bg-emerald-700 text-white"}">✅ Confirm</button><button type="button" onclick="window.respondMyDuty('${esc(d.id)}', 'Declined')" class="px-3 py-1.5 text-xs font-semibold rounded-lg transition ${status === "Declined" ? "bg-red-600 text-white ring-2 ring-red-200" : "bg-slate-100 hover:bg-red-100 text-slate-700 hover:text-red-700"}">❌ Decline</button></div></div>`;
-  }).join("");
+  container.innerHTML = "";
 }
 
 export function renderMyBlockouts(state) {
