@@ -1,13 +1,14 @@
 /**
  * Nama Script: js/portal/portal-prayer-box.js
- * File Terkoneksi / Dipakai: js/portal/portal-member-ui.js, js/portal/portal-member-events.js, js/portal/portal-helpers.js, js/db-dj-class.js, js/firebase-config.js
- * Tujuan Script: Merender dan mengelola Prayer Request Box sebagai accordion di paling atas sub-tab Profile, daftar doa aktif user dengan checkbox Done, serta daftar doa aktif untuk role prayer.
+ * File Terkoneksi / Dipakai: js/portal/portal-member-ui.js, js/portal/portal-member-events.js, js/portal/portal-helpers.js, js/utils/portal-disciples-helpers.js, js/db-dj-class.js, js/firebase-config.js
+ * Tujuan Script: Merender dan mengelola Prayer Request Box di paling atas sub-tab Profile, menggabungkan prayer_requests dengan pastoral_notes dari disciples, serta memungkinkan penandaan Done oleh jemaat maupun role prayer.
  */
 
 import { db } from "../firebase-config.js";
 import { addDoc, collection, doc, getDocs, serverTimestamp, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAucklandTodayISO } from "../db-dj-class.js";
 import { esc, formatDisplayDate, hasPortalPermission } from "./portal-helpers.js";
+import { getDisciplePastoralNotes } from "../utils/portal-disciples-helpers.js";
 
 const BOX_ID = "myportal-prayer-box";
 
@@ -40,9 +41,7 @@ function getOrCreateSinglePrayerBox(memberBody) {
   const primary = existing[0] || document.createElement("div");
   primary.id = BOX_ID;
   existing.slice(1).forEach((dup) => dup.remove());
-  if (memberBody && !primary.parentElement) {
-    memberBody.prepend(primary);
-  }
+  if (memberBody && !primary.parentElement) memberBody.prepend(primary);
   return primary;
 }
 
@@ -50,19 +49,50 @@ async function fetchActivePrayerRequests() {
   const snap = await getDocs(collection(db, "prayer_requests")).catch(() => null);
   if (!snap) return [];
   return snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .filter((item) => item.done !== true && String(item.status || "open").toLowerCase() !== "done")
-    .sort((a, b) => String(b.created_date || "").localeCompare(String(a.created_date || "")));
+    .map((d) => ({ id: d.id, source: "prayer_requests", ...d.data() }))
+    .filter((item) => item.done !== true && String(item.status || "open").toLowerCase() !== "done");
+}
+
+function extractPastoralPrayerItems(portalState = {}) {
+  const list = Array.isArray(portalState?.allDisciples) ? [...portalState.allDisciples] : [];
+  const selfDoc = portalState?.profile?.discipleDoc;
+  if (selfDoc?.id && !list.some((d) => String(d.id) === String(selfDoc.id))) list.push(selfDoc);
+
+  return list
+    .filter((d) => (d.status || "Active") === "Active")
+    .map((d) => {
+      const note = getDisciplePastoralNotes(d);
+      if (!note) return null;
+      return {
+        id: `pastoral__${d.id}`,
+        source: "pastoral_notes",
+        disciple_id: String(d.id),
+        requester_id: String(d.id),
+        requester_name: String(d.full_name || d.nick_name || "Member").trim(),
+        burden: note,
+        prayer_points: note,
+        created_date: String(d.pastoral_notes_date || d.updated_date || "").slice(0, 10)
+      };
+    })
+    .filter(Boolean);
 }
 
 function buildMyRequestsHtml(myItems = []) {
   if (!myItems.length) return `<p class="text-xs text-slate-500">No active prayer requests submitted yet.</p>`;
-  return `<div class="space-y-2">${myItems.map((item) => `<label class="flex items-start justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/70"><div class="space-y-0.5 text-xs"><p class="font-medium text-slate-800">${esc(item.burden || item.prayer_points || "")}</p><p class="text-[11px] text-slate-500 font-mono">${esc(formatDisplayDate(item.created_date || ""))}</p></div><span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 shrink-0"><input type="checkbox" data-prayer-done-id="${esc(item.id)}" class="rounded border-slate-300 text-slate-900" /><span>Done</span></span></label>`).join("")}</div>`;
+  return `<div class="space-y-2">${myItems.map((item) => {
+    const isPastoral = item.source === "pastoral_notes";
+    const meta = isPastoral ? "Pastoral Note" : formatDisplayDate(item.created_date || "");
+    return `<label class="flex items-start justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/70"><div class="space-y-0.5 text-xs"><p class="font-medium text-slate-800">${esc(item.burden || item.prayer_points || "")}</p><p class="text-[11px] text-slate-500 font-mono">${esc(meta)}</p></div><span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 shrink-0"><input type="checkbox" data-prayer-done-id="${esc(item.id)}" data-prayer-source="${esc(item.source)}" class="rounded border-slate-300 text-slate-900" /><span>Done</span></span></label>`;
+  }).join("")}</div>`;
 }
 
 function buildIntercessorListHtml(allItems = []) {
   if (!allItems.length) return `<p class="text-xs text-slate-500">No active prayer requests to pray for.</p>`;
-  return `<div class="space-y-2">${allItems.map((item) => `<div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs space-y-1"><div class="flex items-center justify-between gap-2 font-semibold text-slate-900"><span>${esc(item.requester_name || "Member")}</span><span class="font-mono text-[11px] text-slate-600">${esc(formatDisplayDate(item.created_date || ""))}</span></div><p class="text-slate-700">${esc(item.burden || item.prayer_points || "")}</p></div>`).join("")}</div>`;
+  return `<div class="space-y-2">${allItems.map((item) => {
+    const isPastoral = item.source === "pastoral_notes";
+    const dateLabel = item.created_date ? formatDisplayDate(item.created_date) : "";
+    return `<div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs flex items-start justify-between gap-3"><div class="space-y-1 min-w-0"><div class="flex items-center gap-2 flex-wrap font-semibold text-slate-900"><span>${esc(item.requester_name || "Member")}</span>${isPastoral ? `<span class="px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 text-[10px] font-bold">Pastoral Note</span>` : ""}${dateLabel ? `<span class="font-mono text-[11px] text-slate-600">${esc(dateLabel)}</span>` : ""}</div><p class="text-slate-700">${esc(item.burden || item.prayer_points || "")}</p></div><label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 shrink-0 cursor-pointer pt-0.5"><input type="checkbox" data-prayer-done-id="${esc(item.id)}" data-prayer-source="${esc(item.source)}" class="rounded border-slate-300 text-slate-900" /><span>Done</span></label></div>`;
+  }).join("")}</div>`;
 }
 
 export async function renderPrayerBoxSection(memberBody, portalState) {
@@ -71,10 +101,15 @@ export async function renderPrayerBoxSection(memberBody, portalState) {
   const box = getOrCreateSinglePrayerBox(memberBody);
   const isOpen = box.dataset.open === "true";
   const { id: userId } = getUserIdentity(portalState?.profile);
-  const allActive = await fetchActivePrayerRequests();
+  const [reqItems, pastoralItems] = await Promise.all([
+    fetchActivePrayerRequests(),
+    Promise.resolve(extractPastoralPrayerItems(portalState))
+  ]);
+  const allActive = [...reqItems, ...pastoralItems].sort((a, b) => String(b.created_date || "").localeCompare(String(a.created_date || "")));
   const myActive = allActive.filter((item) => Boolean(userId && item.requester_id && String(item.requester_id) === userId));
-  const badgeText = isPrayerRoleUser(portalState?.profile) ? `${allActive.length} active` : `${myActive.length} mine`;
-  const intercessorSection = isPrayerRoleUser(portalState?.profile)
+  const canPrayForAll = isPrayerRoleUser(portalState?.profile);
+  const badgeText = canPrayForAll ? `${allActive.length} active` : `${myActive.length} mine`;
+  const intercessorSection = canPrayForAll
     ? `<div class="pt-4 border-t border-slate-200 space-y-2"><h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">Prayer Requests to Pray For</h4>${buildIntercessorListHtml(allActive)}</div>`
     : "";
 
@@ -125,12 +160,25 @@ export async function handlePrayerRequestSubmit(formEl, memberBody, portalState)
 
 export async function handlePrayerDoneToggle(checkboxEl, memberBody, portalState) {
   const docId = checkboxEl?.dataset?.prayerDoneId;
+  const source = checkboxEl?.dataset?.prayerSource || "prayer_requests";
   if (!docId || !checkboxEl.checked) return;
   checkboxEl.disabled = true;
   try {
-    await updateDoc(doc(db, "prayer_requests", docId), {
-      done: true, status: "done", completed_date: getAucklandTodayISO(), updated_at: serverTimestamp()
-    });
+    if (source === "pastoral_notes" || docId.startsWith("pastoral__")) {
+      const discipleId = docId.replace(/^pastoral__/, "");
+      await updateDoc(doc(db, "disciples", discipleId), {
+        pastoral_notes: "", how_can_we_help: "", notes: "", updated_at: serverTimestamp()
+      });
+      const localD = (portalState?.allDisciples || []).find((d) => String(d.id) === discipleId);
+      if (localD) Object.assign(localD, { pastoral_notes: "", how_can_we_help: "", notes: "" });
+      if (String(portalState?.profile?.discipleDoc?.id || "") === discipleId) {
+        Object.assign(portalState.profile.discipleDoc, { pastoral_notes: "", how_can_we_help: "", notes: "" });
+      }
+    } else {
+      await updateDoc(doc(db, "prayer_requests", docId), {
+        done: true, status: "done", completed_date: getAucklandTodayISO(), updated_at: serverTimestamp()
+      });
+    }
     const box = document.getElementById(BOX_ID);
     if (box) box.dataset.open = "true";
     await renderPrayerBoxSection(memberBody, portalState);
