@@ -12,7 +12,7 @@ import {
 } from "./portal-helpers.js";
 
 const SUBTAB_ITEMS = [
-  { key: "profile", label: "My Duties", alwaysVisible: true },
+  { key: "profile", label: "Profile", alwaysVisible: true },
   { key: "care-growth", label: "Care & Growth", alwaysVisible: true },
   { key: "dj-syllabus", label: "DJ Syllabus", alwaysVisible: true },
   { key: "curriculum", label: "Curriculum", permField: "canCurriculum" },
