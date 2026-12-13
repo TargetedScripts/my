@@ -1,14 +1,12 @@
 /**
  * Nama Script: js/portal/portal-member-events.js
- * File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-helpers.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-my-curriculum.js, js/service-archives-tab.js
+ * File Terkoneksi / Dipakai: js/ui-portal.js, js/db-portal.js, js/db-roster.js, js/db-dj-class.js, js/portal/portal-helpers.js, js/portal/portal-my-subtabs.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-my-curriculum.js, js/portal/portal-prayer-box.js, js/service-archives-tab.js
  * Tujuan Script: Menangani event submit, perpindahan sub-tab My Portal (termasuk Profile, Care & Growth, DJ Syllabus, dan Media & Services), guard hak akses sub-tab, serta delegasi aksi sub-tab.
  */
-import { db } from "../firebase-config.js";
-import { addDoc, collection, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { updateMyContactProfile } from "../db-portal.js";
 import { addUnavailability } from "../db-roster.js";
 import { normalizeDjKey, getAucklandTodayISO, getAllDjOfferings, createDjClassOffering } from "../db-dj-class.js";
-import { esc, formatDisplayDate, canManageCurriculum, canManageDeptRoles, canManagePortalDisciples, canManageMediaServices, canManageDjClasses, hasPortalPermission } from "./portal-helpers.js";
+import { canManageCurriculum, canManageDeptRoles, canManagePortalDisciples, canManageMediaServices, canManageDjClasses } from "./portal-helpers.js";
 import { renderPublicDjClasses } from "./portal-public-ui.js";
 import { applyMemberPortalLayoutOrder, renderMyDjClassesSection } from "./portal-member-ui.js";
 import { renderDjFacilitatorTeachingPanel, loadSelectedDjEnrollmentsIntoState } from "./portal-staff-panels.js";
@@ -16,6 +14,7 @@ import { renderMyPortalSubtabs } from "./portal-my-subtabs.js";
 import { handleChurchInfoSubmit } from "./portal-subtab-church-info.js";
 import { handleAnnouncementSubmit, handleAnnouncementDelete } from "./portal-subtab-announcements.js";
 import { renderMyPortalCurriculumSubtab, hideMyPortalCurriculumSubtab } from "./portal-my-curriculum.js";
+import { renderPrayerBoxSection, hidePrayerBox, handlePrayerRequestSubmit, handlePrayerDoneToggle } from "./portal-prayer-box.js";
 import { initMediaServicesTab, refreshServiceArchives } from "../service-archives-tab.js";
 
 const VALID_MY_SUBTABS = new Set(["profile", "care-growth", "church-info", "announcements", "dept-roles", "curriculum", "media-services", "disciples", "dj-syllabus"]);
@@ -26,37 +25,6 @@ function isSubtabAuthorized(profile, subtabKey) {
   if (subtabKey === "disciples") return canManagePortalDisciples(profile);
   if (subtabKey === "media-services") return canManageMediaServices(profile);
   return true;
-}
-
-function isPrayerRoleUser(profile) {
-  const roleVal = String(profile?.role || profile?.discipleDoc?.role || "").toLowerCase();
-  const rolesArr = Array.isArray(profile?.roles) ? profile.roles.map(r => String(r).toLowerCase()) : [];
-  return hasPortalPermission(profile, "prayer") || roleVal === "prayer" || rolesArr.includes("prayer");
-}
-
-function hidePrayerBoxSection() {
-  const box = document.getElementById("myportal-prayer-box");
-  if (box) box.classList.add("hidden");
-}
-
-async function renderPrayerBoxSection(memberBody, portalState) {
-  if (!memberBody) return;
-  if (portalState?.activeMySubtab !== "profile") {
-    hidePrayerBoxSection();
-    return;
-  }
-  let box = document.getElementById("myportal-prayer-box");
-  if (!box) { box = document.createElement("div"); box.id = "myportal-prayer-box"; }
-  const isPrayer = isPrayerRoleUser(portalState?.profile);
-  let requestsHtml = "";
-  if (isPrayer) {
-    const snap = await getDocs(collection(db, "prayer_requests")).catch(() => null);
-    const items = snap ? snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.created_date || "").localeCompare(String(a.created_date || ""))) : [];
-    requestsHtml = `<div class="mt-4 pt-4 border-t border-slate-200 space-y-2"><h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">Prayer Requests to Pray For</h4>${items.length ? items.map(it => `<div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs space-y-1"><div class="flex items-center justify-between font-semibold text-slate-900"><span>${esc(it.requester_name || "Member")}</span><span>${esc(formatDisplayDate(it.created_date || ""))}</span></div><p class="text-slate-700">${esc(it.burden || it.prayer_points || "")}</p></div>`).join("") : `<p class="text-xs text-slate-500">No prayer requests yet.</p>`}</div>`;
-  }
-  box.className = "bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3";
-  box.innerHTML = `<div><h3 class="font-bold text-sm text-slate-900">🙏 Prayer Request</h3><p class="text-[11px] text-slate-500">Share your burden and prayer points with our prayer team</p></div><form id="form-my-prayer-request" class="space-y-2.5"><textarea id="my-prayer-points-input" rows="3" required placeholder="Write your burden or prayer points..." class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 text-slate-800"></textarea><div class="flex items-center justify-between gap-2"><span id="my-prayer-status" class="text-xs font-medium text-emerald-700"></span><button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">Submit Prayer Request</button></div></form>${requestsHtml}`;
-  memberBody.appendChild(box);
 }
 
 function toggleMediaServicesSubpanel(show) {
@@ -78,7 +46,7 @@ export function applyMyPortalSubtabView(portalState, subtabKey) {
   const candidateKey = VALID_MY_SUBTABS.has(subtabKey) ? subtabKey : "profile";
   const resolvedKey = isSubtabAuthorized(portalState.profile, candidateKey) ? candidateKey : "profile";
   portalState.activeMySubtab = resolvedKey;
-  if (resolvedKey !== "profile") hidePrayerBoxSection();
+  if (resolvedKey !== "profile") hidePrayerBox();
   const profilePanel = document.getElementById("myportal-subpanel-profile");
   if (profilePanel && resolvedKey !== "media-services") profilePanel.classList.remove("hidden");
   applyMemberPortalLayoutOrder(portalState);
@@ -95,8 +63,11 @@ export function applyMyPortalSubtabView(portalState, subtabKey) {
   } else {
     hideMyPortalCurriculumSubtab();
     toggleMediaServicesSubpanel(false);
-    if (resolvedKey === "profile") renderPrayerBoxSection(memberBody, portalState).catch(err => console.error("[portal-member-events] Failed to render prayer box:", err));
-    else hidePrayerBoxSection();
+    if (resolvedKey === "profile") {
+      renderPrayerBoxSection(memberBody, portalState)
+        .then(() => applyMemberPortalLayoutOrder(portalState))
+        .catch(err => console.error("[portal-member-events] Failed to render prayer box:", err));
+    } else hidePrayerBox();
   }
   renderMyPortalSubtabs({ ...portalState, activeSubtab: resolvedKey });
 }
@@ -149,25 +120,13 @@ function bindMemberBodyEvents(memberBody, portalState) {
       await handleCreateDjOfferingSubmit(e.target, portalState);
     } else if (e.target.id === "form-my-prayer-request") {
       e.preventDefault();
-      const inputEl = document.getElementById("my-prayer-points-input");
-      const statusEl = document.getElementById("my-prayer-status");
-      const text = (inputEl?.value || "").trim();
-      if (!text) return;
-      const btn = e.target.querySelector('button[type="submit"]');
-      if (btn) btn.disabled = true;
-      try {
-        await addDoc(collection(db, "prayer_requests"), {
-          requester_id: portalState.profile?.discipleDoc?.id || portalState.profile?.uid || "",
-          requester_name: portalState.profile?.discipleDoc?.full_name || portalState.profile?.displayName || portalState.profile?.email || "Member",
-          burden: text, prayer_points: text, created_date: getAucklandTodayISO(), created_at: serverTimestamp()
-        });
-        if (inputEl) inputEl.value = "";
-        if (statusEl) statusEl.textContent = "Prayer request submitted.";
-        await renderPrayerBoxSection(memberBody, portalState);
-      } catch (err) {
-        console.error("[portal-member-events] Failed to submit prayer request:", err);
-        if (statusEl) statusEl.textContent = "Failed to submit prayer request.";
-      } finally { if (btn) btn.disabled = false; }
+      await handlePrayerRequestSubmit(e.target, memberBody, portalState);
+    }
+  });
+  memberBody.addEventListener("change", async e => {
+    const doneCb = e.target.closest("input[type='checkbox'][data-prayer-done-id]");
+    if (doneCb) {
+      await handlePrayerDoneToggle(doneCb, memberBody, portalState);
     }
   });
   memberBody.addEventListener("click", async e => {
