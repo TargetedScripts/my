@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-prayer-box.js
  * File Terkoneksi / Dipakai: js/portal/portal-member-ui.js, js/portal/portal-member-events.js, js/portal/portal-helpers.js, js/db-dj-class.js, js/firebase-config.js
- * Tujuan Script: Merender dan mengelola Prayer Request Box sebagai accordion di sub-tab Profile, daftar doa aktif user dengan checkbox Done, serta daftar doa aktif untuk role prayer.
+ * Tujuan Script: Merender dan mengelola Prayer Request Box sebagai accordion di paling atas sub-tab Profile, daftar doa aktif user dengan checkbox Done, serta daftar doa aktif untuk role prayer.
  */
 
 import { db } from "../firebase-config.js";
@@ -35,11 +35,14 @@ export function hidePrayerBox() {
   document.querySelectorAll(`#${BOX_ID}`).forEach((el) => el.classList.add("hidden"));
 }
 
-function getOrCreateSinglePrayerBox() {
+function getOrCreateSinglePrayerBox(memberBody) {
   const existing = Array.from(document.querySelectorAll(`#${BOX_ID}`));
   const primary = existing[0] || document.createElement("div");
   primary.id = BOX_ID;
   existing.slice(1).forEach((dup) => dup.remove());
+  if (memberBody && !primary.parentElement) {
+    memberBody.prepend(primary);
+  }
   return primary;
 }
 
@@ -65,7 +68,7 @@ function buildIntercessorListHtml(allItems = []) {
 export async function renderPrayerBoxSection(memberBody, portalState) {
   if (!memberBody) return;
   if (portalState?.activeMySubtab !== "profile") { hidePrayerBox(); return; }
-  const box = getOrCreateSinglePrayerBox();
+  const box = getOrCreateSinglePrayerBox(memberBody);
   const isOpen = box.dataset.open === "true";
   const { id: userId } = getUserIdentity(portalState?.profile);
   const allActive = await fetchActivePrayerRequests();
