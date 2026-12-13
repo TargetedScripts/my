@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-dj-enrollment-box.js
  * File Terkoneksi / Dipakai: js/portal/portal-member-ui.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/db-dj-class.js
- * Tujuan Script: Merender DJ Class Enrollment Box sebagai accordion di sub-tab Profile dengan pengecekan kelas terbuka dan status kelulusan DJ pengguna.
+ * Tujuan Script: Merender DJ Class Enrollment Box sebagai accordion di sub-tab Profile tanpa menggeser urutan DOM saat diklik.
  */
 
 import {
@@ -103,5 +103,5 @@ export function renderDjEnrollmentBox(bodyEl, state) {
     });
   }
 
-  bodyEl.appendChild(box);
+  if (!box.parentElement) bodyEl.appendChild(box);
 }
