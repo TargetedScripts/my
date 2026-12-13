@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-care-attendance-ui.js
  * File Terkoneksi / Dipakai: js/portal/portal-care-attendance-service.js, js/portal/portal-helpers.js
- * Tujuan Script: Merender dan mengelola tab Sunday Attendance di bawah Care & Growth dengan perhitungan dinamis, urutan A-Z stabil, dan penyimpanan Firestore.
+ * Tujuan Script: Merender dan mengelola tab Sunday Attendance di bawah Care & Growth dengan perhitungan dinamis (termasuk Adjustment +/-), urutan A-Z stabil, dan penyimpanan Firestore.
  */
 
 import { esc, formatDisplayDate } from "./portal-helpers.js";
@@ -17,6 +17,7 @@ const uiState = {
   presentSet: new Set(),
   visitors: 0,
   kids: 0,
+  adjustment: 0,
   notes: "",
   searchQuery: "",
   statusMsg: "",
@@ -30,12 +31,21 @@ function getSortedMembers(state = {}) {
     .sort((a, b) => String(a.full_name || "").localeCompare(String(b.full_name || "")));
 }
 
+function formatSignedInt(num) {
+  const n = Math.trunc(Number(num) || 0);
+  return n > 0 ? `+${n}` : `${n}`;
+}
+
+function computeTotal() {
+  return Math.max(0, uiState.presentSet.size + uiState.visitors + uiState.kids + uiState.adjustment);
+}
+
 function updateSummaryBar(container, totalMembers) {
   const bar = container.querySelector("#care-att-summary-badge");
   if (!bar) return;
   const membersCount = uiState.presentSet.size;
-  const total = membersCount + uiState.visitors + uiState.kids;
-  bar.textContent = `Members: ${membersCount}/${totalMembers} • Visitors: ${uiState.visitors} • Kids: ${uiState.kids} • Total: ${total}`;
+  const adjPart = uiState.adjustment !== 0 ? ` • Adj: ${formatSignedInt(uiState.adjustment)}` : "";
+  bar.textContent = `Members: ${membersCount}/${totalMembers} • Visitors: ${uiState.visitors} • Kids: ${uiState.kids}${adjPart} • Total: ${computeTotal()}`;
 }
 
 function buildMemberCardsHtml(members = [], canEdit = false) {
@@ -88,12 +98,13 @@ export async function renderSundayAttendancePanel(container, state) {
     uiState.presentSet = new Set(rec.presentIds);
     uiState.visitors = rec.visitors;
     uiState.kids = rec.kids;
+    uiState.adjustment = rec.adjustment;
     uiState.notes = rec.notes;
     uiState.loadedForDate = activeDate;
   }
 
   const allMembers = getSortedMembers(state);
-  const totalCount = uiState.presentSet.size + uiState.visitors + uiState.kids;
+  const adjPart = uiState.adjustment !== 0 ? ` • Adj: ${formatSignedInt(uiState.adjustment)}` : "";
   const dateControlHtml = dateInfo.isTodaySunday
     ? `<div class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-900">${esc(formatDisplayDate(activeDate))}${dateInfo.lockedTitle ? ` — ${esc(dateInfo.lockedTitle)}` : ""}</div>`
     : `<select id="care-att-date-select" ${canEdit ? "" : "disabled"} class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900">${dateInfo.options
@@ -108,13 +119,14 @@ export async function renderSundayAttendancePanel(container, state) {
           <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Service Date</label>
           ${dateControlHtml}
         </div>
-        <div id="care-att-summary-badge" class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900 shrink-0">Members: ${uiState.presentSet.size}/${allMembers.length} • Visitors: ${uiState.visitors} • Kids: ${uiState.kids} • Total: ${totalCount}</div>
+        <div id="care-att-summary-badge" class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900 shrink-0">Members: ${uiState.presentSet.size}/${allMembers.length} • Visitors: ${uiState.visitors} • Kids: ${uiState.kids}${adjPart} • Total: ${computeTotal()}</div>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+      <div class="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
         <div><label class="block text-[11px] font-bold text-slate-700 mb-1">Search Member</label><input id="care-att-search" type="text" value="${esc(uiState.searchQuery)}" placeholder="Filter name..." class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 text-slate-800" /></div>
         <div><label class="block text-[11px] font-bold text-slate-700 mb-1">Visitors / Guests</label><input id="care-att-visitors" type="number" min="0" value="${esc(String(uiState.visitors))}" ${canEdit ? "" : "disabled"} class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 text-slate-800" /></div>
         <div><label class="block text-[11px] font-bold text-slate-700 mb-1">Kids / Sunday School</label><input id="care-att-kids" type="number" min="0" value="${esc(String(uiState.kids))}" ${canEdit ? "" : "disabled"} class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 text-slate-800" /></div>
-        <div><label class="block text-[11px] font-bold text-slate-700 mb-1">Service Notes</label><input id="care-att-notes" type="text" value="${esc(uiState.notes)}" placeholder="e.g., Holy Communion / Rainy" ${canEdit ? "" : "disabled"} class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 text-slate-800" /></div>
+        <div><label class="block text-[11px] font-bold text-slate-700 mb-1">Adjustment (+/-)</label><input id="care-att-adjustment" type="number" step="1" value="${esc(String(uiState.adjustment))}" placeholder="e.g. +5 or -2" ${canEdit ? "" : "disabled"} class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 text-slate-800" /></div>
+        <div><label class="block text-[11px] font-bold text-slate-700 mb-1">Service Notes</label><input id="care-att-notes" type="text" value="${esc(uiState.notes)}" placeholder="e.g., Unregistered / Rainy" ${canEdit ? "" : "disabled"} class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 text-slate-800" /></div>
       </div>
       <div class="flex items-center justify-between gap-2 pt-1">
         <span id="care-att-status" class="text-xs font-semibold ${uiState.statusError ? "text-rose-600" : "text-emerald-700"}">${esc(uiState.statusMsg)}</span>
@@ -135,6 +147,9 @@ export async function renderSundayAttendancePanel(container, state) {
         updateSummaryBar(container, getSortedMembers(state).length);
       } else if (e.target.id === "care-att-kids") {
         uiState.kids = Math.max(0, Number(e.target.value) || 0);
+        updateSummaryBar(container, getSortedMembers(state).length);
+      } else if (e.target.id === "care-att-adjustment") {
+        uiState.adjustment = Math.trunc(Number(e.target.value) || 0);
         updateSummaryBar(container, getSortedMembers(state).length);
       } else if (e.target.id === "care-att-notes") {
         uiState.notes = e.target.value || "";
@@ -175,11 +190,12 @@ export async function renderSundayAttendancePanel(container, state) {
             presentIds: Array.from(uiState.presentSet),
             visitors: uiState.visitors,
             kids: uiState.kids,
+            adjustment: uiState.adjustment,
             notes: uiState.notes,
             updatedBy: state?.profile?.email || state?.profile?.discipleDoc?.full_name || ""
           });
           uiState.statusError = false;
-          uiState.statusMsg = `Attendance saved for ${formatDisplayDate(uiState.selectedDate)}.`;
+          uiState.statusMsg = `Attendance saved for ${formatDisplayDate(uiState.selectedDate)} (Total: ${computeTotal()}).`;
         } catch (err) {
           console.error("[portal-care-attendance-ui] Save failed:", err);
           uiState.statusError = true;
