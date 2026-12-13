@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-member-ui.js
- * File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-subtab-dj-syllabus.js, js/portal/portal-prayer-box.js, js/portal/portal-dj-enrollment-box.js, js/portal/portal-unavailable-dates-box.js, js/portal/portal-personal-profile-box.js, js/db-dj-class.js
- * Tujuan Script: Merender status DJ & progress di header, mengatur visibilitas sub-tab My Portal, serta menstabilkan tata letak komponen di sub-tab Profile tanpa lompat-lompat.
+ * File Terkoneksi / Dipakai: js/ui-portal.js, js/portal/portal-helpers.js, js/portal/portal-public-ui.js, js/portal/portal-subtab-church-info.js, js/portal/portal-subtab-announcements.js, js/portal/portal-subtab-dj-syllabus.js, js/portal/portal-prayer-box.js, js/portal/portal-unavailable-dates-box.js, js/portal/portal-dj-enrollment-box.js, js/portal/portal-sunday-duties-box.js, js/portal/portal-personal-profile-box.js, js/db-dj-class.js
+ * Tujuan Script: Merender status DJ & progress di header, mengatur visibilitas sub-tab My Portal, serta menstabilkan tata letak 5 komponen di sub-tab Profile tanpa lompat-lompat.
  */
 import { DJ_LEVEL_ORDER, normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOfferingHidden, isRegistrationOpen, isDjLevelCompleted, getHighestCompletedDjLevel, validateDjEnrollmentEligibility, registerDiscipleToDjClass, getAllDjEnrollments } from "../db-dj-class.js";
 import { esc, formatDisplayDate, isSystemAdminUser, canManageChurchPortal, canManageAnnouncements, canManageDjClasses, getFacilitatorDisplayName } from "./portal-helpers.js";
@@ -10,8 +10,9 @@ import { getOrCreateChurchInfoPanel, renderChurchInfoSubtab } from "./portal-sub
 import { getOrCreateAnnouncementsPanel, renderAnnouncementsSubtab } from "./portal-subtab-announcements.js";
 import { getOrCreateDjSyllabusPanel, renderDjSyllabusSubtab } from "./portal-subtab-dj-syllabus.js";
 import { renderPrayerBoxSection, hidePrayerBox } from "./portal-prayer-box.js";
-import { renderDjEnrollmentBox, hideDjEnrollmentBox } from "./portal-dj-enrollment-box.js";
 import { renderUnavailableDatesBox, hideUnavailableDatesBox } from "./portal-unavailable-dates-box.js";
+import { renderDjEnrollmentBox, hideDjEnrollmentBox } from "./portal-dj-enrollment-box.js";
+import { renderSundayDutiesBox, hideSundayDutiesBox } from "./portal-sunday-duties-box.js";
 import { renderPersonalProfileBox, hidePersonalProfileBox } from "./portal-personal-profile-box.js";
 
 function findSectionCardByChild(childEl, fallbackId) {
@@ -57,6 +58,7 @@ function placeActiveProfileBoxesSteadily(bodyEl) {
     "myportal-prayer-box",
     "myportal-unavailable-dates-box",
     "myportal-dj-enrollment-box",
+    "myportal-sunday-duties-box",
     "myportal-personal-profile-box"
   ];
   let cursor = bodyEl.firstChild;
@@ -91,8 +93,9 @@ export function applyMemberPortalLayoutOrder(state) {
 
   if (activeSubtab !== "profile") {
     hidePrayerBox();
-    hideDjEnrollmentBox();
     hideUnavailableDatesBox();
+    hideDjEnrollmentBox();
+    hideSundayDutiesBox();
     hidePersonalProfileBox();
   }
 
@@ -129,6 +132,7 @@ export function applyMemberPortalLayoutOrder(state) {
   hideElements([rosterManagerCard, announcementManagerCard, djTeachingCard]);
   renderUnavailableDatesBox(bodyEl, state);
   renderDjEnrollmentBox(bodyEl, state);
+  renderSundayDutiesBox(bodyEl, state);
   renderPersonalProfileBox(bodyEl, state, () => applyMemberPortalLayoutOrder(state));
   placeActiveProfileBoxesSteadily(bodyEl);
   const profileState = { ...state, activeMySubtab: "profile" };
