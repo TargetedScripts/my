@@ -55,6 +55,15 @@ function buildHeaderDjProgressLabel(discipleDoc = {}, djColor = "red") {
   return `DJ: ${djColor.toUpperCase()} • ${chosen.join(" • ")}`;
 }
 
+function orderProfileBoxes(bodyEl) {
+  const orderedIds = ["myportal-prayer-box", "myportal-unavailable-dates-box", "myportal-dj-enrollment-box"];
+  const present = orderedIds.map(id => document.getElementById(id)).filter(el => el && !el.classList.contains("hidden"));
+  for (let i = present.length - 1; i >= 0; i--) {
+    const el = present[i];
+    if (bodyEl.firstElementChild !== el) bodyEl.prepend(el);
+  }
+}
+
 export function applyMemberPortalLayoutOrder(state) {
   const bodyEl = document.getElementById("member-selfservice-body");
   if (!bodyEl) return;
@@ -125,13 +134,9 @@ export function applyMemberPortalLayoutOrder(state) {
   if (activeSubtab === "profile") {
     renderUnavailableDatesBox(bodyEl, state);
     renderDjEnrollmentBox(bodyEl, state);
-    const djEnrollmentEl = document.getElementById("myportal-dj-enrollment-box");
-    if (djEnrollmentEl && !djEnrollmentEl.classList.contains("hidden")) bodyEl.prepend(djEnrollmentEl);
     const prayerBoxEl = document.getElementById("myportal-prayer-box");
-    if (prayerBoxEl) {
-      prayerBoxEl.classList.remove("hidden");
-      if (bodyEl.firstElementChild !== prayerBoxEl) bodyEl.prepend(prayerBoxEl);
-    }
+    if (prayerBoxEl) prayerBoxEl.classList.remove("hidden");
+    orderProfileBoxes(bodyEl);
   }
 }
 
