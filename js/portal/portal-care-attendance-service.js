@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-care-attendance-service.js
  * File Terkoneksi / Dipakai: js/portal/portal-care-attendance-ui.js, js/portal/portal-helpers.js, js/firebase-config.js
- * Tujuan Script: Menangani aturan tanggal Pacific/Auckland (otomatis kunci hari Minggu berjalan bila hari ini Minggu), hak akses, serta baca/simpan rekap kehadiran Minggu ke Firestore.
+ * Tujuan Script: Menangani aturan tanggal Pacific/Auckland (otomatis kunci hari Minggu berjalan bila hari ini Minggu), hak akses, serta baca/simpan rekap kehadiran Minggu (termasuk adjustment +/-) ke Firestore.
  */
 
 import { db } from "../firebase-config.js";
@@ -83,14 +83,15 @@ export function getSundayDateOptions(state = {}) {
 
 export async function loadSundayAttendanceRecord(serviceDate = "") {
   const iso = String(serviceDate || "").trim();
-  if (!iso) return { presentIds: [], visitors: 0, kids: 0, notes: "" };
+  if (!iso) return { presentIds: [], visitors: 0, kids: 0, adjustment: 0, notes: "" };
   const snap = await getDoc(doc(db, COLLECTION_NAME, iso)).catch(() => null);
-  if (!snap || !snap.exists()) return { presentIds: [], visitors: 0, kids: 0, notes: "" };
+  if (!snap || !snap.exists()) return { presentIds: [], visitors: 0, kids: 0, adjustment: 0, notes: "" };
   const data = snap.data() || {};
   return {
     presentIds: Array.isArray(data.present_ids) ? data.present_ids.map(String) : [],
     visitors: Math.max(0, Number(data.visitors) || 0),
     kids: Math.max(0, Number(data.kids) || 0),
+    adjustment: Math.trunc(Number(data.adjustment) || 0),
     notes: String(data.notes || "")
   };
 }
@@ -101,8 +102,9 @@ export async function saveSundayAttendanceRecord(payload = {}) {
   const presentIds = Array.from(new Set((payload.presentIds || []).map(String).filter(Boolean)));
   const visitors = Math.max(0, Number(payload.visitors) || 0);
   const kids = Math.max(0, Number(payload.kids) || 0);
+  const adjustment = Math.trunc(Number(payload.adjustment) || 0);
   const membersCount = presentIds.length;
-  const total = membersCount + visitors + kids;
+  const total = Math.max(0, membersCount + visitors + kids + adjustment);
   await setDoc(
     doc(db, COLLECTION_NAME, iso),
     {
@@ -112,6 +114,7 @@ export async function saveSundayAttendanceRecord(payload = {}) {
       members_count: membersCount,
       visitors,
       kids,
+      adjustment,
       total,
       notes: String(payload.notes || "").trim(),
       updated_by: String(payload.updatedBy || "").trim(),
@@ -119,5 +122,5 @@ export async function saveSundayAttendanceRecord(payload = {}) {
     },
     { merge: true }
   );
-  return { presentIds, membersCount, visitors, kids, total };
+  return { presentIds, membersCount, visitors, kids, adjustment, total };
 }
