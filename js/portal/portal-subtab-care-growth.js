@@ -1,10 +1,11 @@
 /**
  * Nama Script: js/portal/portal-subtab-care-growth.js
- * File Terkoneksi / Dipakai: js/portal/portal-member-events.js, js/portal/portal-member-ui.js, js/portal/portal-care-attendance-ui.js
+ * File Terkoneksi / Dipakai: js/portal/portal-member-events.js, js/portal/portal-member-ui.js, js/portal/portal-care-attendance-ui.js, js/portal/portal-care-dj-progress-ui.js
  * Tujuan Script: Merender wadah sub-tab Care & Growth (Sunday Attendance, DJ Class Progress, iCare Connect) di dalam My Portal dan mengarahkan tampilan sesuai sub-tab aktif.
  */
 
 import { renderSundayAttendancePanel } from "./portal-care-attendance-ui.js";
+import { renderDjClassProgressPanel } from "./portal-care-dj-progress-ui.js";
 
 const PANEL_ID = "myportal-care-growth-subpanel";
 
@@ -62,7 +63,7 @@ export async function renderCareGrowthSubtab(panelEl, state) {
   if (activeCareTab === "sunday-attendance") {
     await renderSundayAttendancePanel(innerBody, state);
   } else if (activeCareTab === "dj-progress") {
-    innerBody.innerHTML = `<div class="bg-white p-5 rounded-2xl border border-slate-200 text-xs text-slate-600">DJ Class Progress section — ready for next step.</div>`;
+    renderDjClassProgressPanel(innerBody, state);
   } else if (activeCareTab === "icare-connect") {
     innerBody.innerHTML = `<div class="bg-white p-5 rounded-2xl border border-slate-200 text-xs text-slate-600">iCare Connect section — ready for next step.</div>`;
   }
