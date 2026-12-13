@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-care-attendance-service.js
  * File Terkoneksi / Dipakai: js/portal/portal-care-attendance-ui.js, js/portal/portal-helpers.js, js/firebase-config.js
- * Tujuan Script: Menangani aturan tanggal Pacific/Auckland (otomatis kunci hari Minggu berjalan bila hari ini Minggu), hak akses, serta baca/simpan rekap kehadiran Minggu (termasuk adjustment +/-) ke Firestore.
+ * Tujuan Script: Menangani aturan tanggal Pacific/Auckland (otomatis kunci hari Minggu berjalan bila hari ini Minggu), mengambil judul khotbah utama dari Media / Sunday Service Archive (sundayServices), hak akses, serta baca/simpan rekap kehadiran Minggu (termasuk adjustment +/-) ke Firestore.
  */
 
 import { db } from "../firebase-config.js";
@@ -28,40 +28,51 @@ export function canEditSundayAttendance(profile) {
   );
 }
 
+function extractArchiveTitle(item = {}) {
+  return String(
+    item?.sermon_title || item?.title || item?.message_title || item?.topic || ""
+  ).trim();
+}
+
 export function findServiceTitleForDate(state = {}, serviceDate = "") {
   const target = String(serviceDate || "").trim();
   if (!target) return "";
-  const weekMatch = (state.weeks || []).find((w) => String(w?.service_date || "").trim() === target);
-  if (weekMatch?.title || weekMatch?.sermon_title || weekMatch?.topic) {
-    return String(weekMatch.title || weekMatch.sermon_title || weekMatch.topic).trim();
-  }
-  const archiveMatch = (state.sundayServices || []).find((s) => String(s?.service_date || s?.date || "").trim() === target);
-  return String(archiveMatch?.title || archiveMatch?.sermon_title || archiveMatch?.topic || "").trim();
+  const archiveMatch = (state.sundayServices || []).find(
+    (s) => String(s?.service_date || s?.date || "").trim() === target
+  );
+  const archiveTitle = extractArchiveTitle(archiveMatch);
+  if (archiveTitle) return archiveTitle;
+
+  const weekMatch = (state.weeks || []).find(
+    (w) => String(w?.service_date || "").trim() === target
+  );
+  return extractArchiveTitle(weekMatch);
 }
 
 export function getSundayDateOptions(state = {}) {
   const todayISO = getAucklandTodayISO();
   const isTodaySun = isAucklandSundayISO(todayISO);
   if (isTodaySun) {
+    const lockedTitle = findServiceTitleForDate(state, todayISO);
     return {
       isTodaySunday: true,
       lockedDate: todayISO,
-      lockedTitle: findServiceTitleForDate(state, todayISO),
-      options: [{ iso: todayISO, title: findServiceTitleForDate(state, todayISO) }]
+      lockedTitle,
+      options: [{ iso: todayISO, title: lockedTitle }]
     };
   }
 
   const map = new Map();
-  (state.weeks || []).forEach((w) => {
-    const iso = String(w?.service_date || "").trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(iso) && isAucklandSundayISO(iso)) {
-      map.set(iso, String(w.title || w.sermon_title || w.topic || "").trim());
-    }
-  });
   (state.sundayServices || []).forEach((s) => {
     const iso = String(s?.service_date || s?.date || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso) && isAucklandSundayISO(iso)) {
+      map.set(iso, extractArchiveTitle(s));
+    }
+  });
+  (state.weeks || []).forEach((w) => {
+    const iso = String(w?.service_date || "").trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(iso) && isAucklandSundayISO(iso) && !map.has(iso)) {
-      map.set(iso, String(s.title || s.sermon_title || s.topic || "").trim());
+      map.set(iso, extractArchiveTitle(w));
     }
   });
 
@@ -69,7 +80,12 @@ export function getSundayDateOptions(state = {}) {
     const base = new Date(`${todayISO}T12:00:00+12:00`);
     for (let i = -30; i <= 30; i++) {
       const cand = new Date(base.getTime() + i * 86400000);
-      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: NZ_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(cand);
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: NZ_TZ,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(cand);
       if (isAucklandSundayISO(parts)) map.set(parts, findServiceTitleForDate(state, parts));
     }
   }
