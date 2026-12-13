@@ -34,8 +34,17 @@ function isPrayerRoleUser(profile) {
   return hasPortalPermission(profile, "prayer") || roleVal === "prayer" || rolesArr.includes("prayer");
 }
 
+function hidePrayerBoxSection() {
+  const box = document.getElementById("myportal-prayer-box");
+  if (box) box.classList.add("hidden");
+}
+
 async function renderPrayerBoxSection(memberBody, portalState) {
   if (!memberBody) return;
+  if (portalState?.activeMySubtab !== "profile") {
+    hidePrayerBoxSection();
+    return;
+  }
   let box = document.getElementById("myportal-prayer-box");
   if (!box) { box = document.createElement("div"); box.id = "myportal-prayer-box"; }
   const isPrayer = isPrayerRoleUser(portalState?.profile);
@@ -69,6 +78,7 @@ export function applyMyPortalSubtabView(portalState, subtabKey) {
   const candidateKey = VALID_MY_SUBTABS.has(subtabKey) ? subtabKey : "profile";
   const resolvedKey = isSubtabAuthorized(portalState.profile, candidateKey) ? candidateKey : "profile";
   portalState.activeMySubtab = resolvedKey;
+  if (resolvedKey !== "profile") hidePrayerBoxSection();
   const profilePanel = document.getElementById("myportal-subpanel-profile");
   if (profilePanel && resolvedKey !== "media-services") profilePanel.classList.remove("hidden");
   applyMemberPortalLayoutOrder(portalState);
@@ -86,7 +96,7 @@ export function applyMyPortalSubtabView(portalState, subtabKey) {
     hideMyPortalCurriculumSubtab();
     toggleMediaServicesSubpanel(false);
     if (resolvedKey === "profile") renderPrayerBoxSection(memberBody, portalState).catch(err => console.error("[portal-member-events] Failed to render prayer box:", err));
-    else document.getElementById("myportal-prayer-box")?.classList.add("hidden");
+    else hidePrayerBoxSection();
   }
   renderMyPortalSubtabs({ ...portalState, activeSubtab: resolvedKey });
 }
