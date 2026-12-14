@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-my-curriculum-themes.js
  * File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ../curriculum/curriculum-data.js, ../curriculum/curriculum-monthly-crud.js
- * Tujuan Script: Merender kartu Monthly Themes, membuka pop-up modal Edit/Add Monthly Theme, menangani aksi edit/hapus/simpan, dan merender Weekly Themes Guideline (default Current + Next Month) beserta badge ketersediaan.
+ * Tujuan Script: Merender kartu Monthly Themes dalam tata letak full-width, membuka pop-up modal Edit Monthly Theme, menangani aksi edit/hapus/simpan, dan merender Weekly Themes Guideline (default Current + Next Month) beserta badge ketersediaan.
  */
 
 import { getMergedMonthlyThemes, formatDateDDMMYYYY } from "../curriculum/curriculum-data.js";
@@ -13,11 +13,30 @@ import { getCurrentAndNextMonthKeysAuckland } from "./portal-my-curriculum.js";
 
 const esc = (s = "") => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+function applyFullWidthLayout(listEl) {
+  if (!listEl) return;
+  listEl.classList.remove("max-w-6xl", "max-w-5xl", "max-w-4xl", "mx-auto", "grid-cols-1", "sm:grid-cols-2", "lg:grid-cols-2");
+  listEl.classList.add("w-full", "max-w-none", "grid", "grid-cols-1", "md:grid-cols-2", "xl:grid-cols-3", "gap-3.5");
+
+  // Lebarkan kontainer pembungkus langsung & panel Curriculum di sekitarnya agar memenuhi lebar layar.
+  let el = listEl.parentElement;
+  for (let i = 0; i < 4 && el && el.tagName !== "BODY"; i += 1) {
+    Array.from(el.classList).forEach((cls) => {
+      if (cls.startsWith("max-w-") || cls === "mx-auto") {
+        el.classList.remove(cls);
+      }
+    });
+    el.classList.add("w-full", "max-w-none");
+    if (el.id === "myportal-curriculum-subpanel" || el.id === "portal-panels-mount") break;
+    el = el.parentElement;
+  }
+}
+
 function ensureWeeklyGuidelineHeaderInDom(listEl) {
   if (!listEl || document.getElementById("curr-weekly-guideline-header")) return;
   const header = document.createElement("div");
   header.id = "curr-weekly-guideline-header";
-  header.className = "flex flex-wrap items-center justify-between gap-2 mb-3";
+  header.className = "flex flex-wrap items-center justify-between gap-2 mb-3 w-full";
   header.innerHTML = `
     <div class="flex items-center gap-2 flex-wrap">
       <h5 class="font-bold text-sm text-slate-900">Weekly Themes Guideline</h5>
@@ -44,8 +63,7 @@ function removeLegacyLeftEditorCard(listEl) {
   document.getElementById("curr-monthly-editor-card")?.remove();
   const parent = listEl?.parentElement;
   if (!parent) return;
-  // Jika wrapper induk sebelumnya memakai grid 2 kolom karena box kiri, normalkan menjadi lebar penuh.
-  parent.classList.remove("lg:grid-cols-2", "xl:grid-cols-2", "md:grid-cols-2");
+  parent.classList.remove("lg:grid-cols-2", "xl:grid-cols-2", "md:grid-cols-2", "grid-cols-1", "grid-cols-2");
 }
 
 function ensureMonthlyModalInDom(listEl) {
@@ -210,6 +228,7 @@ function renderMonthlyCard(m, canEdit) {
 export function renderMonthlySubtab(state) {
   const listEl = document.getElementById("curr-monthly-list");
   if (!listEl) return;
+  applyFullWidthLayout(listEl);
   ensureMonthlyModalInDom(listEl);
 
   const canEdit = canEditMonthlyThemes(state.profile);
