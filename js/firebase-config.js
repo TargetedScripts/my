@@ -1,12 +1,17 @@
 /**
  * Nama Script: js/firebase-config.js
  * File Terkoneksi / Dipakai: Diimpor oleh js/auth.js dan layanan Firestore di repositori my
- * Tujuan Script: Menginisialisasi Firebase App, Auth, dan Firestore secara tunggal untuk project myifgfpalmy (Pacific/Auckland, NZD).
+ * Tujuan Script: Menginisialisasi Firebase App, Auth, dan Firestore dengan persistentLocalCache (multi-tab) untuk project myifgfpalmy (Pacific/Auckland, NZD).
  */
 
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 export const APP_TIMEZONE = "Pacific/Auckland";
 export const APP_CURRENCY = "NZD";
@@ -40,6 +45,20 @@ function getOrCreateFirebaseApp() {
   }
 }
 
+function createFirestoreInstance(app) {
+  if (!app) return null;
+  try {
+    return initializeFirestore(app, {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager()
+      })
+    });
+  } catch (err) {
+    console.warn("[firebase-config] Persistent cache fallback to default Firestore:", err?.code || err?.message || err);
+    return getFirestore(app);
+  }
+}
+
 export const firebaseApp = getOrCreateFirebaseApp();
 export const auth = firebaseApp ? getAuth(firebaseApp) : null;
-export const db = firebaseApp ? getFirestore(firebaseApp) : null;
+export const db = createFirestoreInstance(firebaseApp);
