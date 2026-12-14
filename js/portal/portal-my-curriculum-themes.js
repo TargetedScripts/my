@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-my-curriculum-themes.js
  * File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ../curriculum/curriculum-data.js, ../curriculum/curriculum-monthly-crud.js
- * Tujuan Script: Merender kartu Monthly Themes dalam tata letak full-width sejajar header/tanggal, membuka pop-up modal Edit Monthly Theme, menangani aksi edit/hapus/simpan, dan merender Weekly Themes Guideline (default Current + Next Month) beserta badge ketersediaan.
+ * Tujuan Script: Merender kartu Monthly Themes dalam tata letak full-width sejajar header/tanggal, membuka pop-up modal Edit/Add Monthly Theme, menangani aksi edit/hapus/simpan, dan merender Weekly Themes Guideline (default Current + Next Month) beserta badge ketersediaan.
  */
 
 import { getMergedMonthlyThemes, formatDateDDMMYYYY } from "../curriculum/curriculum-data.js";
@@ -31,9 +31,22 @@ function applyFullWidthLayout(listEl) {
   listEl.style.maxWidth = "none";
   listEl.style.width = "100%";
 
-  // Lebarkan seluruh kontainer pembungkus sampai <main> agar sejajar dengan bar atas sampai tanggal.
-  let cur = listEl.parentElement;
-  for (let i = 0; i < 8 && cur && cur.tagName !== "BODY"; i += 1) {
+  const parent = listEl.parentElement;
+  if (parent) {
+    parent.classList.remove("lg:col-span-8", "lg:col-span-9", "md:col-span-8", "col-span-8");
+    parent.classList.add("col-span-full", "w-full", "max-w-none");
+    parent.style.maxWidth = "none";
+  }
+
+  const grandParent = parent?.parentElement;
+  if (grandParent) {
+    grandParent.classList.remove("lg:grid-cols-12", "md:grid-cols-12", "grid-cols-12");
+    grandParent.classList.add("grid-cols-1", "w-full", "max-w-none");
+    grandParent.style.maxWidth = "none";
+  }
+
+  let cur = grandParent?.parentElement;
+  for (let i = 0; i < 6 && cur && cur.tagName !== "BODY"; i += 1) {
     expandContainerFullWidth(cur);
     if (cur.tagName === "MAIN") break;
     cur = cur.parentElement;
