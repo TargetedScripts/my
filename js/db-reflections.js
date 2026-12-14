@@ -15,16 +15,43 @@ export function getAucklandDatePlusDaysISO(offsetDays = 0) {
   const aucklandNow = new Date(now.toLocaleString("en-US", { timeZone: NZ_TZ }));
   aucklandNow.setDate(aucklandNow.getDate() + Number(offsetDays || 0));
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: NZ_TZ, year: "numeric", month: "2-digit", day: "2-digit"
+    timeZone: NZ_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
   }).formatToParts(aucklandNow);
   const y = parts.find((p) => p.type === "year")?.value || "";
   const m = parts.find((p) => p.type === "month")?.value || "";
   const d = parts.find((p) => p.type === "day")?.value || "";
-  return y && m && d ? `${y}-${m}-${d}` : ""; }  function normalizeReflectionDoc(docId = "", data = {}) { const dateKey = String(data.reflection_date \vert{}\vert{} data.devotion_date \vert{}\vert{} data.tanggal \vert{}\vert{} data.date \vert{}\vert{} docId \vert{}\vert{} "").trim(); const verse1Ref = String(data.ayat1Ref \vert{}\vert{} "").trim(); const verse1Text = String(data.ayat1Teks \vert{}\vert{} "").trim(); const verse2Ref = String(data.ayat2Ref \vert{}\vert{} "").trim(); const verse2Text = String(data.ayat2Teks \vert{}\vert{} "").trim(); const annualReading = String(data.bacaanAlkitab1Tahun \vert{}\vert{} data.annualReading \vert{}\vert{} "").trim(); const scripture = data.scripture \vert{}\vert{} data.verse \vert{}\vert{} [verse1Ref, verse2Ref].filter(Boolean).join(" • ") \vert{}\vert{} ""; const reflection = data.reflection \vert{}\vert{} data.body \vert{}\vert{} data.coreMessage \vert{}\vert{} data.formattedText \vert{}\vert{} data.keterangan \vert{}\vert{} ""; const title = data.title \vert{}\vert{} data.englishTitle \vert{}\vert{} data.temaMingguan \vert{}\vert{} data.temaBulanan \vert{}\vert{} (dateKey ? `Reflection ${dateKey}` : docId);
+  return y && m && d ? `${y}-${m}-${d}` : "";
+}
+
+function normalizeReflectionDoc(docId = "", data = {}) {
+  const dateKey = String(data.reflection_date || data.devotion_date || data.tanggal || data.date || docId || "").trim();
+  const verse1Ref = String(data.ayat1Ref || "").trim();
+  const verse1Text = String(data.ayat1Teks || "").trim();
+  const verse2Ref = String(data.ayat2Ref || "").trim();
+  const verse2Text = String(data.ayat2Teks || "").trim();
+  const annualReading = String(data.bacaanAlkitab1Tahun || data.annualReading || "").trim();
+  const scripture = data.scripture || data.verse || [verse1Ref, verse2Ref].filter(Boolean).join(" • ") || "";
+  const reflection = data.reflection || data.body || data.coreMessage || data.formattedText || data.keterangan || "";
+  const title = data.title || data.englishTitle || data.temaMingguan || data.temaBulanan || (dateKey ? `Reflection ${dateKey}` : docId);
   const prayer = data.prayer || data.doa || "";
   return {
-    id: docId, ...data, dateKey, reflection_date: dateKey, devotion_date: data.devotion_date || dateKey,
-    title, scripture, verse1Ref, verse1Text, verse2Ref, verse2Text, annualReading, reflection, prayer
+    id: docId,
+    ...data,
+    dateKey,
+    reflection_date: dateKey,
+    devotion_date: data.devotion_date || dateKey,
+    title,
+    scripture,
+    verse1Ref,
+    verse1Text,
+    verse2Ref,
+    verse2Text,
+    annualReading,
+    reflection,
+    prayer
   };
 }
 
@@ -78,16 +105,24 @@ export async function saveDailyReflection(id, data) {
 export async function saveBulkDailyReflections(entries = []) {
   const valid = entries.map((item) => ({
     dateKey: String(item.reflection_date || item.devotion_date || item.date || item.id || "").trim(),
-    title: String(item.title || "").trim(), scripture: String(item.scripture || item.verse || "").trim(),
-    reflection: String(item.reflection || item.body || "").trim(), prayer: String(item.prayer || "").trim(),
+    title: String(item.title || "").trim(),
+    scripture: String(item.scripture || item.verse || "").trim(),
+    reflection: String(item.reflection || item.body || "").trim(),
+    prayer: String(item.prayer || "").trim(),
     status: item.status || "Published"
   })).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.dateKey) && (x.title || x.reflection));
   if (!valid.length) return 0;
   const batch = writeBatch(db);
   valid.forEach((item) => {
     const docPayload = {
-      reflection_date: item.dateKey, devotion_date: item.dateKey, title: item.title || `Daily Reflection (${item.dateKey})`,
-      scripture: item.scripture, reflection: item.reflection, prayer: item.prayer, status: item.status, updated_at: serverTimestamp()
+      reflection_date: item.dateKey,
+      devotion_date: item.dateKey,
+      title: item.title || `Daily Reflection (${item.dateKey})`,
+      scripture: item.scripture,
+      reflection: item.reflection,
+      prayer: item.prayer,
+      status: item.status,
+      updated_at: serverTimestamp()
     };
     batch.set(doc(db, "daily_reflections", item.dateKey), docPayload, { merge: true });
     batch.set(doc(db, "daily_devotions", item.dateKey), docPayload, { merge: true });
