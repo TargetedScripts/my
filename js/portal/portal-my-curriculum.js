@@ -1,11 +1,11 @@
 /**
  * Nama Script: js/portal/portal-my-curriculum.js
  * File Terkoneksi / Dipakai: ./portal-member-ui.js, ./portal-member-events.js, ./portal-my-curriculum-view.js, ./portal-my-curriculum-themes.js, ./portal-reflection-modal.js, ../db-portal.js, ../db-reflections.js, ../curriculum/curriculum-reflections.js, ../firebase-config.js
- * Tujuan Script: Mengontrol state, memuat 4 hari Daily Reflections secara hemat reads, membatasi Weekly Themes Guideline default ke Current + Next Month (Pacific/Auckland), dan menampilkan badge tanggal/bulan terakhir tersedia.
+ * Tujuan Script: Mengontrol state, memuat 4 hari Daily Reflections & 2 bulan Weekly Themes Guideline secara hemat reads, menampilkan badge ketersediaan di header, serta memuat data penuh secara on-demand.
  */
 
 import { db, APP_TIMEZONE } from "../firebase-config.js";
-import { collection, getDocs, limit, orderBy, query } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, getDocs, limit, orderBy, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as dbPortal from "../db-portal.js";
 import { getDailyReflections, getDailyReflectionsWindow, getLatestDailyReflectionDate } from "../db-reflections.js";
 import { formatDateDDMMYYYY } from "../curriculum/curriculum-data.js";
@@ -17,9 +17,9 @@ import { openReflectionEditModal } from "./portal-reflection-modal.js";
 const currPanelState = {
   profile: null, monthlyItems: [], weeklyItems: [], dailyReflections: [],
   latestReflectionDate: "", latestWeeklyDate: "", allReflectionsLoaded: false,
-  activeSubtab: "monthly", editingMonthKey: null, yearFilter: "ALL",
-  weeklyMonthFilter: "CURRENT_NEXT_2_MONTHS", reflectionMonthFilter: "NEXT_4_DAYS",
-  reflectionSearch: "", bound: false
+  allWeeklyLoaded: false, activeSubtab: "monthly", editingMonthKey: null,
+  yearFilter: "ALL", weeklyMonthFilter: "CURRENT_NEXT_2_MONTHS",
+  reflectionMonthFilter: "NEXT_4_DAYS", reflectionSearch: "", bound: false
 };
 
 export function getCurrentAndNextMonthKeysAuckland() {
@@ -81,9 +81,7 @@ async function fetchLatestWeeklyGuidelineMarker(loadedRows = []) {
           const candidate = String(data[field] || data.service_date || data.week_start || data.month_key || snap.docs[0].id || "").trim();
           if (candidate) return candidate;
         }
-      } catch (_) {
-        // Coba field berikutnya jika field ini tidak terindeks atau tidak seragam.
-      }
+      } catch (_) {}
     }
   }
   const sorted = [...loadedRows]
@@ -93,15 +91,40 @@ async function fetchLatestWeeklyGuidelineMarker(loadedRows = []) {
   return sorted[0] || "";
 }
 
-async function fetchWeeklyGuidelinesForPortal() {
+async function fetchWeeklyGuidelinesForPortal(onlyTwoMonths = true) {
   try {
-    const snap = await getDocs(collection(db, "weekly_guidelines"));
-    const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    if (rows.length > 0) return rows;
+    const colRef = collection(db, "weekly_guidelines");
+    if (onlyTwoMonths) {
+      const twoMonths = getCurrentAndNextMonthKeysAuckland();
+      const snap2m = await getDocs(query(colRef, where("month_key", "in", twoMonths)));
+      if (!snap2m.empty) {
+        return { rows: snap2m.docs.map((d) => ({ id: d.id, ...d.data() })), isFull: false };
+      }
+    }
+    const snapAll = await getDocs(colRef);
+    const rows = snapAll.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (rows.length > 0) return { rows, isFull: true };
   } catch (err) {
     console.warn("[portal-my-curriculum] Weekly guidelines read fallback:", err);
   }
-  return typeof dbPortal.getPublicWeeklyInsights === "function" ? await dbPortal.getPublicWeeklyInsights().catch(() => []) : [];
+  const fallbackRows = typeof dbPortal.getPublicWeeklyInsights === "function" ? await dbPortal.getPublicWeeklyInsights().catch(() => []) : [];
+  return { rows: fallbackRows, isFull: true };
+}
+
+async function ensureWeeklyForFilter(filterVal, forceFull = false) {
+  if (filterVal !== "CURRENT_NEXT_2_MONTHS" || forceFull) {
+    if (!currPanelState.allWeeklyLoaded || forceFull) {
+      const res = await fetchWeeklyGuidelinesForPortal(false);
+      currPanelState.weeklyItems = Array.isArray(res.rows) ? res.rows : [];
+      currPanelState.allWeeklyLoaded = true;
+    }
+    return;
+  }
+  if (!currPanelState.allWeeklyLoaded && !currPanelState.weeklyItems.length) {
+    const res = await fetchWeeklyGuidelinesForPortal(true);
+    currPanelState.weeklyItems = Array.isArray(res.rows) ? res.rows : [];
+    currPanelState.allWeeklyLoaded = Boolean(res.isFull);
+  }
 }
 
 async function ensureReflectionsForFilter(filterVal, forceFull = false) {
@@ -138,15 +161,18 @@ function switchInternalCurrSubtab(subtab) {
 }
 
 async function reloadMyPortalCurriculumData(forceFull = false) {
-  const [months, weeks, latestIso] = await Promise.all([
+  const needFullWeekly = forceFull || currPanelState.weeklyMonthFilter !== "CURRENT_NEXT_2_MONTHS";
+  const [months, weeklyRes, latestIso, latestWeekly] = await Promise.all([
     typeof dbPortal.getPublicMonthlyThemes === "function" ? dbPortal.getPublicMonthlyThemes().catch(() => []) : Promise.resolve([]),
-    fetchWeeklyGuidelinesForPortal(),
-    currPanelState.latestReflectionDate ? Promise.resolve(currPanelState.latestReflectionDate) : getLatestDailyReflectionDate()
+    fetchWeeklyGuidelinesForPortal(!needFullWeekly),
+    currPanelState.latestReflectionDate ? Promise.resolve(currPanelState.latestReflectionDate) : getLatestDailyReflectionDate(),
+    currPanelState.latestWeeklyDate ? Promise.resolve(currPanelState.latestWeeklyDate) : fetchLatestWeeklyGuidelineMarker()
   ]);
   currPanelState.monthlyItems = Array.isArray(months) ? months : [];
-  currPanelState.weeklyItems = Array.isArray(weeks) ? weeks : [];
+  currPanelState.weeklyItems = Array.isArray(weeklyRes?.rows) ? weeklyRes.rows : [];
+  currPanelState.allWeeklyLoaded = Boolean(weeklyRes?.isFull);
   currPanelState.latestReflectionDate = latestIso || "";
-  currPanelState.latestWeeklyDate = await fetchLatestWeeklyGuidelineMarker(currPanelState.weeklyItems);
+  currPanelState.latestWeeklyDate = latestWeekly || await fetchLatestWeeklyGuidelineMarker(currPanelState.weeklyItems);
   await ensureReflectionsForFilter(currPanelState.reflectionMonthFilter, forceFull);
   renderMonthlySubtab(currPanelState);
   renderWeeklySubtab(currPanelState);
@@ -194,7 +220,11 @@ export async function renderMyPortalCurriculumSubtab(bodyEl, profile = null) {
       const subBtn = e.target.closest(".curr-subtab");
       if (subBtn?.dataset.currSubtab) switchInternalCurrSubtab(subBtn.dataset.currSubtab);
     });
-    document.getElementById("curr-weekly-month-filter")?.addEventListener("change", () => renderWeeklySubtab(currPanelState));
+    document.getElementById("curr-weekly-month-filter")?.addEventListener("change", async (e) => {
+      currPanelState.weeklyMonthFilter = e.target.value || "CURRENT_NEXT_2_MONTHS";
+      await ensureWeeklyForFilter(currPanelState.weeklyMonthFilter, false);
+      renderWeeklySubtab(currPanelState);
+    });
     bindMonthlyThemeEvents(currPanelState, () => reloadMyPortalCurriculumData(currPanelState.allReflectionsLoaded));
     bindReflectionEvents(currPanelState, () => reloadMyPortalCurriculumData(true));
     bindReflectionModalTriggers(panel);
