@@ -1,12 +1,13 @@
 /**
  * Nama Script: js/main.js
- * File Terkoneksi / Dipakai: index.html, js/ui/header-nav.js, js/ui/media-services-bridge.js, js/ui/portal-sections.js, js/ui/public-portal-fallback.js, js/ui-portal.js, js/auth.js
- * Tujuan Script: Entry point utama MyIFGFPalmy (< 200 baris aktif) yang menginisialisasi portal publik, autentikasi, serta bridge sub-tab Media & Services.
+ * File Terkoneksi / Dipakai: index.html, js/ui/header-nav.js, js/ui/media-services-bridge.js, js/ui/portal-sections.js, js/ui/public-portal-fallback.js, js/ui-portal.js, js/auth.js, js/ui/self-register-disciple.js
+ * Tujuan Script: Entry point utama MyIFGFPalmy (< 200 baris aktif) yang menginisialisasi portal publik, autentikasi, self-registration disciple baru, serta bridge sub-tab Media & Services.
  */
 
 import { renderFallbackChurchPortal } from "./ui/public-portal-fallback.js";
 import { bindThreeTabNavigation, enforceThreeTabHeader, switchPrimaryTab } from "./ui/header-nav.js";
 import { bindMediaServicesTabBridge } from "./ui/media-services-bridge.js";
+import { openSelfRegisterDiscipleModal, hideSelfRegisterDiscipleModal } from "./ui/self-register-disciple.js";
 
 const BOOT_TIMEOUT_MS = 15000;
 let isBootstrapped = false;
@@ -57,8 +58,19 @@ function getEls() {
     headerUser: document.getElementById("header-user-info"),
     userName: document.getElementById("user-name-badge"),
     userRole: document.getElementById("user-role-badge"),
-    navMyPortal: document.getElementById("nav-my-portal")
+    navMyPortal: document.getElementById("nav-my-portal"),
+    magicStatus: document.getElementById("magic-status")
   };
+}
+
+function showLookupPermissionBanner(els, code) {
+  els.modalLogin?.classList.remove("hidden");
+  if (!els.magicStatus) return;
+  els.magicStatus.classList.remove("hidden", "text-emerald-700");
+  els.magicStatus.classList.add("text-red-600");
+  els.magicStatus.textContent = code === "permission-denied"
+    ? "Access to member records is restricted by Firestore security permissions. Please contact an administrator."
+    : "Unable to verify your member record right now. Please try again shortly.";
 }
 
 async function loadPortalFeed(portalMod, initMemberFn) {
@@ -75,6 +87,45 @@ async function loadPortalFeed(portalMod, initMemberFn) {
   }
 }
 
+async function applySignedInProfile(els, portalMod, authMod, profile) {
+  els.modalLogin?.classList.add("hidden");
+  els.btnOpenLogin?.classList.add("hidden");
+  els.headerUser?.classList.remove("hidden");
+  els.navMyPortal?.classList.remove("hidden");
+
+  const role = String(profile?.accessLevel || profile?.role || "member").toUpperCase();
+  if (els.userName) els.userName.textContent = profile?.displayName || profile?.email || "Member";
+  if (els.userRole) els.userRole.textContent = role;
+
+  if (profile?.lookupError) {
+    hideSelfRegisterDiscipleModal();
+    showLookupPermissionBanner(els, profile.lookupError);
+    return;
+  }
+
+  if (profile && profile.isRegistered === false) {
+    openSelfRegisterDiscipleModal(
+      profile,
+      async () => {
+        const refreshed = await authMod.buildUserProfile?.({
+          uid: profile.uid,
+          email: profile.email,
+          displayName: profile.authDisplayName || profile.displayName
+        });
+        await applySignedInProfile(els, portalMod, authMod, refreshed || { ...profile, isRegistered: true });
+      },
+      async () => {
+        await authMod.logoutUser?.();
+      }
+    );
+    return;
+  }
+
+  hideSelfRegisterDiscipleModal();
+  enforceThreeTabHeader();
+  await loadPortalFeed(portalMod, profile);
+}
+
 async function bindAuthFlow(els, portalMod, bootTimer) {
   try {
     const authMod = await import("./auth.js");
@@ -83,29 +134,21 @@ async function bindAuthFlow(els, portalMod, bootTimer) {
     els.formMagic?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const email = document.getElementById("magic-email")?.value.trim() || "";
-      const statusEl = document.getElementById("magic-status");
       const res = await authMod.sendMagicLink?.(email);
-      if (statusEl && res) {
-        statusEl.classList.remove("hidden");
-        statusEl.textContent = res.success ? "Sign-in link sent! Check your email inbox." : `Error: ${res.message}`;
+      if (els.magicStatus && res) {
+        els.magicStatus.classList.remove("hidden");
+        els.magicStatus.textContent = res.success ? "Sign-in link sent! Check your email inbox." : `Error: ${res.message}`;
       }
     });
 
     authMod.observeAuthState?.(
       async (profile) => {
         window.clearTimeout(bootTimer);
-        els.modalLogin?.classList.add("hidden");
-        els.btnOpenLogin?.classList.add("hidden");
-        els.headerUser?.classList.remove("hidden");
-        els.navMyPortal?.classList.remove("hidden");
-        const role = String(profile?.accessLevel || profile?.role || "member").toUpperCase();
-        if (els.userName) els.userName.textContent = profile?.displayName || profile?.email || "Member";
-        if (els.userRole) els.userRole.textContent = role;
-        enforceThreeTabHeader();
-        await loadPortalFeed(portalMod, profile);
+        await applySignedInProfile(els, portalMod, authMod, profile);
       },
       async () => {
         window.clearTimeout(bootTimer);
+        hideSelfRegisterDiscipleModal();
         els.btnOpenLogin?.classList.remove("hidden");
         els.headerUser?.classList.add("hidden");
         els.navMyPortal?.classList.add("hidden");
