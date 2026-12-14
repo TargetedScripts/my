@@ -27,6 +27,19 @@ function ensureWeeklyGuidelineHeaderInDom(listEl) {
   listEl.parentElement?.insertBefore(header, listEl);
 }
 
+function syncWeeklyFilterDropdown(selectEl, state) {
+  if (!selectEl) return state.weeklyMonthFilter || "CURRENT_NEXT_2_MONTHS";
+  if (!selectEl.querySelector('option[value="CURRENT_NEXT_2_MONTHS"]')) {
+    const opt = document.createElement("option");
+    opt.value = "CURRENT_NEXT_2_MONTHS";
+    opt.textContent = "Current & Next Month";
+    selectEl.insertBefore(opt, selectEl.firstChild);
+    selectEl.value = "CURRENT_NEXT_2_MONTHS";
+    state.weeklyMonthFilter = "CURRENT_NEXT_2_MONTHS";
+  }
+  return selectEl.value || state.weeklyMonthFilter || "CURRENT_NEXT_2_MONTHS";
+}
+
 function ensureEditorCardInDom(listEl) {
   if (!listEl || document.getElementById("curr-monthly-editor-card")) return;
   const card = document.createElement("div");
@@ -125,7 +138,6 @@ export function bindMonthlyThemeEvents(state, refreshFn) {
   ensureEditorCardInDom(document.getElementById("curr-monthly-list"));
 
   document.getElementById("curr-year-filter")?.addEventListener("change", () => renderMonthlySubtab(state));
-  document.getElementById("curr-weekly-month-filter")?.addEventListener("change", () => renderWeeklySubtab(state));
   document.getElementById("curr-m-reset-btn")?.addEventListener("click", () => { resetMonthlyThemeForm(state); setMonthlyStatus(""); });
 
   document.getElementById("curr-monthly-list")?.addEventListener("click", async e => {
@@ -175,7 +187,7 @@ export function renderWeeklySubtab(state) {
   ensureWeeklyGuidelineHeaderInDom(listEl);
 
   const selectEl = document.getElementById("curr-weekly-month-filter");
-  const monthFilter = selectEl?.value || state.weeklyMonthFilter || "CURRENT_NEXT_2_MONTHS";
+  const monthFilter = syncWeeklyFilterDropdown(selectEl, state);
   state.weeklyMonthFilter = monthFilter;
 
   const allowedTwoMonths = new Set(getCurrentAndNextMonthKeysAuckland());
