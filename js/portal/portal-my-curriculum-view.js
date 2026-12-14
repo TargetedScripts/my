@@ -1,8 +1,8 @@
-/*
-Nama Script: js/portal/portal-my-curriculum-view.js
-File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ./portal-reflection-modal.js
-Tujuan Script: Membangun struktur DOM sub-tab Curriculum di My Portal tanpa tombol seed, bulk import, tombol ekstra di atas daftar, atau status teks liar di luar popup.
-*/
+/**
+ * Nama Script: js/portal/portal-my-curriculum-view.js
+ * File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ./portal-reflection-modal.js
+ * Tujuan Script: Membangun struktur DOM sub-tab Curriculum di My Portal lengkap dengan indikator ketersediaan data di header Query & Daily Reflections List.
+ */
 
 export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
   if (!bodyEl) return null;
@@ -35,59 +35,23 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
             </div>
             <form id="form-curr-monthly" class="space-y-2">
               <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <label class="font-semibold text-slate-700">Month Key (YYYY-MM) *</label>
-                  <input type="text" id="curr-m-key" required placeholder="2027-01" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
-                </div>
-                <div>
-                  <label class="font-semibold text-slate-700">Month Name</label>
-                  <input type="text" id="curr-m-name" placeholder="January" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
-                </div>
+                <div><label class="font-semibold text-slate-700">Month Key (YYYY-MM) *</label><input type="text" id="curr-m-key" required placeholder="2027-01" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" /></div>
+                <div><label class="font-semibold text-slate-700">Month Name</label><input type="text" id="curr-m-name" placeholder="January" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" /></div>
               </div>
-              <div>
-                <label class="font-semibold text-slate-700">Phase / Series</label>
-                <input type="text" id="curr-m-phase" placeholder="2027 • Align in Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
-              </div>
-              <div>
-                <label class="font-semibold text-slate-700">Monthly Theme Title *</label>
-                <input type="text" id="curr-m-title" required placeholder="Begin to See" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5 font-semibold" />
-              </div>
-              <div>
-                <label class="font-semibold text-slate-700">Subtitle / Focus</label>
-                <input type="text" id="curr-m-subtitle" placeholder="Exodus • Align in Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
-              </div>
+              <div><label class="font-semibold text-slate-700">Phase / Series</label><input type="text" id="curr-m-phase" placeholder="2027 • Align in Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" /></div>
+              <div><label class="font-semibold text-slate-700">Monthly Theme Title *</label><input type="text" id="curr-m-title" required placeholder="Begin to See" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5 font-semibold" /></div>
+              <div><label class="font-semibold text-slate-700">Subtitle / Focus</label><input type="text" id="curr-m-subtitle" placeholder="Exodus • Align in Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" /></div>
               <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <label class="font-semibold text-slate-700">Passages</label>
-                  <input type="text" id="curr-m-passages" placeholder="Exodus 1-2" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
-                </div>
-                <div>
-                  <label class="font-semibold text-slate-700">Scripture</label>
-                  <input type="text" id="curr-m-scripture" placeholder="Mat 6:22" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
-                </div>
+                <div><label class="font-semibold text-slate-700">Passages</label><input type="text" id="curr-m-passages" placeholder="Exodus 1-2" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" /></div>
+                <div><label class="font-semibold text-slate-700">Scripture</label><input type="text" id="curr-m-scripture" placeholder="Mat 6:22" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" /></div>
               </div>
-              <div>
-                <label class="font-semibold text-slate-700">Synopsis</label>
-                <textarea id="curr-m-synopsis" rows="3" placeholder="Synopsis..." class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5"></textarea>
-              </div>
-              <div>
-                <label class="font-semibold text-slate-700">Preacher Sermon Guideline</label>
-                <textarea id="curr-m-guideline" rows="2" placeholder="Preacher guideline..." class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5"></textarea>
-              </div>
+              <div><label class="font-semibold text-slate-700">Synopsis</label><textarea id="curr-m-synopsis" rows="3" placeholder="Synopsis..." class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5"></textarea></div>
+              <div><label class="font-semibold text-slate-700">Preacher Sermon Guideline</label><textarea id="curr-m-guideline" rows="2" placeholder="Preacher guideline..." class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5"></textarea></div>
               <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <label class="font-semibold text-slate-700">Topic / Pillar</label>
-                  <input type="text" id="curr-m-topic" placeholder="Vision (Mat 6:22)" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
-                </div>
-                <div>
-                  <label class="font-semibold text-slate-700">Keyword</label>
-                  <input type="text" id="curr-m-keyword" placeholder="Vision, Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
-                </div>
+                <div><label class="font-semibold text-slate-700">Topic / Pillar</label><input type="text" id="curr-m-topic" placeholder="Vision (Mat 6:22)" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" /></div>
+                <div><label class="font-semibold text-slate-700">Keyword</label><input type="text" id="curr-m-keyword" placeholder="Vision, Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" /></div>
               </div>
-              <div>
-                <label class="font-semibold text-slate-700">Notable Events</label>
-                <input type="text" id="curr-m-events" placeholder="New Year, iDeclare..." class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" />
-              </div>
+              <div><label class="font-semibold text-slate-700">Notable Events</label><input type="text" id="curr-m-events" placeholder="New Year, iDeclare..." class="w-full px-2.5 py-1.5 border rounded-lg mt-0.5" /></div>
               <div class="flex items-center justify-between gap-2 pt-1">
                 <span id="curr-monthly-editing-badge" class="text-[11px] font-semibold text-emerald-700"></span>
                 <button type="submit" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold rounded-lg text-xs">Save Theme</button>
@@ -95,7 +59,6 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
               <p id="curr-monthly-status" class="text-xs font-semibold text-emerald-700"></p>
             </form>
           </div>
-
           <div class="lg:col-span-8 space-y-3">
             <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
               <span class="font-bold text-sm text-slate-800">Monthly Themes List</span>
@@ -139,20 +102,18 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
       <div id="curr-subpanel-daily-reflection" class="curr-subpanel hidden space-y-4">
         <span id="curr-ref-status" class="hidden"></span>
         <form id="form-curr-reflection" class="hidden"></form>
-        <input type="hidden" id="curr-ref-date" />
-        <input type="hidden" id="curr-ref-verse" />
-        <input type="hidden" id="curr-ref-title" />
-        <textarea id="curr-ref-body" class="hidden"></textarea>
-        <input type="hidden" id="curr-ref-prayer" />
+        <input type="hidden" id="curr-ref-date" /><input type="hidden" id="curr-ref-verse" /><input type="hidden" id="curr-ref-title" />
+        <textarea id="curr-ref-body" class="hidden"></textarea><input type="hidden" id="curr-ref-prayer" />
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h5 class="font-bold text-sm text-slate-900">Query &amp; Daily Reflections List</h5>
+            <div class="flex flex-wrap items-center gap-2">
+              <h5 class="font-bold text-sm text-slate-900">Query &amp; Daily Reflections List</h5>
+              <span id="curr-ref-available-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200">Available up to: —</span>
+            </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <select id="curr-ref-month-filter" class="px-2.5 py-1.5 border rounded-lg bg-white text-xs font-semibold">
+                <option value="NEXT_4_DAYS" selected>Next 4 Days (Today + 3)</option>
                 <option value="ALL">All Periods</option>
-                <option value="2026-11">November 2026</option>
-                <option value="2026-12" selected>December 2026</option>
-                <option value="2027-01">January 2027</option>
               </select>
               <input type="search" id="curr-ref-search" placeholder="Search date, title, verse..." class="px-2.5 py-1.5 border rounded-lg bg-white text-xs w-52" />
               <button type="button" id="curr-ref-refresh-btn" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-lg text-xs">Refresh</button>
