@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-my-curriculum-themes.js
  * File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ../curriculum/curriculum-data.js, ../curriculum/curriculum-monthly-crud.js
- * Tujuan Script: Merender detail kartu Monthly Themes, event edit/hapus/simpan, dan daftar Weekly Themes Guideline (default Current + Next Month) beserta badge ketersediaan.
+ * Tujuan Script: Merender kartu Monthly Themes, membuka pop-up modal Edit/Add Monthly Theme, menangani aksi edit/hapus/simpan, dan merender Weekly Themes Guideline (default Current + Next Month) beserta badge ketersediaan.
  */
 
 import { getMergedMonthlyThemes, formatDateDDMMYYYY } from "../curriculum/curriculum-data.js";
@@ -40,38 +40,136 @@ function syncWeeklyFilterDropdown(selectEl, state) {
   return selectEl.value || state.weeklyMonthFilter || "CURRENT_NEXT_2_MONTHS";
 }
 
-function ensureEditorCardInDom(listEl) {
-  if (!listEl || document.getElementById("curr-monthly-editor-card")) return;
-  const card = document.createElement("div");
-  card.id = "curr-monthly-editor-card";
-  card.className = "bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 mb-4 text-xs";
-  card.innerHTML = `
-    <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
-      <h5 class="font-bold text-sm text-slate-900">Monthly Theme Entry / Editor</h5>
-      <button type="button" id="curr-m-reset-btn" class="text-[11px] font-semibold text-slate-600 hover:underline">Clear</button>
+function removeLegacyLeftEditorCard(listEl) {
+  document.getElementById("curr-monthly-editor-card")?.remove();
+  const parent = listEl?.parentElement;
+  if (!parent) return;
+  // Jika wrapper induk sebelumnya memakai grid 2 kolom karena box kiri, normalkan menjadi lebar penuh.
+  parent.classList.remove("lg:grid-cols-2", "xl:grid-cols-2", "md:grid-cols-2");
+}
+
+function ensureMonthlyModalInDom(listEl) {
+  removeLegacyLeftEditorCard(listEl);
+  if (document.getElementById("modal-curr-monthly-edit")) return;
+
+  const modalMount = document.getElementById("modals-mount") || document.body;
+  const modal = document.createElement("div");
+  modal.id = "modal-curr-monthly-edit";
+  modal.className = "hidden fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4 overflow-y-auto";
+  modal.innerHTML = `
+    <div class="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 sm:p-6 space-y-4 text-xs my-auto max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
+        <div>
+          <h4 id="curr-m-modal-title" class="font-bold text-base text-slate-900">Edit Monthly Theme</h4>
+          <p class="text-[11px] text-slate-500">Update monthly theme details and sermon guidelines for MyIFGFPalmy.</p>
+        </div>
+        <button type="button" id="curr-m-modal-close" class="px-2.5 py-1 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 font-bold text-sm" aria-label="Close modal">✕</button>
+      </div>
+      <form id="form-curr-monthly" class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700">Month Key (YYYY-MM) *</label>
+            <input type="text" id="curr-m-key" required placeholder="2026-04" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg mt-1 font-mono bg-white" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700">Month Name</label>
+            <input type="text" id="curr-m-month" placeholder="April" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg mt-1 bg-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700">Phase / Series</label>
+            <input type="text" id="curr-m-phase" placeholder="2026 • GENESIS" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg mt-1 bg-white" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700">Monthly Theme Title *</label>
+            <input type="text" id="curr-m-title" required placeholder="Monthly theme title" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg mt-1 bg-white" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700">Subtitle / Focus</label>
+          <input type="text" id="curr-m-subtitle" placeholder="Genesis • Align in Promise" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg mt-1 bg-white" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700">Passages</label>
+            <input type="text" id="curr-m-passages" placeholder="Gen 12:1-5" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg mt-1 bg-white" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700">Scripture</label>
+            <input type="text" id="curr-m-topic" placeholder="Gen 12:4-5" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg mt-1 bg-white" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700">Synopsis</label>
+          <textarea id="curr-m-synopsis" rows="3" placeholder="Synopsis..." class="w-full px-3 py-1.5 border border-slate-300 rounded-lg mt-1 bg-white"></textarea>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700">Preacher Sermon Guideline</label>
+          <textarea id="curr-m-guideline" rows="2" placeholder="Preacher guideline..." class="w-full px-3 py-1.5 border border-slate-300 rounded-lg mt-1 bg-white"></textarea>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700">Topic / Pillar</label>
+            <input type="text" id="curr-m-pillar" placeholder="Separated" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg mt-1 bg-white" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700">Keyword</label>
+            <input type="text" id="curr-m-keyword" placeholder="Separated, Holiness" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg mt-1 bg-white" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700">Notable Events</label>
+          <input type="text" id="curr-m-events" placeholder="Good Friday, Easter" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg mt-1 bg-white" />
+        </div>
+        <div class="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <div class="flex items-center gap-3">
+            <button type="button" id="curr-m-reset-btn" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 font-semibold">Reset</button>
+            <span id="curr-m-status" class="text-[11px] font-semibold text-emerald-700"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="curr-m-cancel-btn" class="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 font-semibold">Cancel</button>
+            <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg">Save Theme</button>
+          </div>
+        </div>
+      </form>
     </div>
-    <form id="form-curr-monthly" class="space-y-2.5">
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <div><label class="font-semibold text-slate-600">Month Key (YYYY-MM)</label><input type="text" id="curr-m-key" required placeholder="2027-01" class="w-full px-2.5 py-1.5 border rounded-lg mt-1 font-mono" /></div>
-        <div><label class="font-semibold text-slate-600">Month Name</label><input type="text" id="curr-m-month" placeholder="January 2027" class="w-full px-2.5 py-1.5 border rounded-lg mt-1" /></div>
-        <div><label class="font-semibold text-slate-600">Phase / Year Theme</label><input type="text" id="curr-m-phase" placeholder="2027 - Align in Purpose" class="w-full px-2.5 py-1.5 border rounded-lg mt-1" /></div>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <div><label class="font-semibold text-slate-600">Title</label><input type="text" id="curr-m-title" required placeholder="Title" class="w-full px-2.5 py-1.5 border rounded-lg mt-1" /></div>
-        <div><label class="font-semibold text-slate-600">Subtitle</label><input type="text" id="curr-m-subtitle" placeholder="Subtitle" class="w-full px-2.5 py-1.5 border rounded-lg mt-1" /></div>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <div><label class="font-semibold text-slate-600">Passage</label><input type="text" id="curr-m-passages" placeholder="Exodus 1-2" class="w-full px-2.5 py-1.5 border rounded-lg mt-1" /></div>
-        <div><label class="font-semibold text-slate-600">Main Topic & Scripture</label><input type="text" id="curr-m-topic" placeholder="Topic (Verse)" class="w-full px-2.5 py-1.5 border rounded-lg mt-1" /></div>
-      </div>
-      <div><label class="font-semibold text-slate-600">Synopsis</label><textarea id="curr-m-synopsis" rows="3" placeholder="Synopsis..." class="w-full px-2.5 py-1.5 border rounded-lg mt-1"></textarea></div>
-      <div class="flex items-center gap-3">
-        <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg text-xs">Save Monthly Theme</button>
-        <span id="curr-m-status" class="text-[11px] font-semibold text-emerald-700"></span>
-      </div>
-    </form>
   `;
-  listEl.parentElement?.insertBefore(card, listEl);
+  modalMount.appendChild(modal);
+}
+
+function openMonthlyThemeModal(state, item = null) {
+  ensureMonthlyModalInDom(document.getElementById("curr-monthly-list"));
+  const modal = document.getElementById("modal-curr-monthly-edit");
+  const titleEl = document.getElementById("curr-m-modal-title");
+  if (!modal) return;
+
+  resetMonthlyThemeForm(state);
+  setMonthlyStatus("");
+
+  if (item) {
+    populateMonthlyThemeForm(state, item);
+    const key = item.month_key || item.id || "";
+    if (titleEl) titleEl.textContent = key ? `Edit Monthly Theme (${key})` : "Edit Monthly Theme";
+    const pillarEl = document.getElementById("curr-m-pillar");
+    const keywordEl = document.getElementById("curr-m-keyword");
+    const eventsEl = document.getElementById("curr-m-events");
+    const guidelineEl = document.getElementById("curr-m-guideline");
+    if (pillarEl) pillarEl.value = item.topic || item.pillar || "";
+    if (keywordEl) keywordEl.value = item.keyword || item.keywords || "";
+    if (eventsEl) eventsEl.value = item.events || item.notable_events || "";
+    if (guidelineEl) guidelineEl.value = item.preacher_guideline || item.winning_point || item.guideline || "";
+  } else if (titleEl) {
+    titleEl.textContent = "Add Monthly Theme";
+  }
+
+  modal.classList.remove("hidden");
+}
+
+function closeMonthlyThemeModal(state) {
+  document.getElementById("modal-curr-monthly-edit")?.classList.add("hidden");
+  resetMonthlyThemeForm(state);
+  setMonthlyStatus("");
 }
 
 function renderMonthlyCard(m, canEdit) {
@@ -112,12 +210,9 @@ function renderMonthlyCard(m, canEdit) {
 export function renderMonthlySubtab(state) {
   const listEl = document.getElementById("curr-monthly-list");
   if (!listEl) return;
-  ensureEditorCardInDom(listEl);
-  const formCard = document.getElementById("curr-monthly-editor-card");
+  ensureMonthlyModalInDom(listEl);
 
   const canEdit = canEditMonthlyThemes(state.profile);
-  if (formCard) formCard.classList.toggle("hidden", !canEdit);
-
   const yearFilter = document.getElementById("curr-year-filter")?.value || state.yearFilter || "ALL";
   state.yearFilter = yearFilter;
 
@@ -135,10 +230,16 @@ export function renderMonthlySubtab(state) {
 export function bindMonthlyThemeEvents(state, refreshFn) {
   if (state.monthlyBound) return;
   state.monthlyBound = true;
-  ensureEditorCardInDom(document.getElementById("curr-monthly-list"));
+  ensureMonthlyModalInDom(document.getElementById("curr-monthly-list"));
 
   document.getElementById("curr-year-filter")?.addEventListener("change", () => renderMonthlySubtab(state));
   document.getElementById("curr-m-reset-btn")?.addEventListener("click", () => { resetMonthlyThemeForm(state); setMonthlyStatus(""); });
+  document.getElementById("curr-m-modal-close")?.addEventListener("click", () => closeMonthlyThemeModal(state));
+  document.getElementById("curr-m-cancel-btn")?.addEventListener("click", () => closeMonthlyThemeModal(state));
+
+  document.getElementById("modal-curr-monthly-edit")?.addEventListener("click", e => {
+    if (e.target.id === "modal-curr-monthly-edit") closeMonthlyThemeModal(state);
+  });
 
   document.getElementById("curr-monthly-list")?.addEventListener("click", async e => {
     if (!canEditMonthlyThemes(state.profile)) return;
@@ -148,14 +249,11 @@ export function bindMonthlyThemeEvents(state, refreshFn) {
     const item = getMergedMonthlyThemes(state.monthlyItems).find(x => String(x.month_key || x.id) === key);
 
     if (btn.dataset.mAction === "edit" && item) {
-      populateMonthlyThemeForm(state, item);
-      setMonthlyStatus(`Editing ${key}`);
-      document.getElementById("curr-monthly-editor-card")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      openMonthlyThemeModal(state, item);
     } else if (btn.dataset.mAction === "delete" && key && confirm(`Delete monthly theme "${key}"?`)) {
       btn.disabled = true;
       try {
         await deleteMonthlyThemeDoc(key);
-        resetMonthlyThemeForm(state);
         await refreshFn();
         setMonthlyStatus(`Deleted ${key}`);
       } catch (err) {
@@ -170,11 +268,18 @@ export function bindMonthlyThemeEvents(state, refreshFn) {
     if (!canEditMonthlyThemes(state.profile)) return setMonthlyStatus("Access denied.", true);
     try {
       setMonthlyStatus("Saving theme...");
-      const payload = readMonthlyThemeForm();
+      const basePayload = readMonthlyThemeForm();
+      const payload = {
+        ...basePayload,
+        preacher_guideline: document.getElementById("curr-m-guideline")?.value.trim() || "",
+        topic: document.getElementById("curr-m-pillar")?.value.trim() || "",
+        keyword: document.getElementById("curr-m-keyword")?.value.trim() || "",
+        events: document.getElementById("curr-m-events")?.value.trim() || ""
+      };
       await saveMonthlyThemeDoc(payload);
-      resetMonthlyThemeForm(state);
       await refreshFn();
       setMonthlyStatus(`Saved ${payload.month_key}!`);
+      window.setTimeout(() => closeMonthlyThemeModal(state), 250);
     } catch (err) {
       setMonthlyStatus("Save failed: " + (err?.message || err), true);
     }
