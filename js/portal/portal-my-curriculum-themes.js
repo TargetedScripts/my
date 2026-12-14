@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/portal/portal-my-curriculum-themes.js
  * File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ../curriculum/curriculum-data.js, ../curriculum/curriculum-monthly-crud.js
- * Tujuan Script: Merender kartu Monthly Themes dalam tata letak full-width, membuka pop-up modal Edit Monthly Theme, menangani aksi edit/hapus/simpan, dan merender Weekly Themes Guideline (default Current + Next Month) beserta badge ketersediaan.
+ * Tujuan Script: Merender kartu Monthly Themes dalam tata letak full-width sejajar header/tanggal, membuka pop-up modal Edit Monthly Theme, menangani aksi edit/hapus/simpan, dan merender Weekly Themes Guideline (default Current + Next Month) beserta badge ketersediaan.
  */
 
 import { getMergedMonthlyThemes, formatDateDDMMYYYY } from "../curriculum/curriculum-data.js";
@@ -13,22 +13,30 @@ import { getCurrentAndNextMonthKeysAuckland } from "./portal-my-curriculum.js";
 
 const esc = (s = "") => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+function expandContainerFullWidth(el) {
+  if (!el || el.tagName === "HTML" || el.tagName === "BODY") return;
+  Array.from(el.classList).forEach((cls) => {
+    if (cls.startsWith("max-w-") || cls === "mx-auto") {
+      el.classList.remove(cls);
+    }
+  });
+  el.classList.add("w-full", "max-w-none");
+  el.style.maxWidth = "none";
+}
+
 function applyFullWidthLayout(listEl) {
   if (!listEl) return;
   listEl.classList.remove("max-w-6xl", "max-w-5xl", "max-w-4xl", "mx-auto", "grid-cols-1", "sm:grid-cols-2", "lg:grid-cols-2");
   listEl.classList.add("w-full", "max-w-none", "grid", "grid-cols-1", "md:grid-cols-2", "xl:grid-cols-3", "gap-3.5");
+  listEl.style.maxWidth = "none";
+  listEl.style.width = "100%";
 
-  // Lebarkan kontainer pembungkus langsung & panel Curriculum di sekitarnya agar memenuhi lebar layar.
-  let el = listEl.parentElement;
-  for (let i = 0; i < 4 && el && el.tagName !== "BODY"; i += 1) {
-    Array.from(el.classList).forEach((cls) => {
-      if (cls.startsWith("max-w-") || cls === "mx-auto") {
-        el.classList.remove(cls);
-      }
-    });
-    el.classList.add("w-full", "max-w-none");
-    if (el.id === "myportal-curriculum-subpanel" || el.id === "portal-panels-mount") break;
-    el = el.parentElement;
+  // Lebarkan seluruh kontainer pembungkus sampai <main> agar sejajar dengan bar atas sampai tanggal.
+  let cur = listEl.parentElement;
+  for (let i = 0; i < 8 && cur && cur.tagName !== "BODY"; i += 1) {
+    expandContainerFullWidth(cur);
+    if (cur.tagName === "MAIN") break;
+    cur = cur.parentElement;
   }
 }
 
