@@ -1,16 +1,31 @@
-/*
-Nama Script: js/portal/portal-my-curriculum-themes.js
-File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ../curriculum/curriculum-data.js, ../curriculum/curriculum-monthly-crud.js
-Tujuan Script: Merender detail kartu Monthly Themes, event edit/hapus/simpan, dan daftar Weekly Themes Guideline lengkap.
-*/
+/**
+ * Nama Script: js/portal/portal-my-curriculum-themes.js
+ * File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ../curriculum/curriculum-data.js, ../curriculum/curriculum-monthly-crud.js
+ * Tujuan Script: Merender detail kartu Monthly Themes, event edit/hapus/simpan, dan daftar Weekly Themes Guideline (default Current + Next Month) beserta badge ketersediaan.
+ */
 
 import { getMergedMonthlyThemes, formatDateDDMMYYYY } from "../curriculum/curriculum-data.js";
 import {
   canEditMonthlyThemes, setMonthlyStatus, resetMonthlyThemeForm,
   populateMonthlyThemeForm, readMonthlyThemeForm, saveMonthlyThemeDoc, deleteMonthlyThemeDoc
 } from "../curriculum/curriculum-monthly-crud.js";
+import { getCurrentAndNextMonthKeysAuckland } from "./portal-my-curriculum.js";
 
 const esc = (s = "") => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function ensureWeeklyGuidelineHeaderInDom(listEl) {
+  if (!listEl || document.getElementById("curr-weekly-guideline-header")) return;
+  const header = document.createElement("div");
+  header.id = "curr-weekly-guideline-header";
+  header.className = "flex flex-wrap items-center justify-between gap-2 mb-3";
+  header.innerHTML = `
+    <div class="flex items-center gap-2 flex-wrap">
+      <h5 class="font-bold text-sm text-slate-900">Weekly Themes Guideline</h5>
+      <span id="curr-weekly-available-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">Available up to: —</span>
+    </div>
+  `;
+  listEl.parentElement?.insertBefore(header, listEl);
+}
 
 function ensureEditorCardInDom(listEl) {
   if (!listEl || document.getElementById("curr-monthly-editor-card")) return;
@@ -157,15 +172,27 @@ export function bindMonthlyThemeEvents(state, refreshFn) {
 export function renderWeeklySubtab(state) {
   const listEl = document.getElementById("curr-weekly-list");
   if (!listEl) return;
-  const monthFilter = document.getElementById("curr-weekly-month-filter")?.value || state.weeklyMonthFilter || "ALL";
+  ensureWeeklyGuidelineHeaderInDom(listEl);
+
+  const selectEl = document.getElementById("curr-weekly-month-filter");
+  const monthFilter = selectEl?.value || state.weeklyMonthFilter || "CURRENT_NEXT_2_MONTHS";
   state.weeklyMonthFilter = monthFilter;
 
+  const allowedTwoMonths = new Set(getCurrentAndNextMonthKeysAuckland());
   const items = [...(state.weeklyItems || [])]
     .sort((a, b) => String(a.service_date || a.id || "").localeCompare(String(b.service_date || b.id || "")))
-    .filter(w => monthFilter === "ALL" ? true : String(w.month_key || w.service_date || "").startsWith(monthFilter));
+    .filter(w => {
+      const mKey = String(w.month_key || w.service_date || w.id || "").slice(0, 7);
+      if (monthFilter === "ALL") return true;
+      if (monthFilter === "CURRENT_NEXT_2_MONTHS") return allowedTwoMonths.has(mKey);
+      return mKey.startsWith(monthFilter);
+    });
 
   if (!items.length) {
-    listEl.innerHTML = `<div class="p-5 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-xs text-slate-500 text-center">No Weekly Themes Guidelines found for ${esc(monthFilter)}.</div>`;
+    const scopeLabel = monthFilter === "CURRENT_NEXT_2_MONTHS"
+      ? Array.from(allowedTwoMonths).join(" & ")
+      : monthFilter;
+    listEl.innerHTML = `<div class="p-5 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-xs text-slate-500 text-center">No Weekly Themes Guidelines found for ${esc(scopeLabel)}.</div>`;
     return;
   }
 
