@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/auth.js
  * File Terkoneksi / Dipakai: Diimpor secara dinamis oleh js/main.js; memakai js/firebase-config.js
- * Tujuan Script: Menangani login Google, Magic Sign-In Link, logout, dan pemantauan status login anggota MyIFGFPalmy.
+ * Tujuan Script: Menangani login Google, Magic Sign-In Link, logout, deteksi status pendaftaran disciples, dan pemantauan status login anggota MyIFGFPalmy.
  */
 
 import { auth, db, isFirebaseConfigured } from "./firebase-config.js";
@@ -20,6 +20,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   query,
   where
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -34,8 +35,17 @@ function showAuthFeedback(message, isError = true) {
   statusEl.textContent = message;
 }
 
-async function resolveFirestoreRoleData(user) {
-  const fallback = { role: "member", accessLevel: "member", system_role: "", permissions: [], discipleDoc: null };
+export async function resolveFirestoreRoleData(user) {
+  const fallback = {
+    role: "member",
+    accessLevel: "member",
+    system_role: "",
+    permissions: [],
+    isAdmin: false,
+    discipleDoc: null,
+    isRegistered: false,
+    lookupError: null
+  };
   if (!db || !user) return fallback;
 
   try {
@@ -43,12 +53,12 @@ async function resolveFirestoreRoleData(user) {
     let matchedDoc = null;
 
     if (emailLower) {
-      const qEmail = query(collection(db, "disciples"), where("email", "==", emailLower));
+      const qEmail = query(collection(db, "disciples"), where("email", "==", emailLower), limit(1));
       const snapEmail = await getDocs(qEmail);
       if (!snapEmail.empty) {
         matchedDoc = { id: snapEmail.docs[0].id, ...snapEmail.docs[0].data() };
-      } else {
-        const qOrig = query(collection(db, "disciples"), where("email", "==", user.email));
+      } else if (user.email) {
+        const qOrig = query(collection(db, "disciples"), where("email", "==", user.email), limit(1));
         const snapOrig = await getDocs(qOrig);
         if (!snapOrig.empty) {
           matchedDoc = { id: snapOrig.docs[0].id, ...snapOrig.docs[0].data() };
@@ -61,7 +71,9 @@ async function resolveFirestoreRoleData(user) {
       if (snapUid.exists()) matchedDoc = { id: snapUid.id, ...snapUid.data() };
     }
 
-    if (!matchedDoc) return fallback;
+    if (!matchedDoc) {
+      return { ...fallback, isRegistered: false, lookupError: null };
+    }
 
     const rawRole = String(matchedDoc.system_role || matchedDoc.role || matchedDoc.accessLevel || "member").trim();
     return {
@@ -70,21 +82,28 @@ async function resolveFirestoreRoleData(user) {
       system_role: String(matchedDoc.system_role || "").trim(),
       permissions: Array.isArray(matchedDoc.permissions) ? matchedDoc.permissions : [],
       isAdmin: ["super_admin", "admin", "coordinator"].includes(rawRole.toLowerCase()),
-      discipleDoc: matchedDoc
+      discipleDoc: matchedDoc,
+      isRegistered: true,
+      lookupError: null
     };
   } catch (err) {
-    console.warn("[auth] Role lookup skipped/fallback to member:", err);
-    return fallback;
+    console.warn("[auth] Role lookup error:", err);
+    return {
+      ...fallback,
+      isRegistered: false,
+      lookupError: err?.code || "lookup-failed"
+    };
   }
 }
 
-async function buildUserProfile(user) {
+export async function buildUserProfile(user) {
   if (!user) return null;
   const roleData = await resolveFirestoreRoleData(user);
   return {
     uid: user.uid,
     email: user.email || "",
-    displayName: roleData.discipleDoc?.nick_name || roleData.discipleDoc?.name || user.displayName || user.email || "Member",
+    displayName: roleData.discipleDoc?.nick_name || roleData.discipleDoc?.full_name || roleData.discipleDoc?.name || user.displayName || user.email || "Member",
+    authDisplayName: user.displayName || "",
     ...roleData
   };
 }
@@ -96,11 +115,13 @@ export async function loginWithGoogle() {
   }
 
   try {
-    // Gunakan popup terlebih dahulu, lalu fallback ke redirect jika popup diblokir atau dibatalkan browser.
     await signInWithPopup(auth, googleProvider);
-    showAuthFeedback("", false);
     document.getElementById("magic-status")?.classList.add("hidden");
   } catch (err) {
+    if (err?.code === "auth/popup-closed-by-user") {
+      showAuthFeedback("Sign-in was cancelled.", false);
+      return;
+    }
     if (err?.code === "auth/popup-blocked" || err?.code === "auth/cancelled-popup-request") {
       try {
         await signInWithRedirect(auth, googleProvider);
@@ -153,7 +174,6 @@ export function observeAuthState(onSignedIn, onSignedOut) {
     return () => {};
   }
 
-  // Selesaikan proses login saat halaman dibuka kembali melalui Magic Sign-In Link.
   if (isSignInWithEmailLink(auth, window.location.href)) {
     const savedEmail = window.localStorage.getItem("myifgf_magic_email") || "";
     if (savedEmail) {
