@@ -1,11 +1,11 @@
 /**
  * Nama Script: js/portal/portal-my-curriculum.js
  * File Terkoneksi / Dipakai: ./portal-member-ui.js, ./portal-member-events.js, ./portal-my-curriculum-view.js, ./portal-my-curriculum-themes.js, ./portal-reflection-modal.js, ../db-portal.js, ../db-reflections.js, ../curriculum/curriculum-reflections.js, ../firebase-config.js
- * Tujuan Script: Mengontrol state, memuat 4 hari Daily Reflections secara hemat reads, menampilkan tanggal terakhir tersedia di header, serta memuat data penuh secara on-demand.
+ * Tujuan Script: Mengontrol state, memuat 4 hari Daily Reflections secara hemat reads, membatasi Weekly Themes Guideline default ke Current + Next Month (Pacific/Auckland), dan menampilkan badge tanggal/bulan terakhir tersedia.
  */
 
-import { db } from "../firebase-config.js";
-import { collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { db, APP_TIMEZONE } from "../firebase-config.js";
+import { collection, getDocs, limit, orderBy, query } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as dbPortal from "../db-portal.js";
 import { getDailyReflections, getDailyReflectionsWindow, getLatestDailyReflectionDate } from "../db-reflections.js";
 import { formatDateDDMMYYYY } from "../curriculum/curriculum-data.js";
@@ -16,16 +16,49 @@ import { openReflectionEditModal } from "./portal-reflection-modal.js";
 
 const currPanelState = {
   profile: null, monthlyItems: [], weeklyItems: [], dailyReflections: [],
-  latestReflectionDate: "", allReflectionsLoaded: false, activeSubtab: "monthly",
-  editingMonthKey: null, yearFilter: "ALL", weeklyMonthFilter: "ALL",
-  reflectionMonthFilter: "NEXT_4_DAYS", reflectionSearch: "", bound: false
+  latestReflectionDate: "", latestWeeklyDate: "", allReflectionsLoaded: false,
+  activeSubtab: "monthly", editingMonthKey: null, yearFilter: "ALL",
+  weeklyMonthFilter: "CURRENT_NEXT_2_MONTHS", reflectionMonthFilter: "NEXT_4_DAYS",
+  reflectionSearch: "", bound: false
 };
+
+export function getCurrentAndNextMonthKeysAuckland() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: APP_TIMEZONE,
+    year: "numeric",
+    month: "2-digit"
+  }).formatToParts(new Date());
+  const year = Number(parts.find((p) => p.type === "year")?.value || "2026");
+  const month = Number(parts.find((p) => p.type === "month")?.value || "1");
+  const curKey = `${year}-${String(month).padStart(2, "0")}`;
+  const nextDate = new Date(Date.UTC(year, month, 1));
+  const nextKey = `${nextDate.getUTCFullYear()}-${String(nextDate.getUTCMonth() + 1).padStart(2, "0")}`;
+  return [curKey, nextKey];
+}
+
+function formatMonthYearLabel(rawVal = "") {
+  const match = String(rawVal || "").trim().match(/^(\d{4})-(\d{2})/);
+  if (!match) return "—";
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  if (monthIdx < 0 || monthIdx > 11) return "—";
+  return new Intl.DateTimeFormat("en-NZ", {
+    timeZone: APP_TIMEZONE,
+    month: "long",
+    year: "numeric"
+  }).format(new Date(Date.UTC(year, monthIdx, 15)));
+}
 
 function updateAvailableBadge() {
   const badgeEl = document.getElementById("curr-ref-available-badge");
-  if (!badgeEl) return;
-  const formatted = currPanelState.latestReflectionDate ? formatDateDDMMYYYY(currPanelState.latestReflectionDate) : "—";
-  badgeEl.textContent = `Available up to: ${formatted}`;
+  if (badgeEl) {
+    const formatted = currPanelState.latestReflectionDate ? formatDateDDMMYYYY(currPanelState.latestReflectionDate) : "—";
+    badgeEl.textContent = `Available up to: ${formatted}`;
+  }
+  const weeklyBadgeEl = document.getElementById("curr-weekly-available-badge");
+  if (weeklyBadgeEl) {
+    weeklyBadgeEl.textContent = `Available up to: ${formatMonthYearLabel(currPanelState.latestWeeklyDate)}`;
+  }
 }
 
 function normalizeReflectionItem(item = {}) {
@@ -36,6 +69,28 @@ function normalizeReflectionItem(item = {}) {
   const prayer = item.prayer || item.doa || "";
   const reflectionQuestion = String(item.pertanyaanRefleksi || item.reflectionQuestion || item.reflection_question || "").trim();
   return { ...item, id: item.id || dateKey, dateKey, reflection_date: item.reflection_date || dateKey, title, scripture, reflection, prayer, pertanyaanRefleksi: reflectionQuestion, reflectionQuestion };
+}
+
+async function fetchLatestWeeklyGuidelineMarker(loadedRows = []) {
+  if (db) {
+    for (const field of ["service_date", "week_start", "date", "month_key"]) {
+      try {
+        const snap = await getDocs(query(collection(db, "weekly_guidelines"), orderBy(field, "desc"), limit(1)));
+        if (!snap.empty) {
+          const data = snap.docs[0].data() || {};
+          const candidate = String(data[field] || data.service_date || data.week_start || data.month_key || snap.docs[0].id || "").trim();
+          if (candidate) return candidate;
+        }
+      } catch (_) {
+        // Coba field berikutnya jika field ini tidak terindeks atau tidak seragam.
+      }
+    }
+  }
+  const sorted = [...loadedRows]
+    .map((w) => String(w.service_date || w.week_start || w.month_key || w.id || "").trim())
+    .filter(Boolean)
+    .sort((a, b) => b.localeCompare(a));
+  return sorted[0] || "";
 }
 
 async function fetchWeeklyGuidelinesForPortal() {
@@ -77,6 +132,8 @@ function switchInternalCurrSubtab(subtab) {
   if (target === "daily-reflection") {
     requestScrollToTodayReflection();
     renderDailyReflectionsList(currPanelState);
+  } else if (target === "weekly") {
+    renderWeeklySubtab(currPanelState);
   }
 }
 
@@ -89,6 +146,7 @@ async function reloadMyPortalCurriculumData(forceFull = false) {
   currPanelState.monthlyItems = Array.isArray(months) ? months : [];
   currPanelState.weeklyItems = Array.isArray(weeks) ? weeks : [];
   currPanelState.latestReflectionDate = latestIso || "";
+  currPanelState.latestWeeklyDate = await fetchLatestWeeklyGuidelineMarker(currPanelState.weeklyItems);
   await ensureReflectionsForFilter(currPanelState.reflectionMonthFilter, forceFull);
   renderMonthlySubtab(currPanelState);
   renderWeeklySubtab(currPanelState);
