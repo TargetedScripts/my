@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/ui-portal.js
- * File Terkoneksi / Dipakai: js/db-portal.js, js/db-content.js, js/db-roster.js, js/db-master.js, js/db-dj-class.js, js/ui/portal-dept-roles-ui.js, js/ui/portal-disciples-ui.js, js/portal/portal-helpers.js, js/portal/portal-church-profile.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js, js/portal/portal-member-events.js, js/portal/portal-my-subtabs.js, js/ui/portal-sticky-nav-date.js
- * Tujuan Script: Mengkoordinasikan state portal jemaat & My Portal, memuat data Firestore (termasuk Sunday Service Archive), mengikat event utama, serta mengaktifkan subtab My Portal dan sticky tab.
+ * File Terkoneksi / Dipakai: js/db-portal.js, js/db-content.js, js/db-roster.js, js/db-master.js, js/db-dj-class.js, js/db-families.js, js/ui/family-relations-events.js, js/ui/portal-dept-roles-ui.js, js/ui/portal-disciples-ui.js, js/portal/portal-helpers.js, js/portal/portal-church-profile.js, js/portal/portal-public-ui.js, js/portal/portal-member-ui.js, js/portal/portal-staff-panels.js, js/portal/portal-member-events.js, js/portal/portal-my-subtabs.js, js/ui/portal-sticky-nav-date.js
+ * Tujuan Script: Mengkoordinasikan state portal jemaat & My Portal, memuat data Firestore (termasuk relasi keluarga), mengikat event utama, serta mengaktifkan subtab My Portal dan sticky tab.
  */
 
 import * as dbPortal from "./db-portal.js";
@@ -9,9 +9,11 @@ import { getDailyReflections, seedNov20toDec31Reflections } from "./db-content.j
 import { getAssignmentsByDate } from "./db-roster.js";
 import { getDepartments, getRolesReference, getDisciples } from "./db-master.js";
 import { normalizeDjKey, getAucklandTodayISO, isDjOfferingDisabled, isDjOfferingHidden, validateDjEnrollmentEligibility, getAllDjOfferings, getAllDjEnrollments, registerDiscipleToDjClass } from "./db-dj-class.js";
+import { getAllActiveFamilies } from "./db-families.js";
+import { bindFamilyRelationsEvents } from "./ui/family-relations-events.js";
 import { initPortalDeptRolesUI } from "./ui/portal-dept-roles-ui.js";
 import { initPortalDisciplesUI } from "./ui/portal-disciples-ui.js";
-import { DEFAULT_CHURCH_PROFILE, canManageDjClasses, resolveManagedDepartments, resolveDiscipleForCurrentUser, fetchSelectableMinistryRoles, fetchChurchProfile, fetchAnnouncements, fetchHubSnapshotCounts } from "./portal/portal-helpers.js";
+import { DEFAULT_CHURCH_PROFILE, isSystemAdminUser, canManageChurchPortal, canManageDjClasses, resolveManagedDepartments, resolveDiscipleForCurrentUser, fetchSelectableMinistryRoles, fetchChurchProfile, fetchAnnouncements, fetchHubSnapshotCounts } from "./portal/portal-helpers.js";
 import { bindChurchProfileForm } from "./portal/portal-church-profile.js";
 import { renderPublicDjClasses, renderPublicFeed } from "./portal/portal-public-ui.js";
 import { applyMemberPortalLayoutOrder, renderMyInterestsChecklist, renderMyProfileHeader, renderMyDjClassesSection, renderMyDuties, renderMyBlockouts, registerMemberPortalWindowHandlers } from "./portal/portal-member-ui.js";
@@ -39,7 +41,7 @@ const portalState = {
   snapshot: { activeDisciples: 0, totalDisciples: 0, departmentsCount: 0, rolesCount: 0 },
   selectableRoles: [], months: [], weeks: [], sundayServices: [], reflections: [], djOfferings: [],
   allDjEnrollments: [], selectedDjOfferingId: "", selectedDjEnrollments: [], djEditModeOpen: false,
-  myDuties: [], myBlockouts: [], allDepartments: [], allRoles: [], allDisciples: [],
+  myDuties: [], myBlockouts: [], allDepartments: [], allRoles: [], allDisciples: [], allFamilies: [],
   allUnavailability: [], managedDepartments: [], selectedRosterDate: "", dateAssignments: [],
   activeMySubtab: "profile", publicEventsBound: false, memberEventsBound: false
 };
@@ -107,6 +109,7 @@ export async function initMemberSelfService(profile) {
   registerStaffPanelWindowHandlers(portalState, () => loadSelectedDjEnrollmentsIntoState(portalState), null);
   bindMyPortalSubtabEvents(subtabKey => applyMyPortalSubtabView(portalState, subtabKey));
   bindMemberPortalEvents(portalState, refreshMemberSelfService);
+  bindFamilyRelationsEvents({ disciples: portalState.allDisciples, families: portalState.allFamilies, isAdmin: isSystemAdminUser(profile) || canManageChurchPortal(profile), onSaved: refreshMemberSelfService });
   bindChurchProfileForm(document.getElementById("member-selfservice-body"), portalState);
   await refreshMemberSelfService();
   renderPublicFeed(portalState);
@@ -125,11 +128,11 @@ async function refreshMemberSelfService() {
   const isRealDisciple = Boolean(discipleDoc.id) && !discipleDoc._isAdminFallback;
   const todayISO = getAucklandTodayISO();
 
-  const [duties, blockouts, selectableRoles, allDepartments, allRoles, allDisciples, allUnavailability, djOfferings, allDjEnrollments, announcements, sundayServices] = await Promise.all([
+  const [duties, blockouts, selectableRoles, allDepartments, allRoles, allDisciples, allFamilies, djOfferings, allDjEnrollments, announcements, sundayServices] = await Promise.all([
     isRealDisciple ? getMyAssignments(discipleDoc.id).catch(() => []) : Promise.resolve([]),
     isRealDisciple ? getMyUnavailability(discipleDoc.id).catch(() => []) : Promise.resolve([]),
     fetchSelectableMinistryRoles(), getDepartments().catch(() => []), getRolesReference().catch(() => []),
-    getDisciples().catch(() => []), getAllDjEnrollments().catch(() => []),
+    getDisciples().catch(() => []), getAllActiveFamilies(200).catch(() => []),
     getAllDjOfferings().catch(() => []), getAllDjEnrollments().catch(() => []), fetchAnnouncements(),
     getPublicSundayServices().catch(() => portalState.sundayServices || [])
   ]);
@@ -140,12 +143,20 @@ async function refreshMemberSelfService() {
   portalState.allDepartments = [...allDepartments].sort((a, b) => (Number(a.sort_order) || 999) - (Number(b.sort_order) || 999) || String(a.name || "").localeCompare(String(b.name || "")));
   portalState.allRoles = allRoles.filter(r => r.active !== false && r.is_active !== false).sort((a, b) => (Number(a.sort_order) || 999) - (Number(b.sort_order) || 999));
   portalState.allDisciples = allDisciples.filter(d => (d.status || "Active") === "Active");
-  portalState.allUnavailability = allUnavailability;
+  portalState.allFamilies = allFamilies;
+  portalState.allUnavailability = allDjEnrollments;
   portalState.managedDepartments = resolveManagedDepartments(portalState.profile, discipleDoc, portalState.allDepartments);
   portalState.djOfferings = djOfferings;
   portalState.allDjEnrollments = allDjEnrollments;
   portalState.announcements = announcements;
   portalState.sundayServices = sundayServices;
+
+  bindFamilyRelationsEvents({
+    disciples: portalState.allDisciples,
+    families: portalState.allFamilies,
+    isAdmin: isSystemAdminUser(portalState.profile) || canManageChurchPortal(portalState.profile),
+    onSaved: refreshMemberSelfService
+  });
 
   if (!portalState.selectedRosterDate && portalState.weeks.length) {
     const sortedWeeks = [...portalState.weeks].sort((a, b) => String(a.service_date || "").localeCompare(String(b.service_date || "")));
