@@ -1,12 +1,13 @@
 /**
  * Nama Script: js/curriculum/curriculum-reflections-events.js
- * File Terkoneksi / Dipakai: ../db-content.js, ./curriculum-reflections.js, ./curriculum-reflections-actions.js
- * Tujuan Script: Menghubungkan event listener UI pada sub-tab Daily Reflection serta helper status dan reset form.
+ * File Terkoneksi / Dipakai: ../db-content.js, ./curriculum-reflections.js, ./curriculum-reflections-actions.js, ./curriculum-reflections-range.js
+ * Tujuan Script: Menghubungkan event listener UI pada sub-tab Daily Reflection (termasuk preset Senin-Minggu 7 hari dan rentang tanggal custom) secara idempoten.
  */
 
 import { seedNov20toDec31Reflections } from "../db-content.js";
 import { renderDailyReflectionsList, requestScrollToTodayReflection } from "./curriculum-reflections.js";
 import { handleBulkSave, handleSingleSave, handleListAction } from "./curriculum-reflections-actions.js";
+import { getNextWeekMonToSunRange } from "./curriculum-reflections-range.js";
 
 const SAMPLE_BULK = JSON.stringify(
   [{
@@ -16,6 +17,8 @@ const SAMPLE_BULK = JSON.stringify(
   null,
   2
 );
+
+let isReflectionEventsBound = false;
 
 export function setReflectionStatus(msg, isError = false) {
   const el = document.getElementById("curr-ref-status");
@@ -34,19 +37,61 @@ export function resetReflectionForm() {
 }
 
 export function bindReflectionEvents(currState, refreshFn) {
-  document.querySelectorAll('[data-curr-subtab="reflections"], [data-curr-tab="reflections"]').forEach(el => {
+  if (isReflectionEventsBound) return;
+  isReflectionEventsBound = true;
+
+  document.querySelectorAll('[data-curr-subtab="reflections"], [data-curr-tab="reflections"]').forEach((el) => {
     el.addEventListener("click", () => {
       requestScrollToTodayReflection();
       renderDailyReflectionsList(currState);
     });
   });
-  document.getElementById("curr-ref-month-filter")?.addEventListener("change", () => renderDailyReflectionsList(currState));
+
+  document.getElementById("curr-ref-month-filter")?.addEventListener("change", (e) => {
+    const val = e.target.value;
+    if (val !== "CUSTOM_RANGE") {
+      currState.reflectionRangeStart = "";
+      currState.reflectionRangeEnd = "";
+    }
+    currState.reflectionMonthFilter = val;
+    renderDailyReflectionsList(currState);
+  });
+
+  document.getElementById("curr-ref-next-week-btn")?.addEventListener("click", () => {
+    const { startIso, endIso } = getNextWeekMonToSunRange();
+    currState.reflectionRangeStart = startIso;
+    currState.reflectionRangeEnd = endIso;
+    currState.reflectionMonthFilter = "CUSTOM_RANGE";
+    renderDailyReflectionsList(currState);
+  });
+
+  const applyCustomDateInputs = () => {
+    const startVal = document.getElementById("curr-ref-date-from")?.value || "";
+    const endVal = document.getElementById("curr-ref-date-to")?.value || "";
+    currState.reflectionRangeStart = startVal;
+    currState.reflectionRangeEnd = endVal;
+    currState.reflectionMonthFilter = startVal || endVal ? "CUSTOM_RANGE" : "NEXT_4_DAYS";
+    renderDailyReflectionsList(currState);
+  };
+
+  document.getElementById("curr-ref-date-from")?.addEventListener("change", applyCustomDateInputs);
+  document.getElementById("curr-ref-date-to")?.addEventListener("change", applyCustomDateInputs);
+
+  document.getElementById("curr-ref-clear-range-btn")?.addEventListener("click", () => {
+    currState.reflectionRangeStart = "";
+    currState.reflectionRangeEnd = "";
+    currState.reflectionMonthFilter = "NEXT_4_DAYS";
+    renderDailyReflectionsList(currState);
+  });
+
   document.getElementById("curr-ref-search")?.addEventListener("input", () => renderDailyReflectionsList(currState));
+
   document.getElementById("curr-ref-refresh-btn")?.addEventListener("click", async () => {
     setReflectionStatus("Refreshing...");
     await refreshFn();
     setReflectionStatus(`Loaded ${currState.dailyReflections.length} entries`);
   });
+
   document.getElementById("curr-ref-seed-novdec-btn")?.addEventListener("click", async () => {
     try {
       setReflectionStatus("Seeding Nov 20 – Dec 31, 2026...");
@@ -58,6 +103,7 @@ export function bindReflectionEvents(currState, refreshFn) {
       setReflectionStatus("Seed failed: " + (err?.message || err), true);
     }
   });
+
   document.getElementById("curr-ref-reset-btn")?.addEventListener("click", () => {
     resetReflectionForm();
     setReflectionStatus("");
