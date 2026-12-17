@@ -1,11 +1,12 @@
 /**
  * Nama Script: js/curriculum/curriculum-reflections.js
- * File Terkoneksi / Dipakai: ./curriculum-data.js, ./curriculum-reflections-events.js, ../portal/portal-my-curriculum.js
- * Tujuan Script: Merender daftar renungan harian (default 4 hari Today s.d. Today + 3 atau filter bulan/semua), ayat TB, pertanyaan refleksi, dan doa.
+ * File Terkoneksi / Dipakai: ./curriculum-data.js, ./curriculum-reflections-events.js, ./curriculum-reflections-range.js, ../portal/portal-my-curriculum.js
+ * Tujuan Script: Merender daftar renungan harian (default awal 4 hari Today s.d. Today + 3, lalu bebas pilih bulan, All Periods, atau rentang tanggal / 7 hari Senin-Minggu).
  */
 
 import { formatDateDDMMYYYY } from "./curriculum-data.js";
 import { bindReflectionEvents, setReflectionStatus, resetReflectionForm } from "./curriculum-reflections-events.js";
+import { isIsoInCustomRange } from "./curriculum-reflections-range.js";
 
 export { bindReflectionEvents, setReflectionStatus, resetReflectionForm };
 
@@ -90,11 +91,26 @@ function syncReflectionMonthOptions(currState) {
   const currentVal = currState.reflectionMonthFilter || selectEl.value || "NEXT_4_DAYS";
   const optionsHtml = [
     `<option value="NEXT_4_DAYS">Next 4 Days (Today + 3)</option>`,
+    `<option value="CUSTOM_RANGE">Custom Date Range</option>`,
     `<option value="ALL">All Periods</option>`,
     ...months.map((ym) => `<option value="${esc(ym)}">${esc(formatMonthLabel(ym))}</option>`)
   ].join("");
   if (selectEl.innerHTML !== optionsHtml) selectEl.innerHTML = optionsHtml;
   selectEl.value = Array.from(selectEl.options).some((o) => o.value === currentVal) ? currentVal : "NEXT_4_DAYS";
+}
+
+function syncRangeInputs(currState) {
+  const fromEl = document.getElementById("curr-ref-date-from");
+  const toEl = document.getElementById("curr-ref-date-to");
+  const badgeEl = document.getElementById("curr-ref-active-range");
+  if (fromEl && fromEl.value !== (currState.reflectionRangeStart || "")) fromEl.value = currState.reflectionRangeStart || "";
+  if (toEl && toEl.value !== (currState.reflectionRangeEnd || "")) toEl.value = currState.reflectionRangeEnd || "";
+  if (badgeEl) {
+    const hasRange = Boolean(currState.reflectionRangeStart || currState.reflectionRangeEnd);
+    badgeEl.textContent = hasRange
+      ? `Range: ${formatDateDDMMYYYY(currState.reflectionRangeStart || "") || "Start"} → ${formatDateDDMMYYYY(currState.reflectionRangeEnd || "") || "End"}`
+      : "";
+  }
 }
 
 function buildScriptureBlocks(item = {}, fullDateLabel = "") {
@@ -144,20 +160,38 @@ export function renderDailyReflectionsList(currState) {
   const listEl = document.getElementById("curr-ref-list");
   if (!listEl) return;
   syncReflectionMonthOptions(currState);
-  const monthFilter = document.getElementById("curr-ref-month-filter")?.value || currState.reflectionMonthFilter || "NEXT_4_DAYS";
+  syncRangeInputs(currState);
+
+  const rangeStart = String(currState.reflectionRangeStart || "").trim();
+  const rangeEnd = String(currState.reflectionRangeEnd || "").trim();
+  const hasCustomRange = Boolean(rangeStart || rangeEnd);
+
+  let monthFilter = document.getElementById("curr-ref-month-filter")?.value || currState.reflectionMonthFilter || "NEXT_4_DAYS";
+  if (hasCustomRange && monthFilter === "NEXT_4_DAYS") {
+    monthFilter = "CUSTOM_RANGE";
+    const selectEl = document.getElementById("curr-ref-month-filter");
+    if (selectEl) selectEl.value = "CUSTOM_RANGE";
+  }
+
   const search = (document.getElementById("curr-ref-search")?.value || currState.reflectionSearch || "").trim().toLowerCase();
   currState.reflectionMonthFilter = monthFilter;
   currState.reflectionSearch = search;
-  const next4Set = monthFilter === "NEXT_4_DAYS" ? getNextFourAucklandDatesSet() : null;
+  const next4Set = !hasCustomRange && monthFilter === "NEXT_4_DAYS" ? getNextFourAucklandDatesSet() : null;
+
   const items = [...(currState.dailyReflections || [])]
     .sort((a, b) => String(extractIsoDate(a) || a.dateKey || a.reflection_date || "").localeCompare(String(extractIsoDate(b) || b.dateKey || b.reflection_date || "")))
     .filter((item) => {
       const iso = extractIsoDate(item);
-      if (monthFilter === "NEXT_4_DAYS" && next4Set && !next4Set.has(iso)) return false;
-      if (monthFilter !== "NEXT_4_DAYS" && monthFilter !== "ALL" && extractYearMonth(item) !== monthFilter) return false;
+      if (hasCustomRange) {
+        if (!isIsoInCustomRange(iso, rangeStart, rangeEnd)) return false;
+      } else {
+        if (monthFilter === "NEXT_4_DAYS" && next4Set && !next4Set.has(iso)) return false;
+        if (monthFilter !== "NEXT_4_DAYS" && monthFilter !== "CUSTOM_RANGE" && monthFilter !== "ALL" && extractYearMonth(item) !== monthFilter) return false;
+      }
       if (!search) return true;
       return [item.dateKey, formatDateDDMMYYYY(item.dateKey), formatFullWeekdayDate(iso), item.title, item.scripture, item.verse1Text, item.verse2Text, item.annualReading, item.reflection, item.pertanyaanRefleksi, item.reflectionQuestion, item.prayer].filter(Boolean).some((v) => String(v).toLowerCase().includes(search));
     });
+
   if (!items.length) {
     listEl.innerHTML = `<div class="p-6 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-center text-xs text-slate-500 col-span-full">No Daily Reflections found for filter <strong>${esc(monthFilter)}</strong>${search ? ` matching "<strong>${esc(search)}</strong>"` : ""}.</div>`;
     return;
