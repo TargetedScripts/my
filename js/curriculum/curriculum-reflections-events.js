@@ -1,7 +1,7 @@
 /**
  * Nama Script: js/curriculum/curriculum-reflections-events.js
  * File Terkoneksi / Dipakai: ../db-content.js, ./curriculum-reflections.js, ./curriculum-reflections-actions.js, ./curriculum-reflections-range.js
- * Tujuan Script: Menghubungkan event listener UI pada sub-tab Daily Reflection (termasuk preset Senin-Minggu 7 hari dan rentang tanggal custom) secara idempoten.
+ * Tujuan Script: Menghubungkan event listener UI pada sub-tab Daily Reflection (termasuk preset Senin-Minggu 7 hari dan rentang tanggal custom) secara langsung dan idempoten.
  */
 
 import { seedNov20toDec31Reflections } from "../db-content.js";
@@ -36,6 +36,18 @@ export function resetReflectionForm() {
   });
 }
 
+function syncFilterSelectToCustomRange() {
+  const selectEl = document.getElementById("curr-ref-month-filter");
+  if (!selectEl) return;
+  if (!Array.from(selectEl.options).some((o) => o.value === "CUSTOM_RANGE")) {
+    const opt = document.createElement("option");
+    opt.value = "CUSTOM_RANGE";
+    opt.textContent = "Custom Date Range";
+    selectEl.insertBefore(opt, selectEl.children[1] || null);
+  }
+  selectEl.value = "CUSTOM_RANGE";
+}
+
 export function bindReflectionEvents(currState, refreshFn) {
   if (isReflectionEventsBound) return;
   isReflectionEventsBound = true;
@@ -62,6 +74,11 @@ export function bindReflectionEvents(currState, refreshFn) {
     currState.reflectionRangeStart = startIso;
     currState.reflectionRangeEnd = endIso;
     currState.reflectionMonthFilter = "CUSTOM_RANGE";
+    const fromEl = document.getElementById("curr-ref-date-from");
+    const toEl = document.getElementById("curr-ref-date-to");
+    if (fromEl) fromEl.value = startIso;
+    if (toEl) toEl.value = endIso;
+    syncFilterSelectToCustomRange();
     renderDailyReflectionsList(currState);
   });
 
@@ -70,7 +87,9 @@ export function bindReflectionEvents(currState, refreshFn) {
     const endVal = document.getElementById("curr-ref-date-to")?.value || "";
     currState.reflectionRangeStart = startVal;
     currState.reflectionRangeEnd = endVal;
-    currState.reflectionMonthFilter = startVal || endVal ? "CUSTOM_RANGE" : "NEXT_4_DAYS";
+    const hasRange = Boolean(startVal || endVal);
+    currState.reflectionMonthFilter = hasRange ? "CUSTOM_RANGE" : "NEXT_4_DAYS";
+    if (hasRange) syncFilterSelectToCustomRange();
     renderDailyReflectionsList(currState);
   };
 
@@ -81,6 +100,12 @@ export function bindReflectionEvents(currState, refreshFn) {
     currState.reflectionRangeStart = "";
     currState.reflectionRangeEnd = "";
     currState.reflectionMonthFilter = "NEXT_4_DAYS";
+    const fromEl = document.getElementById("curr-ref-date-from");
+    const toEl = document.getElementById("curr-ref-date-to");
+    const selectEl = document.getElementById("curr-ref-month-filter");
+    if (fromEl) fromEl.value = "";
+    if (toEl) toEl.value = "";
+    if (selectEl) selectEl.value = "NEXT_4_DAYS";
     renderDailyReflectionsList(currState);
   });
 
