@@ -1,7 +1,8 @@
 /**
  * Nama Script: js/portal/portal-my-curriculum-view.js
- * File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ./portal-reflection-modal.js
- * Tujuan Script: Membangun struktur DOM sub-tab Curriculum di My Portal lengkap dengan indikator ketersediaan data di header Query & Daily Reflections List.
+ * File Terkoneksi / Dipakai: ./portal-my-curriculum.js, ./portal-reflection-modal.js, ../curriculum/curriculum-reflections.js, ../curriculum/curriculum-reflections-events.js
+ * Tujuan Script: Membangun struktur DOM sub-tab Curriculum di My Portal lengkap dengan indikator ketersediaan data,
+ *                filter bulan, preset 7 hari (Next Mon–Sun), dan input rentang tanggal custom di header Query & Daily Reflections List.
  */
 
 export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
@@ -113,11 +114,25 @@ export function getOrCreateMyPortalCurriculumPanel(bodyEl) {
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <select id="curr-ref-month-filter" class="px-2.5 py-1.5 border rounded-lg bg-white text-xs font-semibold">
                 <option value="NEXT_4_DAYS" selected>Next 4 Days (Today + 3)</option>
+                <option value="CUSTOM_RANGE">Custom Date Range</option>
                 <option value="ALL">All Periods</option>
               </select>
               <input type="search" id="curr-ref-search" placeholder="Search date, title, verse..." class="px-2.5 py-1.5 border rounded-lg bg-white text-xs w-52" />
               <button type="button" id="curr-ref-refresh-btn" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-lg text-xs">Refresh</button>
             </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+            <button type="button" id="curr-ref-next-week-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-amber-400 font-semibold hover:bg-slate-800">Next Mon–Sun (7d)</button>
+            <label class="flex items-center gap-1.5 text-slate-600">
+              <span>From:</span>
+              <input type="date" id="curr-ref-date-from" class="px-2 py-1 border border-slate-300 rounded-lg bg-white text-xs" />
+            </label>
+            <label class="flex items-center gap-1.5 text-slate-600">
+              <span>To:</span>
+              <input type="date" id="curr-ref-date-to" class="px-2 py-1 border border-slate-300 rounded-lg bg-white text-xs" />
+            </label>
+            <button type="button" id="curr-ref-clear-range-btn" class="px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 font-medium">Reset 4d</button>
+            <span id="curr-ref-active-range" class="text-[11px] font-semibold text-indigo-700"></span>
           </div>
           <div id="curr-ref-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
         </div>
