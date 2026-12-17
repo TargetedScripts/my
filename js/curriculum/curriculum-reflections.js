@@ -45,14 +45,26 @@ function getNextFourAucklandDatesSet() {
   return set;
 }
 
+function toIsoFromCandidate(raw) {
+  if (!raw) return "";
+  if (typeof raw === "object" && typeof raw.toDate === "function") {
+    return raw.toDate().toISOString().slice(0, 10);
+  }
+  const s = String(raw).trim();
+  const iso = s.match(/\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b/);
+  if (iso) return `${iso[1]}-${String(Number(iso[2])).padStart(2, "0")}-${String(Number(iso[3])).padStart(2, "0")}`;
+  const dmy = s.match(/\b(\d{1,2})[-/](\d{1,2})[-/](\d{4})\b/);
+  if (dmy) return `${dmy[3]}-${String(Number(dmy[2])).padStart(2, "0")}-${String(Number(dmy[1])).padStart(2, "0")}`;
+  const compact = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (compact) return `${compact[1]}-${compact[2]}-${compact[3]}`;
+  return "";
+}
+
 function extractIsoDate(item = {}) {
-  const candidates = [item.dateKey, item.reflection_date, item.devotion_date, item.tanggal, item.date, item.id].filter(Boolean);
+  const candidates = [item.dateKey, item.reflection_date, item.devotion_date, item.tanggal, item.date, item.id];
   for (const raw of candidates) {
-    const s = String(raw).trim();
-    const iso = s.match(/\b(\d{4}-\d{2}-\d{2})\b/);
-    if (iso) return iso[1];
-    const dmy = s.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
-    if (dmy) return `${dmy[3]}-${String(Number(dmy[2])).padStart(2, "0")}-${String(Number(dmy[1])).padStart(2, "0")}`;
+    const iso = toIsoFromCandidate(raw);
+    if (iso) return iso;
   }
   return "";
 }
@@ -131,7 +143,7 @@ function buildScriptureBlocks(item = {}, fullDateLabel = "") {
 function buildReflectionCardHtml(item) {
   const key = item.id || item.dateKey || "";
   const isoDate = extractIsoDate(item);
-  const dispDate = formatDateDDMMYYYY(item.dateKey || item.id);
+  const dispDate = formatDateDDMMYYYY(isoDate || item.dateKey || item.id);
   const fullDateLabel = formatFullWeekdayDate(isoDate);
   const scriptureHtml = buildScriptureBlocks(item, fullDateLabel);
   const questionText = String(item.pertanyaanRefleksi || item.reflectionQuestion || item.reflection_question || "").trim();
@@ -189,7 +201,7 @@ export function renderDailyReflectionsList(currState) {
         if (monthFilter !== "NEXT_4_DAYS" && monthFilter !== "CUSTOM_RANGE" && monthFilter !== "ALL" && extractYearMonth(item) !== monthFilter) return false;
       }
       if (!search) return true;
-      return [item.dateKey, formatDateDDMMYYYY(item.dateKey), formatFullWeekdayDate(iso), item.title, item.scripture, item.verse1Text, item.verse2Text, item.annualReading, item.reflection, item.pertanyaanRefleksi, item.reflectionQuestion, item.prayer].filter(Boolean).some((v) => String(v).toLowerCase().includes(search));
+      return [item.dateKey, formatDateDDMMYYYY(iso || item.dateKey), formatFullWeekdayDate(iso), item.title, item.scripture, item.verse1Text, item.verse2Text, item.annualReading, item.reflection, item.pertanyaanRefleksi, item.reflectionQuestion, item.prayer].filter(Boolean).some((v) => String(v).toLowerCase().includes(search));
     });
 
   if (!items.length) {
