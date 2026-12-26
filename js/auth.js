@@ -9,6 +9,7 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   signInWithRedirect,
+  getRedirectResult,
   sendSignInLinkToEmail,
   isSignInWithEmailLink,
   signInWithEmailLink,
@@ -26,6 +27,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const googleProvider = new GoogleAuthProvider();
+const REDIRECT_GUARD_KEY = "myifgf_redirect_attempted";
 
 function showAuthFeedback(message, isError = true) {
   const statusEl = document.getElementById("magic-status");
@@ -116,17 +118,26 @@ export async function loginWithGoogle() {
 
   try {
     await signInWithPopup(auth, googleProvider);
+    window.sessionStorage.removeItem(REDIRECT_GUARD_KEY);
     document.getElementById("magic-status")?.classList.add("hidden");
   } catch (err) {
     if (err?.code === "auth/popup-closed-by-user") {
+      window.sessionStorage.removeItem(REDIRECT_GUARD_KEY);
       showAuthFeedback("Sign-in was cancelled.", false);
       return;
     }
     if (err?.code === "auth/popup-blocked" || err?.code === "auth/cancelled-popup-request") {
+      if (window.sessionStorage.getItem(REDIRECT_GUARD_KEY) === "1") {
+        window.sessionStorage.removeItem(REDIRECT_GUARD_KEY);
+        showAuthFeedback("Popup diblokir di browser ini. Silakan buka langsung lewat Chrome atau Safari.", true);
+        return;
+      }
       try {
+        window.sessionStorage.setItem(REDIRECT_GUARD_KEY, "1");
         await signInWithRedirect(auth, googleProvider);
         return;
       } catch (redirectErr) {
+        window.sessionStorage.removeItem(REDIRECT_GUARD_KEY);
         console.error("[auth] Redirect sign-in error:", redirectErr);
       }
     }
@@ -162,6 +173,7 @@ export async function sendMagicLink(email) {
 export async function logoutUser() {
   if (!auth) return;
   try {
+    window.sessionStorage.removeItem(REDIRECT_GUARD_KEY);
     await signOut(auth);
   } catch (err) {
     console.error("[auth] Logout error:", err);
@@ -173,6 +185,19 @@ export function observeAuthState(onSignedIn, onSignedOut) {
     onSignedOut?.();
     return () => {};
   }
+
+  getRedirectResult(auth)
+    .then((result) => {
+      window.sessionStorage.removeItem(REDIRECT_GUARD_KEY);
+      if (result?.user) {
+        document.getElementById("magic-status")?.classList.add("hidden");
+      }
+    })
+    .catch((err) => {
+      window.sessionStorage.removeItem(REDIRECT_GUARD_KEY);
+      console.error("[auth] Redirect result error:", err);
+      showAuthFeedback(err?.message || "Google redirect sign-in failed. Please open in Chrome/Safari.", true);
+    });
 
   if (isSignInWithEmailLink(auth, window.location.href)) {
     const savedEmail = window.localStorage.getItem("myifgf_magic_email") || "";
@@ -189,6 +214,7 @@ export function observeAuthState(onSignedIn, onSignedOut) {
 
   return onAuthStateChanged(auth, async user => {
     if (user) {
+      window.sessionStorage.removeItem(REDIRECT_GUARD_KEY);
       const profile = await buildUserProfile(user);
       onSignedIn?.(profile);
     } else {
