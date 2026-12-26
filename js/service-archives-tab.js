@@ -11,6 +11,7 @@ import { initEditorInsightTab, refreshEditorsInsights } from "./editor-insight-t
 const OFFICIAL_PANELS = new Set(["panel-public", "panel-myportal", "panel-roster", "panel-care", "panel-disciples", "panel-content", "panel-archives", "panel-roles", "panel-departments"]);
 const PROTECTED_SUBPANELS = new Set(["archive-subpanel-sunday-archive", "archive-subpanel-monthly-compass", "archive-subpanel-annual-anchor", "archive-subpanel-editors-insight"]);
 const CLEAN_KEYWORDS = ["weekly curriculum", "smart paste monthly bundle", "save month & all weeks", "send to monthly compass"];
+const EXCLUDED_ARCHIVE_DATES = new Set(["2026-12-31", "2027-01-01"]);
 
 let state = { items: [], weeklyDrafts: [], renderedItems: [], activeSubtab: "sunday-archive", pageIndex: 0, bound: false, observer: null };
 
@@ -109,7 +110,7 @@ function buildDrafts(windowMonths, hasQuery) {
   const map = new Map();
   state.weeklyDrafts.forEach(w => {
     const iso = toIso(w.service_date || w.week_date || w.date || w.id);
-    if (!iso || !months.has(iso.slice(0, 7)) || existing.has(iso) || map.has(iso)) return;
+    if (!iso || EXCLUDED_ARCHIVE_DATES.has(iso) || !months.has(iso.slice(0, 7)) || existing.has(iso) || map.has(iso)) return;
     map.set(iso, { id: `draft-${iso}`, service_date: iso, title: String(w.title || w.theme || w.weekly_theme || "Sunday Service").trim(), speaker: String(w.speaker || w.preacher || "").trim(), poster_url: "", youtube_url: "", post_url: "", published: false, is_curriculum_draft: true });
   });
   return Array.from(map.values());
@@ -133,6 +134,8 @@ function renderList() {
   state.renderedItems = combined;
 
   const filtered = combined.filter(item => {
+    const iso = toIso(item.service_date || item.id);
+    if (iso && EXCLUDED_ARCHIVE_DATES.has(iso)) return false;
     const isPub = item.published !== false;
     if (statusFilter === "PUBLISHED" && !isPub) return false;
     if (statusFilter === "DRAFT" && isPub) return false;
