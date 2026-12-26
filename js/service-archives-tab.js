@@ -160,8 +160,11 @@ function renderList() {
     const isPub = item.published !== false;
     const key = String(item.id ?? item.service_date ?? idx);
     const statusBadge = isPub ? "Published" : item.is_curriculum_draft ? "Draft (Curriculum)" : "Draft";
+    const deleteBtn = item.is_curriculum_draft
+      ? `<button type="button" disabled title="Draft dari Curriculum (belum tersimpan di Firestore)" class="px-2.5 py-1 rounded bg-slate-100 text-slate-400 font-semibold opacity-50 cursor-not-allowed">Delete</button>`
+      : `<button type="button" data-sa-action="delete" data-sa-key="${esc(key)}" class="px-2.5 py-1 rounded bg-red-50 text-red-700 hover:bg-red-100 font-semibold cursor-pointer">Delete</button>`;
     const poster = item.poster_url ? `<img src="${esc(item.poster_url)}" alt="${esc(item.title || "")}" class="w-14 h-20 object-cover rounded-lg border border-slate-200 bg-white shrink-0" />` : `<div class="w-14 h-20 rounded-lg border border-slate-200 bg-slate-100 flex items-center justify-center text-[10px] text-slate-400 shrink-0 text-center px-1">No Poster</div>`;
-    return `<div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 flex items-start justify-between gap-3 text-xs"><div class="flex items-start gap-3 min-w-0">${poster}<div class="min-w-0 space-y-1"><div class="flex flex-wrap items-center gap-1.5"><span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${esc(item.service_date || item.id)}</span><span class="px-2 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded font-semibold text-[10px]">🎙️ ${esc(item.speaker || "-")}</span><span class="px-2 py-0.5 ${isPub ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-slate-200 text-slate-600"} rounded font-semibold text-[10px]">${statusBadge}</span></div><h4 class="font-bold text-sm text-slate-900 break-words">${esc(item.title || "Sunday Service")}</h4><div class="flex flex-wrap items-center gap-3 pt-0.5 text-[11px]">${item.youtube_url ? `<a href="${esc(item.youtube_url)}" target="_blank" rel="noopener" class="text-red-600 hover:underline font-medium">▶️ YouTube</a>` : `<span class="text-slate-400">YouTube: -</span>`}${item.post_url ? `<a href="${esc(item.post_url)}" target="_blank" rel="noopener" class="text-emerald-700 hover:underline font-medium">🔗 Post</a>` : `<span class="text-slate-400">Post: -</span>`}${item.poster_url ? `<a href="${esc(item.poster_url)}" target="_blank" rel="noopener" class="text-blue-600 hover:underline font-medium">🖼️ Poster</a>` : `<span class="text-slate-400">Poster: -</span>`}</div></div></div><div class="flex flex-col sm:flex-row items-end sm:items-center gap-2 shrink-0"><button type="button" data-sa-action="edit" data-sa-key="${esc(key)}" class="px-2.5 py-1 rounded bg-blue-600 text-white hover:bg-blue-700 font-semibold cursor-pointer">Edit</button><button type="button" data-sa-action="delete" data-sa-key="${esc(key)}" class="px-2.5 py-1 rounded bg-red-50 text-red-700 hover:bg-red-100 font-semibold cursor-pointer">Delete</button></div></div>`;
+    return `<div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 flex items-start justify-between gap-3 text-xs"><div class="flex items-start gap-3 min-w-0">${poster}<div class="min-w-0 space-y-1"><div class="flex flex-wrap items-center gap-1.5"><span class="font-mono font-bold px-2 py-0.5 bg-slate-900 text-amber-400 rounded text-[10px]">${esc(item.service_date || item.id)}</span><span class="px-2 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded font-semibold text-[10px]">🎙️ ${esc(item.speaker || "-")}</span><span class="px-2 py-0.5 ${isPub ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-slate-200 text-slate-600"} rounded font-semibold text-[10px]">${statusBadge}</span></div><h4 class="font-bold text-sm text-slate-900 break-words">${esc(item.title || "Sunday Service")}</h4><div class="flex flex-wrap items-center gap-3 pt-0.5 text-[11px]">${item.youtube_url ? `<a href="${esc(item.youtube_url)}" target="_blank" rel="noopener" class="text-red-600 hover:underline font-medium">▶️ YouTube</a>` : `<span class="text-slate-400">YouTube: -</span>`}${item.post_url ? `<a href="${esc(item.post_url)}" target="_blank" rel="noopener" class="text-emerald-700 hover:underline font-medium">🔗 Post</a>` : `<span class="text-slate-400">Post: -</span>`}${item.poster_url ? `<a href="${esc(item.poster_url)}" target="_blank" rel="noopener" class="text-blue-600 hover:underline font-medium">🖼️ Poster</a>` : `<span class="text-slate-400">Poster: -</span>`}</div></div></div><div class="flex flex-col sm:flex-row items-end sm:items-center gap-2 shrink-0"><button type="button" data-sa-action="edit" data-sa-key="${esc(key)}" class="px-2.5 py-1 rounded bg-blue-600 text-white hover:bg-blue-700 font-semibold cursor-pointer">Edit</button>${deleteBtn}</div></div>`;
   }).join("");
 }
 
@@ -186,17 +189,21 @@ function openEdit(rawKey) {
 }
 
 async function handleDelete(rawKey) {
+  const key = String(rawKey || "").trim();
   const pool = state.renderedItems.length ? state.renderedItems : state.items;
-  const item = pool.find(x => String(x.id) === rawKey) || pool.find(x => String(x.service_date) === rawKey);
-  if (item?.is_curriculum_draft) return logDiag(`"${item.service_date}" masih Draft Curriculum (belum tersimpan di Firestore).`);
-  const targetId = item?.id ?? rawKey;
-  if (!targetId || !confirm(`Delete Sunday Service archive "${targetId}" from Firestore?`)) return;
+  const item = pool.find(x => String(x.id) === key) || pool.find(x => String(x.service_date) === key);
+  if (item?.is_curriculum_draft) return logDiag(`"${item.service_date}" masih Draft Curriculum (belum tersimpan di Firestore).`, true);
+  const targetId = String(item?.id || item?.service_date || key || "").trim();
+  if (!targetId) return logDiag("Delete gagal: ID dokumen kosong.", true);
+  if (!window.confirm(`Delete Sunday Service archive "${targetId}" from Firestore?`)) return;
   try {
+    logDiag(`Deleting ${targetId}...`);
     await deleteSundayService(targetId);
+    state.items = state.items.filter(x => String(x.id) !== targetId && String(x.service_date) !== targetId);
     await refreshServiceArchives();
     await initPublicPortal();
     logDiag(`Archive "${targetId}" deleted.`);
-  } catch (err) { logDiag("Failed to delete: " + (err?.message || err), true); }
+  } catch (err) { console.error("[service-archives-tab] Delete failed:", err); logDiag("Failed to delete: " + (err?.message || err), true); }
 }
 
 export async function refreshServiceArchives() {
